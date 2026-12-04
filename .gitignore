@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.pgdata/
+*.log
+.DS_Store
+coverage/
+
+# Java / Gateway
+gateway/target/
+*.class
+.idea/
+*.iml
+.vscode/

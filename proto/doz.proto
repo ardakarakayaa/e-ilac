@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package eilac;
+
+// Doz servisi, API geçidinin iş bileşenine gRPC ile bağlandığı iç servistir.
+service DozService {
+  rpc Ping (Bos) returns (Saglik);
+  rpc DozAlindi (DozAlindiIstek) returns (DozAlindiCevap);
+  rpc UyarilariCalistir (Bos) returns (UyarilarCevap);
+}
+
+message Bos {}
+
+message Saglik {
+  string durum = 1;
+}
+
+message DozAlindiIstek {
+  int64 doz_id = 1;
+  int64 isaretleyen_id = 2;
+  string zaman_iso = 3;
+}
+
+message DozAlindiCevap {
+  string durum = 1;
+  int32 kaydirilan = 2;
+  string mesaj = 3;
+}
+
+message UyarilarCevap {
+  int32 yeni = 1;
+}

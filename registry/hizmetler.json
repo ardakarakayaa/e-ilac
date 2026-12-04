@@ -1,0 +1,38 @@
+{
+  "aciklama": "Yerel servis kaydi. Gateway eslenigi: gateway/src/main/resources/application.yml (eilac.servisler). Kontratlar: docs/kontratlar/SERVIS_KONTRATLARI.md, docs/kontratlar/gateway-openapi.yaml.",
+  "notlar": {
+    "kpi_endpoint": "/api/raporlar/kpi",
+    "takip_routes_durumu": "PLANNED"
+  },
+  "hizmetler": [
+    {
+      "ad": "DozServisi",
+      "protokol": "gRPC",
+      "adres": "127.0.0.1:50051",
+      "gateway_yolu": "/api/doz/**",
+      "kontrat": "proto/doz.proto"
+    },
+    {
+      "ad": "ProspektusServisi",
+      "protokol": "HTTP",
+      "adres": "http://127.0.0.1:4002",
+      "gateway_yolu": "/api/prospektus/**",
+      "kontrat": "docs/kontratlar/gateway-openapi.yaml"
+    },
+    {
+      "ad": "IlacRadarStok",
+      "protokol": "SOAP",
+      "adres": "http://127.0.0.1:4003/soap",
+      "wsdl": "http://127.0.0.1:4003/wsdl",
+      "gateway_yolu": "/api/ilacradar/**",
+      "kontrat": "services/ilac-radar/wsdl/ilacradar.wsdl"
+    },
+    {
+      "ad": "OpenFDA",
+      "protokol": "HTTP",
+      "adres": "https://api.fda.gov",
+      "gateway_yolu": "/api/dis/openfda/**",
+      "kontrat": "https://open.fda.gov/apis/"
+    }
+  ]
+}

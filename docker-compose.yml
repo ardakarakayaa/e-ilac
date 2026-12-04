@@ -1,0 +1,35 @@
+# Yerel SQL Server kurulu olmayan ekip üyeleri için (opsiyonel).
+#   docker compose up -d mssql
+#   .env: MSSQL_SERVER=localhost,1433  MSSQL_USER=sa  MSSQL_PASSWORD=<MSSQL_SA_PASSWORD>
+#   npm run db:kur
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-EIlac_Dev_2026!}
+      MSSQL_COLLATION: Turkish_CI_AS
+      TZ: Europe/Istanbul
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+
+  # GEÇİCİ: eski PostgreSQL tabanlı Node servisleri için. Yalnız açıkça istenirse başlar:
+  #   docker compose --profile legacy-postgres up -d postgres
+  postgres:
+    image: postgres:16
+    profiles: ["legacy-postgres"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: eilac
+      TZ: Europe/Istanbul
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./database/_arsiv_postgres:/docker-entrypoint-initdb.d:ro
+
+volumes:
+  mssql-data:

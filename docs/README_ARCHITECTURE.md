@@ -1,0 +1,70 @@
+﻿# e-Ilac - Mimari ve Entegrasyon Rehberi
+
+Bu dokuman, platformun 6 katmanli SOA yapisini, API Gateway sorumluluklarini, veritabani katmanini ve kontrat temelli entegrasyon kurallarini tanimlar.
+
+## 1) 6 Katmanli SOA
+
+| Katman | Teknoloji | Klasor |
+|---|---|---|
+| Sunum | Vue.js + Tailwind | `frontend/` |
+| API Gateway | Java 17+, Spring Boot, Spring Cloud Gateway, JWT | `gateway/` |
+| Is Servisleri | gRPC ve HTTP servisleri | `services/doz`, `services/prospektus` |
+| Dis Servis Entegrasyonu | SOAP/WSDL | `services/ilac-radar` |
+| Veri Katmani | MS SQL Server 2022 (T-SQL) | `database/` |
+| Analitik Katman | `dw` semasi, ETL, OLAP | `database/06_veri_ambari.sql` |
+
+Ortak kontratlar: `proto/doz.proto`, `services/ilac-radar/wsdl/ilacradar.wsdl`, `docs/kontratlar/gateway-openapi.yaml`, `registry/hizmetler.json`.
+
+## 2) API Gateway (`gateway/`)
+
+Gateway temel gorevleri:
+- JWT kimlik dogrulama ve rol bazli erisim kontrolu
+- Servis yonlendirme (`/api/prospektus/**`, `/api/ilacradar/**`, `/api/dis/openfda/**`)
+- REST->gRPC koprusu (`/api/doz/**`)
+- Istek hizi sinirlama (rate limiting)
+- Korelasyon kimligi ve kimlik basliklari aktarimi
+- Saglik denetimi (`/api/health` ve `/actuator/health`)
+
+### Temel endpointler
+- `GET /api/health` (acik)
+- `POST /api/auth/giris` (acik)
+- `GET /api/auth/ben` (JWT)
+- `GET /api/servisler` (JWT)
+- `GET /api/doz/saglik` (JWT)
+- `POST /api/doz/{dozId}/alindi` (JWT)
+- `POST /api/doz/uyarilar/calistir` (ADMIN)
+- `* /api/prospektus/**` (JWT, `/saglik` acik)
+- `* /api/ilacradar/**` (JWT, `/wsdl` ve `/saglik` acik)
+- `GET /api/dis/openfda/**` (JWT, kimlik basligi disari iletilmez)
+- `GET /api/raporlar/kpi` (planned, ADMIN)
+
+## 3) Veritabani Katmani (`database/`)
+
+MSSQL scriptleri sirasiyla uygulanir:
+- `00_veritabani.sql`
+- `01_tablolar.sql`
+- `02_indeksler.sql`
+- `03_fonksiyonlar.sql`
+- `04_gorunumler.sql`
+- `05_sakli_yordamlar.sql`
+- `06_veri_ambari.sql`
+- `07_guvenlik.sql`
+- `08_ornek_veri.sql`
+- `09_dogrulama.sql`
+
+Kurulum:
+```bash
+npm run db:kur
+npm run db:dogrula
+```
+
+## 4) Kontrat ve Yol Tutarliligi
+
+- Kontrat degisiklikleri once kontrat dosyalarinda yapilir.
+- `registry/hizmetler.json` ile `gateway/src/main/resources/application.yml` uyumlu tutulur.
+- `/api/takip/**` uclari su anda **planned** durumdadir; production route olarak aktif degildir.
+- KPI endpoint adi standarttir: `/api/raporlar/kpi`.
+
+## 5) Legacy Notu
+
+`services/gateway/` klasoru eski Node tabanli gecis artefaktidir. Calisan API giris noktasi `gateway/` altindaki Spring Boot uygulamasidir.

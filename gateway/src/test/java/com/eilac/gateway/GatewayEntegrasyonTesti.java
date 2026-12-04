@@ -1,0 +1,239 @@
+package com.eilac.gateway;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+import com.eilac.gateway.auth.KullaniciDeposu;
+import com.eilac.gateway.guvenlik.JwtUretici;
+import com.sun.net.httpserver.HttpServer;
+
+import eilac.Doz.Bos;
+import eilac.Doz.DozAlindiCevap;
+import eilac.Doz.DozAlindiIstek;
+import eilac.Doz.Saglik;
+import eilac.Doz.UyarilarCevap;
+import eilac.DozServiceGrpc;
+import io.grpc.Server;
+import io.grpc.ServerBuilder;
+import io.grpc.stub.StreamObserver;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("test")
+class GatewayEntegrasyonTesti {
+
+    /** Sahte HTTP servisi: aldığı yol ve kimlik başlıklarını geri döner (Sıla/Burak servisleri yerine). */
+    static HttpServer sahteHttp;
+    static Server sahteDoz;
+    static final AtomicReference<DozAlindiIstek> sonDozIstegi = new AtomicReference<>();
+
+    @DynamicPropertySource
+    static void servisleriBaslat(DynamicPropertyRegistry registry) throws IOException {
+        sahteHttp = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        sahteHttp.createContext("/", ex -> {
+            String govde = "yol=" + ex.getRequestURI().getPath()
+                    + ";kullanici=" + ex.getRequestHeaders().getFirst("X-Kullanici-Id")
+                    + ";rol=" + ex.getRequestHeaders().getFirst("X-Kullanici-Rol")
+                    + ";korelasyon=" + (ex.getRequestHeaders().getFirst("X-Correlation-Id") != null)
+                    + ";auth=" + (ex.getRequestHeaders().getFirst("Authorization") != null);
+            byte[] b = govde.getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        sahteHttp.start();
+
+        sahteDoz = ServerBuilder.forPort(0).addService(new DozServiceGrpc.DozServiceImplBase() {
+            @Override
+            public void ping(Bos request, StreamObserver<Saglik> obs) {
+                obs.onNext(Saglik.newBuilder().setDurum("SERVING").build());
+                obs.onCompleted();
+            }
+
+            @Override
+            public void dozAlindi(DozAlindiIstek request, StreamObserver<DozAlindiCevap> obs) {
+                sonDozIstegi.set(request);
+                obs.onNext(DozAlindiCevap.newBuilder().setDurum("GEC_ALINDI").setKaydirilan(2).setMesaj("ok").build());
+                obs.onCompleted();
+            }
+
+            @Override
+            public void uyarilariCalistir(Bos request, StreamObserver<UyarilarCevap> obs) {
+                obs.onNext(UyarilarCevap.newBuilder().setYeni(3).build());
+                obs.onCompleted();
+            }
+        }).build().start();
+
+        String http = "http://127.0.0.1:" + sahteHttp.getAddress().getPort();
+        registry.add("eilac.servisler.prospektus.uri", () -> http);
+        registry.add("eilac.servisler.ilacradar.uri", () -> http);
+        registry.add("eilac.servisler.openfda.uri", () -> http);
+        registry.add("eilac.servisler.doz.adres", () -> "127.0.0.1:" + sahteDoz.getPort());
+    }
+
+    @AfterAll
+    static void durdur() {
+        sahteHttp.stop(0);
+        sahteDoz.shutdownNow();
+    }
+
+    @Value("${local.server.port}")
+    int port;
+
+    @Autowired
+    JwtUretici jwtUretici;
+
+    @MockitoBean
+    KullaniciDeposu kullaniciDeposu;
+
+    WebTestClient istemci;
+
+    @BeforeEach
+    void kur() {
+        istemci = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+    }
+
+    String token(long id, String rol) {
+        return "Bearer " + jwtUretici.uret(id, rol, "Test Kullanıcı");
+    }
+
+    @Test
+    void saglikHerkeseAcikVeKorelasyonIdDoner() {
+        istemci.get().uri("/actuator/health").exchange()
+                .expectStatus().isOk()
+                .expectHeader().exists("X-Correlation-Id");
+        istemci.get().uri("/api/health").exchange()
+                .expectStatus().isOk()
+                .expectHeader().exists("X-Correlation-Id")
+                .expectBody()
+                .jsonPath("$.durum").isEqualTo("UP")
+                .jsonPath("$.servis").isEqualTo("api-gateway")
+                .jsonPath("$.uygulama").isEqualTo("eilac-gateway");
+    }
+
+    @Test
+    void tokenOlmadanKorunanYol401() {
+        istemci.get().uri("/api/doz/saglik").exchange().expectStatus().isUnauthorized();
+        istemci.post().uri("/api/prospektus/sohbet").exchange().expectStatus().isUnauthorized();
+        istemci.get().uri("/api/doz/saglik").header("Authorization", "Bearer gecersiz.token.degeri")
+                .exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void girisBasariliVeHataliSifre() {
+        String hash = new BCryptPasswordEncoder().encode("Demo123!");
+        given(kullaniciDeposu.epostaIleBul(anyString()))
+                .willReturn(Optional.of(new KullaniciDeposu.KullaniciKaydi(2, "Ayşe Yılmaz", "HASTA", hash)));
+
+        String token = istemci.post().uri("/api/auth/giris").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("eposta", "ayse@eilac.local", "sifre", "Demo123!"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.rol").isEqualTo("HASTA")
+                .returnResult().getResponseBody() != null ? "var" : null;
+        assertThat(token).isNotNull();
+
+        istemci.post().uri("/api/auth/giris").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("eposta", "ayse@eilac.local", "sifre", "yanlis"))
+                .exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void benEndpointiTokenBilgisiniDoner() {
+        istemci.get().uri("/api/auth/ben").header("Authorization", token(7, "YAKIN")).exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.kullaniciId").isEqualTo(7).jsonPath("$.rol").isEqualTo("YAKIN");
+    }
+
+    @Test
+    void restIstegiGrpcDozServisineKopruLenir() {
+        istemci.get().uri("/api/doz/saglik").header("Authorization", token(2, "HASTA")).exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.durum").isEqualTo("SERVING");
+
+        istemci.post().uri("/api/doz/42/alindi").header("Authorization", token(3, "YAKIN"))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("zamanIso", "2026-12-01T10:00:00"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.durum").isEqualTo("GEC_ALINDI").jsonPath("$.kaydirilan").isEqualTo(2);
+
+        assertThat(sonDozIstegi.get().getDozId()).isEqualTo(42);
+        assertThat(sonDozIstegi.get().getIsaretleyenId()).isEqualTo(3);
+    }
+
+    @Test
+    void uyariTetiklemeYalnizAdmin() {
+        istemci.post().uri("/api/doz/uyarilar/calistir").header("Authorization", token(2, "HASTA"))
+                .exchange().expectStatus().isForbidden();
+        istemci.post().uri("/api/doz/uyarilar/calistir").header("Authorization", token(1, "ADMIN"))
+                .exchange().expectStatus().isOk().expectBody().jsonPath("$.yeni").isEqualTo(3);
+    }
+
+    @Test
+    void httpServisineYonlendirmeKimlikBasligiEkler() {
+        String govde = istemci.post().uri("/api/prospektus/sohbet")
+                .header("Authorization", token(5, "HASTA"))
+                .header("X-Kullanici-Id", "999")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Servis", "prospektus")
+                .expectBody(String.class).returnResult().getResponseBody();
+        assertThat(govde).isEqualTo("yol=/sohbet;kullanici=5;rol=HASTA;korelasyon=true;auth=true");
+    }
+
+    @Test
+    void herkeseAcikYollarTokensizYonlendirilir() {
+        istemci.get().uri("/api/ilacradar/wsdl").header("X-Kullanici-Id", "999").exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("yol=/wsdl;kullanici=null;rol=null;korelasyon=true;auth=false");
+        istemci.get().uri("/api/prospektus/saglik").exchange().expectStatus().isOk();
+    }
+
+    @Test
+    void servisKaydiListelenir() {
+        istemci.get().uri("/api/servisler").header("Authorization", token(1, "ADMIN")).exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(4);
+    }
+
+    @Test
+    void disApiyeJwtVeKimlikIletilmez() {
+        istemci.get().uri("/api/dis/openfda/drug/label.json").exchange().expectStatus().isUnauthorized();
+        istemci.get().uri("/api/dis/openfda/drug/label.json?limit=1")
+                .header("Authorization", token(5, "HASTA"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Servis", "openfda")
+                .expectBody(String.class)
+                .isEqualTo("yol=/drug/label.json;kullanici=null;rol=null;korelasyon=true;auth=false");
+    }
+
+    @Test
+    void grpcHatalariHttpDurumunaCevrilir() {
+        var hata = com.eilac.gateway.doz.DozControllerErisim.cevir(io.grpc.Status.UNAVAILABLE);
+        assertThat(hata.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(com.eilac.gateway.doz.DozControllerErisim.cevir(io.grpc.Status.PERMISSION_DENIED).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+}

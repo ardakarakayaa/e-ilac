@@ -1,0 +1,29 @@
+[
+  {
+    "id": 1,
+    "ad": "Yunus Emre Eczanesi",
+    "il": "Manisa",
+    "ilce": "Yunusemre",
+    "nobet": true,
+    "mesafe_km": 1.2,
+    "stok": { "EILAC0000001": 4, "EILAC0000002": 0 }
+  },
+  {
+    "id": 2,
+    "ad": "Spil Eczanesi",
+    "il": "Manisa",
+    "ilce": "Şehzadeler",
+    "nobet": false,
+    "mesafe_km": 3.4,
+    "stok": { "EILAC0000001": 0, "EILAC0000002": 12 }
+  },
+  {
+    "id": 3,
+    "ad": "Tıp Fakültesi Eczanesi",
+    "il": "Manisa",
+    "ilce": "Yunusemre",
+    "nobet": false,
+    "mesafe_km": 0.6,
+    "stok": { "EILAC0000001": 2, "EILAC0000002": 2 }
+  }
+]

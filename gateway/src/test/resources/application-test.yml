@@ -1,0 +1,8 @@
+eilac:
+  jwt:
+    secret: test-secret-en-az-otuz-iki-karakter-uzunlugunda
+  rate-limit:
+    aktif: false
+spring:
+  config:
+    import: ""

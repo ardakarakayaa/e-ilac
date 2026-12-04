@@ -1,0 +1,301 @@
+openapi: 3.0.3
+info:
+  title: e-İlaç Gateway REST API
+  version: 0.1.0-taslak
+  description: |
+    İstemci (Vue) ↔ Gateway kontratı. "x-durum: HAZIR" uçlar Gateway'de çalışır;
+    "x-durum: PLANNED" uçlar planlanan asamadadir; implementasyon ve route aktivasyonu tamamlandiginda kesinlesir.
+    Tüm korumalı uçlar `Authorization: Bearer <JWT>` ister. Hatalar Spring Boot standart hata gövdesiyle (`Hata`) döner; 429'da `Retry-After` başlığı vardır.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+tags:
+  - name: Kimlik
+  - name: Doz
+  - name: Prospektus
+  - name: Takip
+  - name: IlacRadar
+  - name: DisApi
+paths:
+  /api/auth/giris:
+    post:
+      tags: [Kimlik]
+      x-durum: HAZIR
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GirisIstek' }
+      responses:
+        '200': { description: Başarılı, content: { application/json: { schema: { $ref: '#/components/schemas/GirisCevap' } } } }
+        '401': { $ref: '#/components/responses/Hata' }
+  /api/auth/ben:
+    get:
+      tags: [Kimlik]
+      x-durum: HAZIR
+      responses:
+        '200': { description: Token sahibi, content: { application/json: { schema: { $ref: '#/components/schemas/Kullanici' } } } }
+        '401': { $ref: '#/components/responses/Hata' }
+  /api/servisler:
+    get:
+      tags: [Kimlik]
+      x-durum: HAZIR
+      summary: Gateway'e kayıtlı servisler
+      responses:
+        '200': { description: Liste }
+  /api/health:
+    get:
+      tags: [Kimlik]
+      x-durum: HAZIR
+      security: []
+      summary: Gateway uygulama sagligi
+      responses:
+        '200': { description: Gateway saglik bilgisi }
+  /api/doz/saglik:
+    get:
+      tags: [Doz]
+      x-durum: HAZIR
+      x-grpc: DozService.Ping
+      responses:
+        '200': { description: OK }
+        '503': { $ref: '#/components/responses/Hata' }
+  /api/doz/{dozId}/alindi:
+    post:
+      tags: [Doz]
+      x-durum: HAZIR
+      x-grpc: DozService.DozAlindi
+      x-sql: dbo.sp_DozAlimKaydet
+      parameters:
+        - { name: dozId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                zamanIso: { type: string, example: '2026-11-30T18:00:00', description: Boşsa şimdiki zaman }
+      responses:
+        '200': { description: İşlendi, content: { application/json: { schema: { $ref: '#/components/schemas/DozAlindiCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+  /api/doz/uyarilar/calistir:
+    post:
+      tags: [Doz]
+      x-durum: HAZIR
+      x-grpc: DozService.UyarilariCalistir
+      x-sql: dbo.sp_KacirilanDozlariIsle
+      description: Yalnız ADMIN.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { yeni: { type: integer } } } } } }
+        '403': { $ref: '#/components/responses/Hata' }
+  /api/doz/hasta/{hastaId}/bugun:
+    get:
+      tags: [Doz]
+      x-durum: PLANNED
+      x-sql: dbo.vw_BugunkuDozlar
+      parameters: [ { $ref: '#/components/parameters/HastaId' } ]
+      responses:
+        '200': { description: Bugünkü dozlar, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Doz' } } } } }
+  /api/doz/hasta/{hastaId}/gecmis:
+    get:
+      tags: [Doz]
+      x-durum: PLANNED
+      x-sql: dbo.fn_HastaDozGecmisi, dbo.DozKaydirmaLog
+      parameters:
+        - { $ref: '#/components/parameters/HastaId' }
+        - { name: gun, in: query, schema: { type: integer, default: 30 } }
+      responses:
+        '200': { description: Doz geçmişi, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Doz' } } } } }
+  /api/prospektus/saglik:
+    get:
+      tags: [Prospektus]
+      x-durum: HAZIR
+      security: []
+      responses: { '200': { description: OK } }
+  /api/prospektus/sohbet:
+    post:
+      tags: [Prospektus]
+      x-durum: HAZIR
+      x-sql: dbo.Prospektus, dbo.AsistanMesaj
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [soru]
+              properties:
+                ilacId: { type: integer }
+                barkod: { type: string }
+                soru: { type: string }
+      responses:
+        '200': { description: Cevap, content: { application/json: { schema: { type: object, properties: { cevap: { type: string } } } } } }
+  /api/prospektus/ilac/barkod/{barkod}:
+    get:
+      tags: [Prospektus]
+      x-durum: PLANNED
+      x-sql: dbo.Ilac, dbo.Prospektus
+      description: Kamera/karekod okuma ve manuel barkod girişi aynı ucu kullanır.
+      parameters:
+        - { name: barkod, in: path, required: true, schema: { type: string, pattern: '^[0-9]{8,14}$' } }
+      responses:
+        '200': { description: İlaç + prospektüs özeti, content: { application/json: { schema: { $ref: '#/components/schemas/Ilac' } } } }
+        '404': { $ref: '#/components/responses/Hata' }
+  /api/prospektus/ilac/{ilacId}/muadiller:
+    get:
+      tags: [Prospektus]
+      x-durum: PLANNED
+      x-sql: dbo.fn_MuadilIlaclar
+      parameters:
+        - { name: ilacId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Aynı etken maddeli ilaçlar, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Ilac' } } } } }
+  /api/takip/hasta/{hastaId}/raporlu-ilaclar:
+    get:
+      tags: [Takip]
+      x-durum: PLANNED
+      description: Planned endpoint. Route ve servis implementasyonu tamamlandiginda aktiflesir.
+      x-sql: dbo.vw_RaporluIlacTakip
+      parameters: [ { $ref: '#/components/parameters/HastaId' } ]
+      responses: { '200': { description: 'Rapor bitiş, kalan adet, kontrol tarihi' } }
+  /api/takip/hasta/{hastaId}/asilar:
+    get:
+      tags: [Takip]
+      x-durum: PLANNED
+      description: Planned endpoint. Route ve servis implementasyonu tamamlandiginda aktiflesir.
+      x-sql: dbo.vw_AsiTakvimiDurum, dbo.sp_AsiTakvimiOlustur
+      parameters: [ { $ref: '#/components/parameters/HastaId' } ]
+      responses: { '200': { description: Aşı takvimi (PLANLANDI / UYGULANDI / GECIKTI / YAKLASIYOR) } }
+  /api/takip/hasta/{hastaId}/vitaller:
+    get:
+      tags: [Takip]
+      x-durum: PLANNED
+      description: Planned endpoint. Route ve servis implementasyonu tamamlandiginda aktiflesir.
+      x-sql: dbo.VitalOlcum, dbo.fn_VitalDurum
+      parameters:
+        - { $ref: '#/components/parameters/HastaId' }
+        - { name: tur, in: query, schema: { type: string, example: KAN_SEKERI } }
+      responses: { '200': { description: Ölçüm trendi (grafik) } }
+    post:
+      tags: [Takip]
+      x-durum: PLANNED
+      description: Planned endpoint. Route ve servis implementasyonu tamamlandiginda aktiflesir.
+      parameters: [ { $ref: '#/components/parameters/HastaId' } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tur, deger]
+              properties:
+                tur: { type: string, example: NABIZ }
+                deger: { type: number, example: 88 }
+                olcumZamani: { type: string, example: '2026-11-30T08:00:00' }
+      responses: { '201': { description: Kaydedildi; kritikse durum=KRITIK } }
+  /api/takip/hasta/{hastaId}/yakinlar:
+    get:
+      tags: [Takip]
+      x-durum: PLANNED
+      description: Planned endpoint. Route ve servis implementasyonu tamamlandiginda aktiflesir.
+      x-sql: dbo.HastaYakin, dbo.Hasta.OnayModu, dbo.fn_OnayYetkisiVarMi
+      description: Yaşlı yakını ve onay yetki matrisi (HASTA / YAKIN / ORTAK / KRITIKTE_YAKIN).
+      parameters: [ { $ref: '#/components/parameters/HastaId' } ]
+      responses: { '200': { description: Yakınlar ve onay modu } }
+  /api/ilacradar/wsdl:
+    get:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      security: []
+      responses: { '200': { description: WSDL (text/xml) } }
+  /api/ilacradar/soap:
+    post:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      description: SOAP 1.1 zarfı; işlemler StokSorgula, Ayirt (bkz. services/ilac-radar/wsdl/ilacradar.wsdl).
+      requestBody:
+        content:
+          text/xml: { schema: { type: string } }
+      responses: { '200': { description: SOAP cevabı } }
+  /api/dis/openfda/{yol}:
+    get:
+      tags: [DisApi]
+      x-durum: HAZIR
+      description: Hazır dış API (OpenFDA) proxy'si; JWT dışarı iletilmez. Ör. /api/dis/openfda/drug/label.json?search=openfda.generic_name:metformin&limit=1
+      parameters:
+        - { name: yol, in: path, required: true, schema: { type: string } }
+      responses: { '200': { description: OpenFDA JSON cevabı } }
+  /api/raporlar/kpi:
+    get:
+      tags: [Takip]
+      x-durum: PLANNED
+      description: Planned endpoint. Route ve raporlama servisi tamamlandiginda aktiflesir.
+      x-sql: dw.vw_KpiPanosu, dw.vw_AylikKpi
+      responses: { '200': { description: KPI satırı } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    HastaId: { name: hastaId, in: path, required: true, schema: { type: integer } }
+  responses:
+    Hata:
+      description: Hata
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Hata' }
+  schemas:
+    Hata:
+      type: object
+      properties:
+        timestamp: { type: string }
+        path: { type: string }
+        status: { type: integer }
+        error: { type: string }
+        requestId: { type: string }
+    GirisIstek:
+      type: object
+      required: [eposta, sifre]
+      properties:
+        eposta: { type: string, example: ayse@eilac.local }
+        sifre: { type: string, example: Demo123! }
+    GirisCevap:
+      type: object
+      properties:
+        token: { type: string }
+        tip: { type: string, example: Bearer }
+        sureSaniye: { type: integer }
+        kullaniciId: { type: integer }
+        rol: { type: string, enum: [ADMIN, HASTA, YAKIN, DOKTOR, ECZACI] }
+        ad: { type: string }
+    Kullanici:
+      type: object
+      properties:
+        kullaniciId: { type: integer }
+        rol: { type: string }
+        ad: { type: string }
+        bitis: { type: string }
+    DozAlindiCevap:
+      type: object
+      properties:
+        durum: { type: string, enum: [ALINDI, GEC_ALINDI] }
+        kaydirilan: { type: integer }
+        mesaj: { type: string }
+    Doz:
+      type: object
+      properties:
+        dozId: { type: integer, format: int64 }
+        ilacAd: { type: string }
+        orijinalZaman: { type: string }
+        planlananZaman: { type: string }
+        durum: { type: string, enum: [BEKLIYOR, ALINDI, GEC_ALINDI, KACIRILDI, ATLANDI, IPTAL] }
+        kaydirmaDakika: { type: integer }
+    Ilac:
+      type: object
+      properties:
+        ilacId: { type: integer }
+        barkod: { type: string }
+        ad: { type: string }
+        etkenMadde: { type: string }
+        form: { type: string }
+

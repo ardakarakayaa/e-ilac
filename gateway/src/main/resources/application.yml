@@ -1,0 +1,70 @@
+# Değerler kök dizindeki .env dosyasından (veya ortam değişkenlerinden) okunur.
+spring:
+  application:
+    name: eilac-gateway
+  config:
+    import: optional:file:../.env[.properties]
+  datasource:
+    url: ${MSSQL_JDBC_URL:jdbc:sqlserver://localhost;instanceName=MSSQLSERVER01;databaseName=EIlacDB;encrypt=true;trustServerCertificate=true}
+    username: ${MSSQL_JDBC_USER:eilac_app}
+    password: ${MSSQL_JDBC_PASSWORD:}
+    hikari:
+      initialization-fail-timeout: -1
+      maximum-pool-size: 5
+
+server:
+  port: ${GATEWAY_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  health:
+    db:
+      enabled: false
+
+eilac:
+  jwt:
+    secret: ${JWT_SECRET:}
+    sure-dakika: ${JWT_SURE_DAKIKA:120}
+    issuer: e-ilac-gateway
+  cors:
+    izinli-originler: ${CORS_IZINLI_ORIGINLER:http://localhost:5173}
+  rate-limit:
+    aktif: true
+    dakika-basina: ${RATE_LIMIT_DAKIKA_BASINA:120}
+
+  # Yeni servis = yeni kayıt. HTTP/SOAP kayıtları otomatik route olur; GRPC için köprü controller'ı gerekir.
+  # registry/hizmetler.json ile tutarlı tutun.
+  servisler:
+    doz:
+      sahip: Osman
+      protokol: GRPC
+      adres: ${DOZ_GRPC_ADRES:127.0.0.1:50051}
+      zaman-asimi-ms: 3000
+    prospektus:
+      sahip: Sıla
+      protokol: HTTP
+      uri: ${PROSPEKTUS_URL:http://127.0.0.1:4002}
+      yol: /api/prospektus/**
+      onek-kirp: 2
+      herkese-acik:
+        - /api/prospektus/saglik
+    ilacradar:
+      sahip: Burak
+      protokol: SOAP
+      uri: ${ILACRADAR_URL:http://127.0.0.1:4003}
+      yol: /api/ilacradar/**
+      onek-kirp: 2
+      herkese-acik:
+        - /api/ilacradar/wsdl
+        - /api/ilacradar/saglik
+    # Hazır dış API (ücretsiz, anahtarsız): ilaç etiket/prospektüs verisi. JWT dışarı iletilmez.
+    openfda:
+      sahip: Ortak (Sıla - prospektüs)
+      protokol: HTTP
+      uri: ${OPENFDA_URL:https://api.fda.gov}
+      yol: /api/dis/openfda/**
+      onek-kirp: 3
+      kimlik-ilet: false

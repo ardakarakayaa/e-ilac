@@ -1,0 +1,12 @@
+# Klasör sahipleri: ilgili klasöre dokunan PR'lar sahibinin onayını ister.
+# Ekip üyeleri GitHub kullanıcı adlarını bildirince yorum satırları açılacak.
+*                      @ardakarakayaa
+/database/             @ardakarakayaa
+/gateway/              @ardakarakayaa
+/proto/                @ardakarakayaa
+/registry/             @ardakarakayaa
+/docs/kontratlar/      @ardakarakayaa
+# /frontend/           @<didem>
+# /services/doz/       @<osman>
+# /services/prospektus/ @<sila>
+# /services/ilac-radar/ @<burak>

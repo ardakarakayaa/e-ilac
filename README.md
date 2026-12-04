@@ -1,0 +1,38 @@
+﻿# e-Ilac
+
+e-Ilac, 6 katmanli SOA yaklasimiyla gelistirilen dijital ilac takip ve saglik platformudur.
+
+## Katmanlar ve Moduller
+
+| Klasor | Icerik |
+|---|---|
+| `frontend/` | Istemci uygulama (Vue.js + Tailwind) |
+| `gateway/` | Java Spring Boot API Gateway (JWT, route yonlendirme, rate limit, REST->gRPC koprusu, `/api/health`) |
+| `services/doz/` | Doz servisi (gRPC) |
+| `services/prospektus/` | Prospektus servisi (HTTP/JSON) |
+| `services/ilac-radar/` | IlacRadar SOAP/WSDL servisi |
+| `database/` | MS SQL Server sema, indeks, view, SP, UDF, guvenlik, ETL/OLAP |
+| `proto/` | gRPC kontratlari |
+| `registry/` | Servis kaydi ve entegrasyon metaverisi |
+| `docs/kontratlar/` | REST/SOAP/gRPC kontrat dokumantasyonu |
+| `docs/` | Mimari ve entegrasyon rehberleri |
+
+## Hizli Baslangic
+
+```bash
+cp .env.example .env
+cd gateway && ./mvnw spring-boot:run
+```
+
+Veritabani kurulum ve dogrulama adimlari:
+
+```bash
+npm run db:kur
+npm run db:dogrula
+```
+
+## Dokumantasyon
+
+- Mimari ve entegrasyon: `docs/README_ARCHITECTURE.md`
+- Servis kontratlari: `docs/kontratlar/SERVIS_KONTRATLARI.md`
+- Gelistirme kurallari: `CONTRIBUTING.md`

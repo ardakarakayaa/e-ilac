@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+gateway/mvnw text eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.pptx binary

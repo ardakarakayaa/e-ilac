@@ -1,0 +1,15 @@
+{
+  "name": "e-ilac",
+  "private": true,
+  "type": "module",
+  "description": "e-İlaç: SOA tabanlı ilaç takip, hatırlatma ve çocuk aşı takvimi platformu (monorepo kökü)",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "db:kur": "node scripts/db-kur.mjs",
+    "db:dogrula": "node scripts/db-kur.mjs --yalniz-dogrula",
+    "gateway:calistir": "cd gateway && mvnw spring-boot:run",
+    "gateway:test": "cd gateway && mvnw test"
+  }
+}
