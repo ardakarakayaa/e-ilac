@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+gateway/
+database/
+proto/
+docs/kontratlar/
+*.md
+*.wsdl
+package-lock.json
