@@ -36,3 +36,5 @@ npm run db:dogrula
 - Mimari ve entegrasyon: `docs/README_ARCHITECTURE.md`
 - Servis kontratlari: `docs/kontratlar/SERVIS_KONTRATLARI.md`
 - Gelistirme kurallari: `CONTRIBUTING.md`
+- Gelistirme ortami kurulumu: `docs/KURULUM.md`
+- Servis rehberi (ortak kurallar): `docs/SERVIS_REHBERI.md`
