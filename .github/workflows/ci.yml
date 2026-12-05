@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gateway:
+    name: Gateway testleri
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: gateway/pom.xml
+
+      # git mvnw'yu calistirilabilir olarak tutmuyor (mod 100644).
+      - name: mvnw calistirma izni
+        run: chmod +x mvnw
+
+      # Testler veritabani gerektirmez (KullaniciDeposu mock, servisler sahte).
+      - name: Test
+        run: ./mvnw -B test
