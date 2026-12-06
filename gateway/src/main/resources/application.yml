@@ -49,14 +49,18 @@ eilac:
       uri: ${PROSPEKTUS_URL:http://127.0.0.1:4002}
       yol: /api/prospektus/**
       onek-kirp: 2
+      # Servis OpenFDA'yı 8 sn zaman aşımıyla çağırır; gateway süresi bundan uzun olmalı.
+      zaman-asimi-ms: 10000
       herkese-acik:
         - /api/prospektus/saglik
+    # SOAP (/soap, /wsdl) ve REST (/stok, /muadil, /ayirt) aynı servis üzerinden sunulur.
     ilacradar:
       sahip: Burak
       protokol: SOAP
       uri: ${ILACRADAR_URL:http://127.0.0.1:4003}
       yol: /api/ilacradar/**
       onek-kirp: 2
+      zaman-asimi-ms: 3000
       herkese-acik:
         - /api/ilacradar/wsdl
         - /api/ilacradar/saglik
@@ -67,4 +71,5 @@ eilac:
       uri: ${OPENFDA_URL:https://api.fda.gov}
       yol: /api/dis/openfda/**
       onek-kirp: 3
+      zaman-asimi-ms: 10000
       kimlik-ilet: false

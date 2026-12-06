@@ -9,6 +9,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterAll;
@@ -63,6 +64,16 @@ class GatewayEntegrasyonTesti {
             ex.getResponseBody().write(b);
             ex.close();
         });
+        sahteHttp.createContext("/yavas", ex -> {
+            try {
+                Thread.sleep(2000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            ex.sendResponseHeaders(200, -1);
+            ex.close();
+        });
+        sahteHttp.setExecutor(Executors.newCachedThreadPool());
         sahteHttp.start();
 
         sahteDoz = ServerBuilder.forPort(0).addService(new DozServiceGrpc.DozServiceImplBase() {
@@ -89,6 +100,7 @@ class GatewayEntegrasyonTesti {
         String http = "http://127.0.0.1:" + sahteHttp.getAddress().getPort();
         registry.add("eilac.servisler.prospektus.uri", () -> http);
         registry.add("eilac.servisler.ilacradar.uri", () -> http);
+        registry.add("eilac.servisler.ilacradar.zaman-asimi-ms", () -> 1000);
         registry.add("eilac.servisler.openfda.uri", () -> http);
         registry.add("eilac.servisler.doz.adres", () -> "127.0.0.1:" + sahteDoz.getPort());
     }
@@ -208,6 +220,39 @@ class GatewayEntegrasyonTesti {
                 .expectStatus().isOk()
                 .expectBody(String.class).isEqualTo("yol=/wsdl;kullanici=null;rol=null;korelasyon=true;auth=false");
         istemci.get().uri("/api/prospektus/saglik").exchange().expectStatus().isOk();
+    }
+
+    @Test
+    void ilacRadarRestUclariTokenIsterVeYonlendirilir() {
+        istemci.get().uri("/api/ilacradar/stok?barkod=8699525095015&il=Istanbul").exchange()
+                .expectStatus().isUnauthorized();
+        istemci.post().uri("/api/ilacradar/ayirt").exchange().expectStatus().isUnauthorized();
+        istemci.get().uri("/api/ilacradar/stok?barkod=8699525095015&il=Istanbul")
+                .header("Authorization", token(4, "HASTA"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Servis", "ilacradar")
+                .expectBody(String.class)
+                .isEqualTo("yol=/stok;kullanici=4;rol=HASTA;korelasyon=true;auth=true");
+    }
+
+    @Test
+    void korelasyonIdGecersizseYenisiUretilir() {
+        istemci.get().uri("/api/health").header("X-Correlation-Id", "abc-123").exchange()
+                .expectHeader().valueEquals("X-Correlation-Id", "abc-123");
+        String yeni = istemci.get().uri("/api/health").header("X-Correlation-Id", "gecersiz deger<>").exchange()
+                .returnResult(String.class).getResponseHeaders().getFirst("X-Correlation-Id");
+        assertThat(yeni).isNotEqualTo("gecersiz deger<>").matches("^[\\w.:-]{1,64}$");
+    }
+
+    @Test
+    void yavasServisZamanAsimiyla504Doner() {
+        istemci.get().uri("/api/ilacradar/yavas").header("Authorization", token(4, "HASTA")).exchange()
+                .expectStatus().isEqualTo(HttpStatus.GATEWAY_TIMEOUT)
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(504)
+                .jsonPath("$.path").isEqualTo("/api/ilacradar/yavas")
+                .jsonPath("$.requestId").exists();
     }
 
     @Test

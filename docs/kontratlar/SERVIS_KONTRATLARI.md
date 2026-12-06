@@ -10,14 +10,16 @@ Bu dokuman contract-first calisma modelinde servisler arasi teknik sozlesmeleri 
 | Doz Servisi | gRPC | `proto/doz.proto` | `/api/doz/**` | Aktif |
 | Prospektus Servisi | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/prospektus/**` | Aktif |
 | Takip Modulleri | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/takip/**` | Planned |
-| IlacRadar | SOAP 1.1/WSDL | `services/ilac-radar/wsdl/ilacradar.wsdl` | `/api/ilacradar/**` | Aktif |
+| IlacRadar | SOAP 1.1/WSDL + REST/JSON | `services/ilac-radar/wsdl/ilacradar.wsdl`, `docs/kontratlar/gateway-openapi.yaml` | `/api/ilacradar/**` | Aktif |
 | OpenFDA | HTTPS/JSON | `https://open.fda.gov/apis/` | `/api/dis/openfda/**` | Aktif |
 
 ## Ortak Kurallar
 
 - JSON alan adlari `camelCase`, proto alan adlari `snake_case` kullanir.
 - Gateway kimlik basliklari: `X-Kullanici-Id`, `X-Kullanici-Rol`, `X-Correlation-Id`.
+- `X-Correlation-Id` degeri `^[\w.:-]{1,64}$` desenine uymalidir; uymazsa gateway yenisini uretir.
 - Dis API cagrilarinda istemci JWT bilgisi iletilmez.
+- Gateway HTTP/SOAP route'larinda `zaman-asimi-ms` uygulanir: yanit gecikirse 504, servise baglanilamazsa 503.
 - Tum endpoint adlandirmalarinda KPI yolu `GET /api/raporlar/kpi` standardi kullanilir.
 
 ## Planned Uclar
