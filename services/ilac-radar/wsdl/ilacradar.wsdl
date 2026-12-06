@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  IlacRadar SOAP 1.1 kontrati (document/literal).
+  Islemler: StokSorgula, Ayirt, MuadilOner.
+  Hatalar soap:Fault olarak doner; detail icinde IlacRadarHata elemani bulunur.
+  Hata kodlari: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, STOK_YOK, SUNUCU_HATASI.
+-->
 <definitions name="IlacRadar"
   targetNamespace="http://eilac.local/ilacradar"
   xmlns="http://schemas.xmlsoap.org/wsdl/"
@@ -6,68 +12,191 @@
   xmlns:tns="http://eilac.local/ilacradar"
   xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <types>
-    <xsd:schema targetNamespace="http://eilac.local/ilacradar">
+    <xsd:schema targetNamespace="http://eilac.local/ilacradar" elementFormDefault="qualified">
+
+      <!-- Ortak tipler -->
+      <xsd:complexType name="Ilac">
+        <xsd:sequence>
+          <xsd:element name="barkod" type="xsd:string"/>
+          <xsd:element name="ad" type="xsd:string"/>
+          <xsd:element name="etkenMadde" type="xsd:string"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <!-- guvenSkoru: 0-5 arasi (dbo.Eczane.GuvenSkoru); bilinmiyorsa eleman yok.
+           mesafeKm: yalniz istekte enlem ve boylam verilirse dolar. -->
+      <xsd:complexType name="Eczane">
+        <xsd:sequence>
+          <xsd:element name="eczaneKodu" type="xsd:string"/>
+          <xsd:element name="ad" type="xsd:string"/>
+          <xsd:element name="il" type="xsd:string"/>
+          <xsd:element name="ilce" type="xsd:string"/>
+          <xsd:element name="nobetciMi" type="xsd:boolean"/>
+          <xsd:element name="guvenSkoru" type="xsd:decimal" minOccurs="0"/>
+          <xsd:element name="mesafeKm" type="xsd:decimal" minOccurs="0"/>
+          <xsd:element name="adet" type="xsd:int"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="EczaneListesi">
+        <xsd:sequence>
+          <xsd:element name="eczane" type="tns:Eczane" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="Muadil">
+        <xsd:sequence>
+          <xsd:element name="barkod" type="xsd:string"/>
+          <xsd:element name="ad" type="xsd:string"/>
+          <xsd:element name="form" type="xsd:string"/>
+          <xsd:element name="doz" type="xsd:string" minOccurs="0"/>
+          <xsd:element name="uretici" type="xsd:string" minOccurs="0"/>
+          <xsd:element name="eczaneler" type="tns:EczaneListesi"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="MuadilListesi">
+        <xsd:sequence>
+          <xsd:element name="muadil" type="tns:Muadil" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <!-- StokSorgula -->
       <xsd:element name="StokSorgula">
         <xsd:complexType>
           <xsd:sequence>
             <xsd:element name="barkod" type="xsd:string"/>
             <xsd:element name="il" type="xsd:string"/>
+            <xsd:element name="enlem" type="xsd:decimal" minOccurs="0"/>
+            <xsd:element name="boylam" type="xsd:decimal" minOccurs="0"/>
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
       <xsd:element name="StokSorgulaResponse">
         <xsd:complexType>
           <xsd:sequence>
-            <xsd:element name="eczaneler" type="xsd:string"/>
+            <xsd:element name="ilac" type="tns:Ilac"/>
+            <xsd:element name="eczaneler" type="tns:EczaneListesi"/>
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
+
+      <!-- Ayirt: adet verilmezse 1. Ayirtma BEKLIYOR durumunda acilir, en fazla 60 dakika gecerlidir. -->
       <xsd:element name="Ayirt">
         <xsd:complexType>
           <xsd:sequence>
             <xsd:element name="barkod" type="xsd:string"/>
-            <xsd:element name="eczaneId" type="xsd:int"/>
+            <xsd:element name="eczaneKodu" type="xsd:string"/>
+            <xsd:element name="adet" type="xsd:int" minOccurs="0"/>
+            <xsd:element name="hastaId" type="xsd:int" minOccurs="0"/>
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
       <xsd:element name="AyirtResponse">
         <xsd:complexType>
           <xsd:sequence>
-            <xsd:element name="kod" type="xsd:string"/>
+            <xsd:element name="ayirtmaKodu" type="xsd:string"/>
+            <xsd:element name="durum" type="tns:AyirtmaDurumu"/>
+            <xsd:element name="eczaneKodu" type="xsd:string"/>
+            <xsd:element name="barkod" type="xsd:string"/>
+            <xsd:element name="adet" type="xsd:int"/>
+            <xsd:element name="baslangicZamani" type="xsd:dateTime"/>
+            <xsd:element name="bitisZamani" type="xsd:dateTime"/>
             <xsd:element name="sureDakika" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:simpleType name="AyirtmaDurumu">
+        <xsd:restriction base="xsd:string">
+          <xsd:enumeration value="BEKLIYOR"/>
+          <xsd:enumeration value="ONAYLANDI"/>
+          <xsd:enumeration value="TESLIM_EDILDI"/>
+          <xsd:enumeration value="SURESI_DOLDU"/>
+          <xsd:enumeration value="IPTAL"/>
+        </xsd:restriction>
+      </xsd:simpleType>
+
+      <!-- MuadilOner: ayni etken maddeli ilaclar ve bunlarin stogu olan eczaneler (verilen ildeki). -->
+      <xsd:element name="MuadilOner">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="barkod" type="xsd:string"/>
+            <xsd:element name="il" type="xsd:string"/>
+            <xsd:element name="enlem" type="xsd:decimal" minOccurs="0"/>
+            <xsd:element name="boylam" type="xsd:decimal" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="MuadilOnerResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ilac" type="tns:Ilac"/>
+            <xsd:element name="muadiller" type="tns:MuadilListesi"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <!-- soap:Fault detail icerigi -->
+      <xsd:element name="IlacRadarHata">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="kod" type="xsd:string"/>
             <xsd:element name="mesaj" type="xsd:string"/>
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
     </xsd:schema>
   </types>
+
   <message name="StokSorgulaRequest"><part name="parameters" element="tns:StokSorgula"/></message>
   <message name="StokSorgulaResponse"><part name="parameters" element="tns:StokSorgulaResponse"/></message>
   <message name="AyirtRequest"><part name="parameters" element="tns:Ayirt"/></message>
   <message name="AyirtResponse"><part name="parameters" element="tns:AyirtResponse"/></message>
+  <message name="MuadilOnerRequest"><part name="parameters" element="tns:MuadilOner"/></message>
+  <message name="MuadilOnerResponse"><part name="parameters" element="tns:MuadilOnerResponse"/></message>
+  <message name="IlacRadarHataMesaji"><part name="detail" element="tns:IlacRadarHata"/></message>
+
   <portType name="IlacRadarPort">
     <operation name="StokSorgula">
       <input message="tns:StokSorgulaRequest"/>
       <output message="tns:StokSorgulaResponse"/>
+      <fault name="IlacRadarHata" message="tns:IlacRadarHataMesaji"/>
     </operation>
     <operation name="Ayirt">
       <input message="tns:AyirtRequest"/>
       <output message="tns:AyirtResponse"/>
+      <fault name="IlacRadarHata" message="tns:IlacRadarHataMesaji"/>
+    </operation>
+    <operation name="MuadilOner">
+      <input message="tns:MuadilOnerRequest"/>
+      <output message="tns:MuadilOnerResponse"/>
+      <fault name="IlacRadarHata" message="tns:IlacRadarHataMesaji"/>
     </operation>
   </portType>
+
   <binding name="IlacRadarBinding" type="tns:IlacRadarPort">
     <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
     <operation name="StokSorgula">
       <soap:operation soapAction="StokSorgula"/>
       <input><soap:body use="literal"/></input>
       <output><soap:body use="literal"/></output>
+      <fault name="IlacRadarHata"><soap:fault name="IlacRadarHata" use="literal"/></fault>
     </operation>
     <operation name="Ayirt">
       <soap:operation soapAction="Ayirt"/>
       <input><soap:body use="literal"/></input>
       <output><soap:body use="literal"/></output>
+      <fault name="IlacRadarHata"><soap:fault name="IlacRadarHata" use="literal"/></fault>
+    </operation>
+    <operation name="MuadilOner">
+      <soap:operation soapAction="MuadilOner"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="IlacRadarHata"><soap:fault name="IlacRadarHata" use="literal"/></fault>
     </operation>
   </binding>
+
   <service name="IlacRadarService">
     <port name="IlacRadarPort" binding="tns:IlacRadarBinding">
       <soap:address location="http://127.0.0.1:4003/soap"/>
