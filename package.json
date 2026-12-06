@@ -9,6 +9,7 @@
   "scripts": {
     "db:kur": "node scripts/db-kur.mjs",
     "db:dogrula": "node scripts/db-kur.mjs --yalniz-dogrula",
+    "db:ilac-aktar": "python scripts/import_titck_ilac.py",
     "gateway:calistir": "cd gateway && mvnw spring-boot:run",
     "gateway:test": "cd gateway && mvnw test"
   }

@@ -34,6 +34,7 @@ npm run db:dogrula
 ## Dokumantasyon
 
 - Mimari ve entegrasyon: `docs/README_ARCHITECTURE.md`
+- TITCK ilac listesi aktarimi (ETL): `docs/TITCK_ILAC_AKTARIM.md`
 - Servis kontratlari: `docs/kontratlar/SERVIS_KONTRATLARI.md`
 - Gelistirme kurallari: `CONTRIBUTING.md`
 - Gelistirme ortami kurulumu: `docs/KURULUM.md`
