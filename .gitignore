@@ -12,3 +12,11 @@ gateway/target/
 .idea/
 *.iml
 .vscode/
+
+# Büyük veri dosyaları (TİTCK ilaç listesi vb.)
+*.xlsx
+
+# Python
+__pycache__/
+*.pyc
+.venv/

@@ -1,5 +1,5 @@
 // e-İlaç veritabanını MS SQL Server üzerinde sıfırdan kurar (sqlcmd gerekir).
-//   npm run db:kur              -> 00..08 scriptleri + (MSSQL_APP_PASSWORD doluysa) 90 + 09 doğrulama
+//   npm run db:kur              -> 00..08 + 10 (TİTCK ilaç kataloğu şeması) scriptleri + (MSSQL_APP_PASSWORD doluysa) 90 + 09 doğrulama
 //   npm run db:dogrula          -> yalnız 09_dogrulama.sql
 import fs from 'node:fs'
 import path from 'node:path'
@@ -49,7 +49,7 @@ if (process.argv.includes('--yalniz-dogrula')) {
 
 const kurulum = fs
   .readdirSync(dbKlasor)
-  .filter((f) => /^0[0-8]_.+\.sql$/.test(f))
+  .filter((f) => /^(0[0-8]|10)_.+\.sql$/.test(f))
   .sort()
 
 for (const dosya of kurulum) calistir(dosya)
