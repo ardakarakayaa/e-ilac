@@ -1,29 +1,5 @@
 [
-  {
-    "id": 1,
-    "ad": "Yunus Emre Eczanesi",
-    "il": "Manisa",
-    "ilce": "Yunusemre",
-    "nobet": true,
-    "mesafe_km": 1.2,
-    "stok": { "EILAC0000001": 4, "EILAC0000002": 0 }
-  },
-  {
-    "id": 2,
-    "ad": "Spil Eczanesi",
-    "il": "Manisa",
-    "ilce": "Şehzadeler",
-    "nobet": false,
-    "mesafe_km": 3.4,
-    "stok": { "EILAC0000001": 0, "EILAC0000002": 12 }
-  },
-  {
-    "id": 3,
-    "ad": "Tıp Fakültesi Eczanesi",
-    "il": "Manisa",
-    "ilce": "Yunusemre",
-    "nobet": false,
-    "mesafe_km": 0.6,
-    "stok": { "EILAC0000001": 2, "EILAC0000002": 2 }
-  }
+  { "eczaneKodu": "ECZ-34-001", "ad": "Moda Eczanesi", "il": "İstanbul", "ilce": "Kadıköy", "enlem": 40.9869, "boylam": 29.0256, "nobetciMi": true, "guvenSkoru": 4.8 },
+  { "eczaneKodu": "ECZ-06-001", "ad": "Kızılay Eczanesi", "il": "Ankara", "ilce": "Çankaya", "enlem": 39.9208, "boylam": 32.8541, "nobetciMi": false, "guvenSkoru": 4.5 },
+  { "eczaneKodu": "ECZ-35-001", "ad": "Karşıyaka Eczanesi", "il": "İzmir", "ilce": "Karşıyaka", "enlem": 38.4557, "boylam": 27.1109, "nobetciMi": false, "guvenSkoru": null }
 ]

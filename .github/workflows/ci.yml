@@ -32,3 +32,20 @@ jobs:
       # Testler veritabani gerektirmez (KullaniciDeposu mock, servisler sahte).
       - name: Test
         run: ./mvnw -B test
+
+  ilac-radar:
+    name: IlacRadar testleri
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/ilac-radar
+    steps:
+      - uses: actions/checkout@v4
+
+      # Kok package.json engines: node >=22. Bagimlilik yok (yalniz node:test).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test
+        run: npm test
