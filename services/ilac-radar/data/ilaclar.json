@@ -1,0 +1,8 @@
+[
+  { "barkod": "8699536090115", "ad": "Glifor 1000 mg", "etkenMadde": "Metformin", "form": "TABLET", "doz": "1000 mg", "uretici": "Bilim Ilac" },
+  { "barkod": "8699525095015", "ad": "Glukofen 1000 mg", "etkenMadde": "Metformin", "form": "TABLET", "doz": "1000 mg", "uretici": "Merck" },
+  { "barkod": "8699540090019", "ad": "Delix 5 mg", "etkenMadde": "Ramipril", "form": "TABLET", "doz": "5 mg", "uretici": "Sanofi" },
+  { "barkod": "8699514010103", "ad": "Parol 500 mg", "etkenMadde": "Parasetamol", "form": "TABLET", "doz": "500 mg", "uretici": "Atabay" },
+  { "barkod": "8699522520015", "ad": "Calpol 120 mg/5 ml", "etkenMadde": "Parasetamol", "form": "SURUP", "doz": "120 mg/5 ml", "uretici": "GSK" },
+  { "barkod": "8699525010018", "ad": "Largopen 250 mg/5 ml", "etkenMadde": "Amoksisilin", "form": "SURUP", "doz": "250 mg/5 ml", "uretici": "Bilim Ilac" }
+]
