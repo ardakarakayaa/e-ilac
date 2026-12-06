@@ -6,6 +6,7 @@ info:
     İstemci (Vue) ↔ Gateway kontratı. "x-durum: HAZIR" uçlar Gateway'de çalışır;
     "x-durum: PLANNED" uçlar planlanan asamadadir; implementasyon ve route aktivasyonu tamamlandiginda kesinlesir.
     Tüm korumalı uçlar `Authorization: Bearer <JWT>` ister. Hatalar Spring Boot standart hata gövdesiyle (`Hata`) döner; 429'da `Retry-After` başlığı vardır.
+    Yönlendirilen servis yanıt vermezse 504, servise bağlanılamazsa 503 döner (süre: application.yml `zaman-asimi-ms`).
 servers:
   - url: http://localhost:8080
 security:
@@ -209,15 +210,74 @@ paths:
       x-durum: HAZIR
       security: []
       responses: { '200': { description: WSDL (text/xml) } }
+  /api/ilacradar/saglik:
+    get:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      security: []
+      responses: { '200': { description: OK } }
   /api/ilacradar/soap:
     post:
       tags: [IlacRadar]
       x-durum: HAZIR
-      description: SOAP 1.1 zarfı; işlemler StokSorgula, Ayirt (bkz. services/ilac-radar/wsdl/ilacradar.wsdl).
+      description: SOAP 1.1 zarfı; işlemler StokSorgula, Ayirt, MuadilOner (bkz. services/ilac-radar/wsdl/ilacradar.wsdl).
+      parameters:
+        - { name: SOAPAction, in: header, schema: { type: string, enum: [StokSorgula, Ayirt, MuadilOner] } }
       requestBody:
         content:
           text/xml: { schema: { type: string } }
-      responses: { '200': { description: SOAP cevabı } }
+      responses:
+        '200': { description: SOAP cevabı }
+        '500': { description: 'soap:Fault; detail içinde IlacRadarHata{kod, mesaj}' }
+  /api/ilacradar/stok:
+    get:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-soap: StokSorgula
+      x-sql: dbo.Ilac, dbo.Eczane
+      parameters:
+        - { $ref: '#/components/parameters/Barkod' }
+        - { $ref: '#/components/parameters/Il' }
+        - { $ref: '#/components/parameters/Enlem' }
+        - { $ref: '#/components/parameters/Boylam' }
+      responses:
+        '200': { description: İlaç ve ildeki eczanelerin stoğu, content: { application/json: { schema: { $ref: '#/components/schemas/StokSonucu' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+  /api/ilacradar/muadil:
+    get:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-soap: MuadilOner
+      x-sql: dbo.fn_MuadilIlaclar, dbo.Eczane
+      parameters:
+        - { $ref: '#/components/parameters/Barkod' }
+        - { $ref: '#/components/parameters/Il' }
+        - { $ref: '#/components/parameters/Enlem' }
+        - { $ref: '#/components/parameters/Boylam' }
+      responses:
+        '200': { description: Aynı etken maddeli ilaçlar ve stoğu olan eczaneler, content: { application/json: { schema: { $ref: '#/components/schemas/MuadilSonucu' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+  /api/ilacradar/ayirt:
+    post:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-soap: Ayirt
+      x-sql: dbo.IlacAyirtma
+      description: Ayırtma BEKLIYOR durumunda açılır, en fazla 60 dakika geçerlidir. Bu sürümde kayıt bellekte tutulur (dbo.IlacAyirtma'ya geçiş planned).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AyirtIstek' }
+      responses:
+        '201': { description: Ayırtma açıldı, content: { application/json: { schema: { $ref: '#/components/schemas/AyirtCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+        '405': { $ref: '#/components/responses/Hata' }
+        '409': { $ref: '#/components/responses/Hata' }
+        '413': { $ref: '#/components/responses/Hata' }
   /api/dis/openfda/{yol}:
     get:
       tags: [DisApi]
@@ -238,6 +298,10 @@ components:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   parameters:
     HastaId: { name: hastaId, in: path, required: true, schema: { type: integer } }
+    Barkod: { name: barkod, in: query, required: true, schema: { type: string, pattern: '^[0-9]{8,14}$' } }
+    Il: { name: il, in: query, required: true, schema: { type: string, maxLength: 40, example: Istanbul } }
+    Enlem: { name: enlem, in: query, description: boylam ile birlikte verilirse mesafeKm dolar, schema: { type: number, minimum: -90, maximum: 90 } }
+    Boylam: { name: boylam, in: query, description: enlem ile birlikte verilir, schema: { type: number, minimum: -180, maximum: 180 } }
   responses:
     Hata:
       description: Hata
@@ -253,6 +317,8 @@ components:
         status: { type: integer }
         error: { type: string }
         requestId: { type: string }
+        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, STOK_YOK, SUNUCU_HATASI)' }
+        mesaj: { type: string }
     GirisIstek:
       type: object
       required: [eposta, sifre]
@@ -298,4 +364,61 @@ components:
         ad: { type: string }
         etkenMadde: { type: string }
         form: { type: string }
+    RadarIlac:
+      type: object
+      properties:
+        barkod: { type: string }
+        ad: { type: string }
+        etkenMadde: { type: string }
+    RadarEczane:
+      type: object
+      required: [eczaneKodu, ad, il, ilce, nobetciMi, adet]
+      properties:
+        eczaneKodu: { type: string, pattern: '^ECZ-[0-9]{2}-[0-9]{3}$', description: dbo.Eczane.IlacRadarRefId }
+        ad: { type: string }
+        il: { type: string }
+        ilce: { type: string }
+        nobetciMi: { type: boolean }
+        guvenSkoru: { type: number, minimum: 0, maximum: 5, description: Bilinmiyorsa alan yok }
+        mesafeKm: { type: number, description: Yalnız enlem/boylam verilirse }
+        adet: { type: integer }
+    StokSonucu:
+      type: object
+      properties:
+        ilac: { $ref: '#/components/schemas/RadarIlac' }
+        eczaneler: { type: array, items: { $ref: '#/components/schemas/RadarEczane' } }
+    MuadilSonucu:
+      type: object
+      properties:
+        ilac: { $ref: '#/components/schemas/RadarIlac' }
+        muadiller:
+          type: array
+          items:
+            type: object
+            properties:
+              barkod: { type: string }
+              ad: { type: string }
+              form: { type: string }
+              doz: { type: string }
+              uretici: { type: string }
+              eczaneler: { type: array, items: { $ref: '#/components/schemas/RadarEczane' } }
+    AyirtIstek:
+      type: object
+      required: [barkod, eczaneKodu]
+      properties:
+        barkod: { type: string, pattern: '^[0-9]{8,14}$' }
+        eczaneKodu: { type: string, pattern: '^ECZ-[0-9]{2}-[0-9]{3}$' }
+        adet: { type: integer, minimum: 1, default: 1 }
+        hastaId: { type: integer, minimum: 1 }
+    AyirtCevap:
+      type: object
+      properties:
+        ayirtmaKodu: { type: string, example: AYR-T0001 }
+        durum: { type: string, enum: [BEKLIYOR, ONAYLANDI, TESLIM_EDILDI, SURESI_DOLDU, IPTAL] }
+        eczaneKodu: { type: string }
+        barkod: { type: string }
+        adet: { type: integer }
+        baslangicZamani: { type: string, format: date-time }
+        bitisZamani: { type: string, format: date-time }
+        sureDakika: { type: integer, example: 60 }
 

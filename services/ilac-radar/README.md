@@ -12,7 +12,7 @@ Anlik eczane stogu, ayirtma ve muadil onerisi. SOAP 1.1 (contract-first) ve on y
 
 ## Calistirma
 
-Bash (Claude Code):
+Bash:
 
 ```bash
 RADAR_PORT=4003 node services/ilac-radar/src/index.js

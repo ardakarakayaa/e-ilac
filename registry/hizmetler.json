@@ -24,6 +24,8 @@
       "protokol": "SOAP",
       "adres": "http://127.0.0.1:4003/soap",
       "wsdl": "http://127.0.0.1:4003/wsdl",
+      "rest": "http://127.0.0.1:4003",
+      "saglik": "http://127.0.0.1:4003/saglik",
       "gateway_yolu": "/api/ilacradar/**",
       "kontrat": "services/ilac-radar/wsdl/ilacradar.wsdl"
     },

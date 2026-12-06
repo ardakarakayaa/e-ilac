@@ -33,7 +33,7 @@ public record EilacOzellikleri(
      * @param yol         Gateway'de karşılanan yol deseni (ör. /api/prospektus/**)
      * @param onekKirp    Hedefe iletmeden önce silinecek yol parçası sayısı (/api/prospektus -> 2)
      * @param herkeseAcik Token gerektirmeyen yollar (ör. /api/ilacradar/wsdl)
-     * @param zamanAsimiMs gRPC çağrı zaman aşımı
+     * @param zamanAsimiMs gRPC çağrı zaman aşımı; HTTP/SOAP için bağlantı ve yanıt zaman aşımı
      */
     public record Servis(
             String sahip,

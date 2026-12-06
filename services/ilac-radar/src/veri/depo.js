@@ -2,9 +2,10 @@
 //
 // GECICI: Bu PR'da veritabani baglantisi yok; ornek veri JSON dosyalarindan okunur ve
 // ayirtmalar bellekte tutulur. Sonraki PR'da yalniz bu modul degisecek:
-//   - ilac / muadil  -> dbo.Ilac, dbo.fn_MuadilIlaclar
-//   - eczane         -> dbo.Eczane
-//   - ayirtma        -> dbo.IlacAyirtma (GECICI - sonraki PR'da dbo.IlacAyirtma'ya tasinacak)
+//   - ilac / muadil  -> dbo.Ilac, dbo.fn_MuadilIlaclar (@IlacId alir; barkod once dbo.Ilac.Barkod ile IlacId'ye cevrilir)
+//   - eczane         -> dbo.Eczane (eczaneKodu = dbo.Eczane.IlacRadarRefId)
+//   - ayirtma        -> dbo.IlacAyirtma (GECICI - sonraki PR'da dbo.IlacAyirtma'ya tasinacak;
+//                       HastaId orada NOT NULL, hastaId'siz ayirtma kabul edilmeyecek)
 //   - stok           -> eczane servislerinden anlik sorgu (stok verisinin sahibi eczanedir;
 //                       bkz. docs/ILACRADAR.md "Tasarim karari"). Bu PR'da eczane kodu -> stok
 //                       olarak ayrilmis ornek veri (data/stoklar.json) kullanilir.
