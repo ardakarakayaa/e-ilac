@@ -35,7 +35,7 @@ export function yapilandirma(env = process.env) {
   }
   const adres = env.MSSQL_SERVER || 'localhost'
   const [sunucuKismi, port] = adres.split(',')
-  const [sunucu, ornek] = sunucuKismi.split('\')
+  const [sunucu, ornek] = sunucuKismi.split(String.fromCharCode(92)) // ters bol: host\instance
   const evet = (deger, varsayilan) => (deger === undefined || deger === '' ? varsayilan : /^(yes|true|1)$/i.test(deger))
   return {
     server: sunucu,
