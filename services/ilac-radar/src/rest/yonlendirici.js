@@ -1,9 +1,16 @@
 // REST adaptoru (on yuz icin): JSON <-> is katmani (radar.js). SOAP ile ayni is katmanini
 // paylasir; hata eslemesi is/hatalar.js'teki ortak tablodan yapilir.
 import { RadarHatasi, hataCevir } from '../is/hatalar.js'
-import * as radar from '../is/radar.js'
 
-const DURUM_METNI = { 400: 'Bad Request', 404: 'Not Found', 405: 'Method Not Allowed', 409: 'Conflict', 413: 'Payload Too Large', 500: 'Internal Server Error' }
+const DURUM_METNI = {
+  400: 'Bad Request',
+  404: 'Not Found',
+  405: 'Method Not Allowed',
+  409: 'Conflict',
+  413: 'Payload Too Large',
+  500: 'Internal Server Error',
+  503: 'Service Unavailable',
+}
 
 function sayi(metin) {
   return metin === null || metin === '' ? undefined : Number(metin)
@@ -21,63 +28,87 @@ export function hataGovdesi(durum, yol, kod, mesaj, requestId) {
   }
 }
 
-const ROTALAR = {
-  '/stok': {
-    GET: ({ sorgu }) => ({
-      durum: 200,
-      govde: radar.stokSorgula({
-        barkod: sorgu.get('barkod') ?? undefined,
-        il: sorgu.get('il') ?? undefined,
-        enlem: sayi(sorgu.get('enlem')),
-        boylam: sayi(sorgu.get('boylam')),
+function jsonGovde(govdeMetni) {
+  let girdi
+  try {
+    girdi = JSON.parse(govdeMetni)
+  } catch {
+    throw new RadarHatasi('GECERSIZ_ISTEK', 'Govde gecerli JSON olmalidir.')
+  }
+  if (girdi === null || typeof girdi !== 'object' || Array.isArray(girdi)) {
+    throw new RadarHatasi('GECERSIZ_ISTEK', 'Govde bir JSON nesnesi olmalidir.')
+  }
+  return girdi
+}
+
+const konum = (sorgu) => ({ enlem: sayi(sorgu.get('enlem')), boylam: sayi(sorgu.get('boylam')) })
+
+// Yol parametreli rotalar icin her rota bir desendir; ilk eslesen kullanilir.
+function rotalar(radar) {
+  return [
+    {
+      desen: /^\/stok$/,
+      GET: async ({ sorgu }) => ({
+        durum: 200,
+        govde: await radar.stokSorgula({ barkod: sorgu.get('barkod') ?? undefined, il: sorgu.get('il') ?? undefined, ...konum(sorgu) }),
       }),
-    }),
-  },
-  '/muadil': {
-    GET: ({ sorgu }) => ({
-      durum: 200,
-      govde: radar.muadilOner({
-        barkod: sorgu.get('barkod') ?? undefined,
-        il: sorgu.get('il') ?? undefined,
-        enlem: sayi(sorgu.get('enlem')),
-        boylam: sayi(sorgu.get('boylam')),
-      }),
-    }),
-  },
-  '/ayirt': {
-    POST: ({ govdeMetni }) => {
-      let girdi
-      try {
-        girdi = JSON.parse(govdeMetni)
-      } catch {
-        throw new RadarHatasi('GECERSIZ_ISTEK', 'Govde gecerli JSON olmalidir.')
-      }
-      if (girdi === null || typeof girdi !== 'object' || Array.isArray(girdi)) {
-        throw new RadarHatasi('GECERSIZ_ISTEK', 'Govde bir JSON nesnesi olmalidir.')
-      }
-      const { barkod, eczaneKodu, adet, hastaId } = girdi
-      return { durum: 201, govde: radar.ayirt({ barkod, eczaneKodu, adet, hastaId }) }
     },
-  },
+    {
+      desen: /^\/muadil$/,
+      GET: async ({ sorgu }) => ({
+        durum: 200,
+        govde: await radar.muadilOner({ barkod: sorgu.get('barkod') ?? undefined, il: sorgu.get('il') ?? undefined, ...konum(sorgu) }),
+      }),
+    },
+    {
+      desen: /^\/ayirt$/,
+      POST: async ({ govdeMetni }) => {
+        const { barkod, eczaneKodu, adet, hastaId } = jsonGovde(govdeMetni)
+        return { durum: 201, govde: await radar.ayirt({ barkod, eczaneKodu, adet, hastaId }) }
+      },
+    },
+    {
+      desen: /^\/ayirt\/([^/]+)$/,
+      GET: async ({ sorgu, parametreler }) => ({
+        durum: 200,
+        govde: await radar.ayirtmaDurum({ ayirtmaKodu: parametreler[0], hastaId: sayi(sorgu.get('hastaId')) }),
+      }),
+    },
+    {
+      desen: /^\/ayirt\/([^/]+)\/iptal$/,
+      POST: async ({ govdeMetni, parametreler }) => {
+        const { hastaId } = jsonGovde(govdeMetni)
+        return { durum: 200, govde: await radar.ayirtmaIptal({ ayirtmaKodu: parametreler[0], hastaId }) }
+      },
+    },
+  ]
 }
 
 // Eslesen rota yoksa null doner (cagiran 404 verir). Donus: { durum, govde, baslik? }.
-export function restIsle({ metot, yol, sorgu, govdeMetni, requestId }, log = () => {}) {
-  const rota = ROTALAR[yol]
-  if (!rota) return null
-  if (!rota[metot]) {
-    const izinli = Object.keys(rota).join(', ')
-    return {
-      durum: 405,
-      govde: hataGovdesi(405, yol, 'GECERSIZ_ISTEK', `Bu uc yalniz ${izinli} kabul eder.`, requestId),
-      baslik: { Allow: izinli },
+export function restOlustur(radar) {
+  const tablo = rotalar(radar)
+  return async function restIsle({ metot, yol, sorgu, govdeMetni, requestId }, log = () => {}) {
+    let parametreler
+    const rota = tablo.find((r) => {
+      const m = yol.match(r.desen)
+      parametreler = m ? m.slice(1).map(decodeURIComponent) : undefined
+      return m
+    })
+    if (!rota) return null
+    if (!rota[metot]) {
+      const izinli = ['GET', 'POST'].filter((m) => rota[m]).join(', ')
+      return {
+        durum: 405,
+        govde: hataGovdesi(405, yol, 'GECERSIZ_ISTEK', `Bu uc yalniz ${izinli} kabul eder.`, requestId),
+        baslik: { Allow: izinli },
+      }
     }
-  }
-  try {
-    return rota[metot]({ sorgu, govdeMetni })
-  } catch (e) {
-    const hata = hataCevir(e)
-    if (hata !== e) log('error', e)
-    return { durum: hata.http, govde: hataGovdesi(hata.http, yol, hata.kod, hata.message, requestId) }
+    try {
+      return await rota[metot]({ sorgu, govdeMetni, parametreler })
+    } catch (e) {
+      const hata = hataCevir(e)
+      if (hata !== e) log('error', e)
+      return { durum: hata.http, govde: hataGovdesi(hata.http, yol, hata.kod, hata.message, requestId) }
+    }
   }
 }

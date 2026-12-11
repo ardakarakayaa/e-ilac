@@ -6,7 +6,11 @@ const TURLER = {
   GECERSIZ_BARKOD: { http: 400, faultKodu: 'soap:Client' },
   ILAC_BULUNAMADI: { http: 404, faultKodu: 'soap:Client' },
   ECZANE_BULUNAMADI: { http: 404, faultKodu: 'soap:Client' },
+  HASTA_BULUNAMADI: { http: 404, faultKodu: 'soap:Client' },
   STOK_YOK: { http: 409, faultKodu: 'soap:Client' },
+  AYIRTMA_BULUNAMADI: { http: 404, faultKodu: 'soap:Client' },
+  AYIRTMA_DURUMU_UYGUN_DEGIL: { http: 409, faultKodu: 'soap:Client' },
+  VERITABANI_YOK: { http: 503, faultKodu: 'soap:Server' },
   SUNUCU_HATASI: { http: 500, faultKodu: 'soap:Server' },
 }
 

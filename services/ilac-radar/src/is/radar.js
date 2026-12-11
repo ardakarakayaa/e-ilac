@@ -1,12 +1,13 @@
 // Is katmani: dogrulama, siralama, ayirtma kurallari. SOAP ve REST adaptorleri bunu dogrudan cagirir.
 // Girdiler duz nesnedir (tipleri adaptor cevirir); hatalar RadarHatasi olarak firlatilir.
+// Veriye yalnizca verilen `depo` arayuzuyle ulasir (gercek: src/veri/depo.js, test: test/sahte-depo.js).
 import { RadarHatasi } from './hatalar.js'
-import * as depo from '../veri/depo.js'
 
 export const AYIRTMA_SURE_DAKIKA = 60 // dbo.IlacAyirtma CK_IlacAyirtma_Sure: en fazla 60 dk
 
 const BARKOD_DESENI = /^\d{8,14}$/ // dbo.Ilac CK_Ilac_Barkod
 const ECZANE_KODU_DESENI = /^ECZ-\d{2}-\d{3}$/
+const AYIRTMA_KODU_DESENI = /^AYR-[A-Z0-9]{1,16}$/
 
 function barkodDogrula(barkod) {
   if (typeof barkod !== 'string' || !BARKOD_DESENI.test(barkod)) {
@@ -17,6 +18,18 @@ function barkodDogrula(barkod) {
 function ilDogrula(il) {
   if (typeof il !== 'string' || il.trim() === '' || il.length > 40) {
     throw new RadarHatasi('GECERSIZ_ISTEK', 'il zorunludur (en fazla 40 karakter).')
+  }
+}
+
+function hastaIdDogrula(hastaId) {
+  if (!Number.isInteger(hastaId) || hastaId < 1) {
+    throw new RadarHatasi('GECERSIZ_ISTEK', 'hastaId zorunludur ve pozitif bir tam sayi olmalidir.')
+  }
+}
+
+function ayirtmaKoduDogrula(kod) {
+  if (typeof kod !== 'string' || !AYIRTMA_KODU_DESENI.test(kod)) {
+    throw new RadarHatasi('GECERSIZ_ISTEK', 'ayirtmaKodu AYR-xxxx bicimde olmalidir.')
   }
 }
 
@@ -41,14 +54,14 @@ function mesafeKm(a, b) {
   return Math.round(2 * 6371 * Math.asin(Math.sqrt(h)) * 10) / 10
 }
 
-function eczaneKaydi(eczane, barkod, konum) {
+function eczaneKaydi(eczane, adet, konum) {
   const kayit = {
     eczaneKodu: eczane.eczaneKodu,
     ad: eczane.ad,
     il: eczane.il,
     ilce: eczane.ilce,
     nobetciMi: eczane.nobetciMi,
-    adet: depo.stokAdedi(eczane.eczaneKodu, barkod),
+    adet,
   }
   if (eczane.guvenSkoru !== null && eczane.guvenSkoru !== undefined) kayit.guvenSkoru = eczane.guvenSkoru
   if (konum && eczane.enlem != null && eczane.boylam != null) kayit.mesafeKm = mesafeKm(konum, eczane)
@@ -66,81 +79,104 @@ function eczaneSirala(a, b) {
   )
 }
 
-function ilacOzeti(ilac) {
-  return { barkod: ilac.barkod, ad: ilac.ad, etkenMadde: ilac.etkenMadde }
-}
+const ilacOzeti = (ilac) => ({ barkod: ilac.barkod, ad: ilac.ad, etkenMadde: ilac.etkenMadde })
 
-function ilacGetir(barkod) {
-  barkodDogrula(barkod)
-  const ilac = depo.ilacBul(barkod)
-  if (!ilac) throw new RadarHatasi('ILAC_BULUNAMADI', `Barkodu ${barkod} olan ilac bulunamadi.`)
-  return ilac
-}
+export function radarOlustur(depo) {
+  async function ilacGetir(barkod) {
+    barkodDogrula(barkod)
+    const ilac = await depo.ilacBul(barkod)
+    if (!ilac) throw new RadarHatasi('ILAC_BULUNAMADI', `Barkodu ${barkod} olan ilac bulunamadi.`)
+    return ilac
+  }
 
-export function stokSorgula({ barkod, il, enlem, boylam }) {
-  const ilac = ilacGetir(barkod)
-  ilDogrula(il)
-  const konum = konumDogrula(enlem, boylam)
-  const eczaneler = depo.eczaneleriListele(il).map((e) => eczaneKaydi(e, barkod, konum)).sort(eczaneSirala)
-  return { ilac: ilacOzeti(ilac), eczaneler }
-}
+  async function stokSorgula({ barkod, il, enlem, boylam }) {
+    const ilac = await ilacGetir(barkod)
+    ilDogrula(il)
+    const konum = konumDogrula(enlem, boylam)
+    const liste = await depo.eczaneleriListele(il)
+    const stoklar = await depo.kullanilabilirStoklar([barkod], liste.map((e) => e.eczaneKodu))
+    const eczaneler = liste.map((e) => eczaneKaydi(e, stoklar[barkod][e.eczaneKodu] ?? 0, konum)).sort(eczaneSirala)
+    return { ilac: ilacOzeti(ilac), eczaneler }
+  }
 
-export function muadilOner({ barkod, il, enlem, boylam }) {
-  const ilac = ilacGetir(barkod)
-  ilDogrula(il)
-  const konum = konumDogrula(enlem, boylam)
-  const muadiller = depo.muadilleriBul(barkod).map((m) => ({
-    barkod: m.barkod,
-    ad: m.ad,
-    form: m.form,
-    doz: m.doz,
-    uretici: m.uretici,
-    eczaneler: depo
-      .eczaneleriListele(il)
-      .map((e) => eczaneKaydi(e, m.barkod, konum))
-      .filter((e) => e.adet > 0)
-      .sort(eczaneSirala),
-  }))
-  return { ilac: ilacOzeti(ilac), muadiller }
-}
+  async function muadilOner({ barkod, il, enlem, boylam }) {
+    const ilac = await ilacGetir(barkod)
+    ilDogrula(il)
+    const konum = konumDogrula(enlem, boylam)
+    const muadilListesi = await depo.muadilleriBul(ilac.ilacId)
+    const liste = await depo.eczaneleriListele(il)
+    const stoklar = await depo.kullanilabilirStoklar(muadilListesi.map((m) => m.barkod), liste.map((e) => e.eczaneKodu))
+    const muadiller = muadilListesi.map((m) => ({
+      barkod: m.barkod,
+      ad: m.ad,
+      form: m.form,
+      doz: m.doz,
+      uretici: m.uretici,
+      eczaneler: liste
+        .map((e) => eczaneKaydi(e, stoklar[m.barkod][e.eczaneKodu] ?? 0, konum))
+        .filter((e) => e.adet > 0)
+        .sort(eczaneSirala),
+    }))
+    return { ilac: ilacOzeti(ilac), muadiller }
+  }
 
-// Ayirtma BEKLIYOR durumunda acilir; eczaci onayi (ONAYLANDI) planned. Sure en fazla 60 dk.
-export function ayirt({ barkod, eczaneKodu, adet, hastaId }, simdi = new Date()) {
-  ilacGetir(barkod)
-  if (typeof eczaneKodu !== 'string' || !ECZANE_KODU_DESENI.test(eczaneKodu)) {
-    throw new RadarHatasi('GECERSIZ_ISTEK', 'eczaneKodu ECZ-xx-xxx bicimde olmalidir.')
+  // Ayirtma BEKLIYOR durumunda acilir; eczaci onayi (ONAYLANDI) planned. Sure en fazla 60 dk.
+  async function ayirt({ barkod, eczaneKodu, adet, hastaId }) {
+    const ilac = await ilacGetir(barkod)
+    if (typeof eczaneKodu !== 'string' || !ECZANE_KODU_DESENI.test(eczaneKodu)) {
+      throw new RadarHatasi('GECERSIZ_ISTEK', 'eczaneKodu ECZ-xx-xxx bicimde olmalidir.')
+    }
+    const adetDegeri = adet ?? 1
+    if (!Number.isInteger(adetDegeri) || adetDegeri < 1) {
+      throw new RadarHatasi('GECERSIZ_ISTEK', 'adet 1 veya daha buyuk bir tam sayi olmalidir.')
+    }
+    hastaIdDogrula(hastaId)
+    const eczane = await depo.eczaneBul(eczaneKodu)
+    if (!eczane) throw new RadarHatasi('ECZANE_BULUNAMADI', `${eczaneKodu} kodlu eczane bulunamadi.`)
+    const kayit = await depo.ayirtmaOlustur({
+      ilacId: ilac.ilacId,
+      barkod,
+      eczaneKodu,
+      adet: adetDegeri,
+      hastaId,
+      sureDakika: AYIRTMA_SURE_DAKIKA,
+    })
+    if (!kayit) throw new RadarHatasi('STOK_YOK', `${eczane.ad} icin yeterli stok yok, ayirtma acilmadi.`)
+    return {
+      ayirtmaKodu: kayit.ayirtmaKodu,
+      durum: kayit.durum,
+      eczaneKodu: kayit.eczaneKodu,
+      barkod: kayit.barkod,
+      adet: kayit.adet,
+      baslangicZamani: kayit.baslangicZamani,
+      bitisZamani: kayit.bitisZamani,
+      sureDakika: AYIRTMA_SURE_DAKIKA,
+    }
   }
-  const adetDegeri = adet ?? 1
-  if (!Number.isInteger(adetDegeri) || adetDegeri < 1) {
-    throw new RadarHatasi('GECERSIZ_ISTEK', 'adet 1 veya daha buyuk bir tam sayi olmalidir.')
+
+  async function ayirtmaDurum({ ayirtmaKodu, hastaId }) {
+    ayirtmaKoduDogrula(ayirtmaKodu)
+    hastaIdDogrula(hastaId)
+    const kayit = await depo.ayirtmaGetir(ayirtmaKodu, hastaId)
+    if (!kayit) throw new RadarHatasi('AYIRTMA_BULUNAMADI', `${ayirtmaKodu} kodlu ayirtma bulunamadi.`)
+    return kayit
   }
-  if (hastaId != null && (!Number.isInteger(hastaId) || hastaId < 1)) {
-    throw new RadarHatasi('GECERSIZ_ISTEK', 'hastaId pozitif bir tam sayi olmalidir.')
+
+  async function ayirtmaIptal({ ayirtmaKodu, hastaId }) {
+    ayirtmaKoduDogrula(ayirtmaKodu)
+    hastaIdDogrula(hastaId)
+    const sonuc = await depo.ayirtmaIptalEt(ayirtmaKodu, hastaId)
+    if (!sonuc) throw new RadarHatasi('AYIRTMA_BULUNAMADI', `${ayirtmaKodu} kodlu ayirtma bulunamadi.`)
+    if (!sonuc.iptalEdildi) {
+      throw new RadarHatasi('AYIRTMA_DURUMU_UYGUN_DEGIL', `Ayirtma ${sonuc.durum} durumunda; yalniz BEKLIYOR veya ONAYLANDI iptal edilebilir.`)
+    }
+    return { ayirtmaKodu, durum: sonuc.durum }
   }
-  const eczane = depo.eczaneBul(eczaneKodu)
-  if (!eczane) throw new RadarHatasi('ECZANE_BULUNAMADI', `${eczaneKodu} kodlu eczane bulunamadi.`)
-  if (depo.stokAdedi(eczaneKodu, barkod) < adetDegeri) {
-    throw new RadarHatasi('STOK_YOK', `${eczane.ad} icin yeterli stok yok, ayirtma acilmadi.`)
+
+  async function saglik() {
+    await depo.saglikKontrol()
+    return { veritabani: 'bagli' }
   }
-  const baslangic = new Date(Math.floor(simdi.getTime() / 1000) * 1000)
-  const bitis = new Date(baslangic.getTime() + AYIRTMA_SURE_DAKIKA * 60 * 1000)
-  const kayit = depo.ayirtmaKaydet({
-    eczaneKodu,
-    barkod,
-    adet: adetDegeri,
-    hastaId,
-    baslangic,
-    bitis,
-    durum: 'BEKLIYOR',
-  })
-  return {
-    ayirtmaKodu: kayit.ayirtmaKodu,
-    durum: kayit.durum,
-    eczaneKodu,
-    barkod,
-    adet: adetDegeri,
-    baslangicZamani: baslangic.toISOString().replace('.000Z', 'Z'),
-    bitisZamani: bitis.toISOString().replace('.000Z', 'Z'),
-    sureDakika: AYIRTMA_SURE_DAKIKA,
-  }
+
+  return { stokSorgula, muadilOner, ayirt, ayirtmaDurum, ayirtmaIptal, saglik }
 }

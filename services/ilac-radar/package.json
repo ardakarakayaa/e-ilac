@@ -5,5 +5,8 @@
   "scripts": {
     "start": "node src/index.js",
     "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "mssql": "^12.8.4"
   }
 }

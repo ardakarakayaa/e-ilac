@@ -1,5 +1,5 @@
 import { sunucuOlustur } from '../src/sunucu.js'
-import { sifirla } from '../src/veri/depo.js'
+import { sahteDepoOlustur } from './sahte-depo.js'
 
 export const GLIFOR = '8699536090115'
 export const GLUKOFEN = '8699525095015'
@@ -7,13 +7,12 @@ export const PAROL = '8699514010103'
 export const CALPOL = '8699522520015'
 export const AD_ALANI = 'http://eilac.local/ilacradar'
 
-// Rastgele portta sunucu baslatir; her test oncesi bellekteki ornek durum sifirlanir.
-export async function sunucuBaslat() {
-  sifirla()
-  const sunucu = sunucuOlustur({ log: () => {} })
+// Rastgele portta, sahte depoyla sunucu baslatir. Her cagri yeni (sifir) durumla baslar.
+export async function sunucuBaslat(depo = sahteDepoOlustur()) {
+  const sunucu = sunucuOlustur({ depo, log: () => {} })
   await new Promise((coz) => sunucu.listen(0, '127.0.0.1', coz))
   const taban = `http://127.0.0.1:${sunucu.address().port}`
-  return { taban, kapat: () => new Promise((coz) => sunucu.close(coz)) }
+  return { taban, depo, kapat: () => new Promise((coz) => sunucu.close(coz)) }
 }
 
 export function soapZarfi(islem, alanlar) {

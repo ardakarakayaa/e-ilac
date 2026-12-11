@@ -1,6 +1,5 @@
 // SOAP adaptoru: XML istegi -> is katmani (radar.js) -> XML yaniti. Is mantigi burada yoktur.
 import { RadarHatasi, hataCevir } from '../is/hatalar.js'
-import * as radar from '../is/radar.js'
 import { AD_ALANI, alan, el, fault, islemAdi, zarf } from './xml.js'
 
 // Bos/eksik -> undefined; sayi olmayan metin NaN kalir ve is katmaninda reddedilir.
@@ -27,8 +26,8 @@ const eczaneListesiXml = (liste) => `<eczaneler>${liste.map(eczaneXml).join('')}
 const ilacXml = (i) => `<ilac>${el('barkod', i.barkod)}${el('ad', i.ad)}${el('etkenMadde', i.etkenMadde)}</ilac>`
 
 const ISLEMLER = {
-  StokSorgula(xml) {
-    const sonuc = radar.stokSorgula({
+  async StokSorgula(radar, xml) {
+    const sonuc = await radar.stokSorgula({
       barkod: alan(xml, 'barkod'),
       il: alan(xml, 'il'),
       enlem: sayi(alan(xml, 'enlem')),
@@ -37,8 +36,8 @@ const ISLEMLER = {
     return `<StokSorgulaResponse xmlns="${AD_ALANI}">${ilacXml(sonuc.ilac)}${eczaneListesiXml(sonuc.eczaneler)}</StokSorgulaResponse>`
   },
 
-  Ayirt(xml) {
-    const s = radar.ayirt({
+  async Ayirt(radar, xml) {
+    const s = await radar.ayirt({
       barkod: alan(xml, 'barkod'),
       eczaneKodu: alan(xml, 'eczaneKodu'),
       adet: sayi(alan(xml, 'adet')),
@@ -58,8 +57,8 @@ const ISLEMLER = {
     )
   },
 
-  MuadilOner(xml) {
-    const sonuc = radar.muadilOner({
+  async MuadilOner(radar, xml) {
+    const sonuc = await radar.muadilOner({
       barkod: alan(xml, 'barkod'),
       il: alan(xml, 'il'),
       enlem: sayi(alan(xml, 'enlem')),
@@ -80,19 +79,42 @@ const ISLEMLER = {
       .join('')
     return `<MuadilOnerResponse xmlns="${AD_ALANI}">${ilacXml(sonuc.ilac)}<muadiller>${muadiller}</muadiller></MuadilOnerResponse>`
   },
+
+  async AyirtmaDurum(radar, xml) {
+    const s = await radar.ayirtmaDurum({ ayirtmaKodu: alan(xml, 'ayirtmaKodu'), hastaId: sayi(alan(xml, 'hastaId')) })
+    return (
+      `<AyirtmaDurumResponse xmlns="${AD_ALANI}">` +
+      el('ayirtmaKodu', s.ayirtmaKodu) +
+      el('durum', s.durum) +
+      el('eczaneKodu', s.eczaneKodu) +
+      el('barkod', s.barkod) +
+      el('adet', s.adet) +
+      el('baslangicZamani', s.baslangicZamani) +
+      el('bitisZamani', s.bitisZamani) +
+      el('kalanDakika', s.kalanDakika) +
+      '</AyirtmaDurumResponse>'
+    )
+  },
+
+  async AyirtmaIptal(radar, xml) {
+    const s = await radar.ayirtmaIptal({ ayirtmaKodu: alan(xml, 'ayirtmaKodu'), hastaId: sayi(alan(xml, 'hastaId')) })
+    return `<AyirtmaIptalResponse xmlns="${AD_ALANI}">${el('ayirtmaKodu', s.ayirtmaKodu)}${el('durum', s.durum)}</AyirtmaIptalResponse>`
+  },
 }
 
-// Donus: { durum, xml }. SOAP 1.1 geregi soap:Fault HTTP 500 ile doner.
-export function soapIsle(govde, log = () => {}) {
-  try {
-    const ad = islemAdi(govde)
-    if (!Object.hasOwn(ISLEMLER, ad ?? '')) {
-      throw new RadarHatasi('GECERSIZ_ISTEK', `Bilinmeyen veya eksik SOAP islemi: ${ad ?? '(yok)'}.`)
+// Donus: async (govde, log) => { durum, xml }. SOAP 1.1 geregi soap:Fault HTTP 500 ile doner.
+export function soapOlustur(radar) {
+  return async function soapIsle(govde, log = () => {}) {
+    try {
+      const ad = islemAdi(govde)
+      if (!Object.hasOwn(ISLEMLER, ad ?? '')) {
+        throw new RadarHatasi('GECERSIZ_ISTEK', `Bilinmeyen veya eksik SOAP islemi: ${ad ?? '(yok)'}.`)
+      }
+      return { durum: 200, xml: zarf(await ISLEMLER[ad](radar, govde)) }
+    } catch (e) {
+      const hata = hataCevir(e)
+      if (hata !== e) log('error', e)
+      return { durum: 500, xml: fault(hata.faultKodu, hata.kod, hata.message) }
     }
-    return { durum: 200, xml: zarf(ISLEMLER[ad](govde)) }
-  } catch (e) {
-    const hata = hataCevir(e)
-    if (hata !== e) log('error', e)
-    return { durum: 500, xml: fault(hata.faultKodu, hata.kod, hata.message) }
   }
 }

@@ -1,91 +1,204 @@
-// Veri erisiminin TEK noktasi. Is katmani (src/is/radar.js) veriye yalnizca buradan ulasir.
+// Veri erisiminin TEK noktasi (MSSQL). Is katmani (src/is/radar.js) veriye yalnizca bu arayuzle ulasir;
+// testlerde ayni arayuzu saglayan test/sahte-depo.js kullanilir.
 //
-// GECICI: Bu PR'da veritabani baglantisi yok; ornek veri JSON dosyalarindan okunur ve
-// ayirtmalar bellekte tutulur. Sonraki PR'da yalniz bu modul degisecek:
-//   - ilac / muadil  -> dbo.Ilac, dbo.fn_MuadilIlaclar (@IlacId alir; barkod once dbo.Ilac.Barkod ile IlacId'ye cevrilir)
-//   - eczane         -> dbo.Eczane (eczaneKodu = dbo.Eczane.IlacRadarRefId)
-//   - ayirtma        -> dbo.IlacAyirtma (GECICI - sonraki PR'da dbo.IlacAyirtma'ya tasinacak;
-//                       HastaId orada NOT NULL, hastaId'siz ayirtma kabul edilmeyecek)
-//   - stok           -> eczane servislerinden anlik sorgu (stok verisinin sahibi eczanedir;
-//                       bkz. docs/ILACRADAR.md "Tasarim karari"). Bu PR'da eczane kodu -> stok
-//                       olarak ayrilmis ornek veri (data/stoklar.json) kullanilir.
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+// Kaynaklar:
+//   ilac            -> dbo.Ilac, dbo.EtkenMadde
+//   muadil          -> dbo.fn_MuadilIlaclar (kural veritabaninda; kodda tekrarlanmaz)
+//   eczane          -> dbo.Eczane (eczaneKodu = IlacRadarRefId)
+//   ayirtma         -> dbo.IlacAyirtma
+//   talep           -> dbo.IlacTalep, dbo.vw_KarsilanmayanTalepHaritasi
+//   stok            -> eczane servisinin verisi (veri/stokKaynagi.js); veritabaninda tutulmaz.
+//                      Kullanilabilir stok = eczane stogu - aktif ayirtmalarin adedi.
+// Tum sorgular parametrelidir. Baglanti hatalari VERITABANI_YOK olarak doner.
+import { randomBytes } from 'node:crypto'
+import { RadarHatasi } from '../is/hatalar.js'
+import { islemIcinde, sorgu, sql } from './baglanti.js'
+import { eczaneStogu } from './stokKaynagi.js'
 
-const veriKlasoru = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data')
+// Il/ilce karsilastirmasi: buyuk-kucuk harf ve Turkce karakter farkini yok sayar (Istanbul = İstanbul).
+const KARSILASTIRMA = 'Latin1_General_100_CI_AI'
+const AKTIF_AYIRTMA = `a.Durum IN ('BEKLIYOR','ONAYLANDI') AND a.BitisZamani >= SYSDATETIME()`
+const ISO = (kolon) => `CONVERT(varchar(33), TODATETIMEOFFSET(${kolon}, DATEPART(TZOFFSET, SYSDATETIMEOFFSET())), 127)`
+const SORGU_ECZANE = `SELECT IlacRadarRefId AS eczaneKodu, Ad AS ad, Il AS il, Ilce AS ilce, Enlem AS enlem, Boylam AS boylam,
+       NobetciMi AS nobetciMi, GuvenSkoru AS guvenSkoru FROM dbo.Eczane`
 
-function jsonOku(ad) {
-  return JSON.parse(fs.readFileSync(path.join(veriKlasoru, ad), 'utf8'))
-}
-
-const ilaclar = jsonOku('ilaclar.json')
-const eczaneler = jsonOku('eczaneler.json')
-
-// --- GECICI: asagidaki durum bellektedir, surec kapaninca kaybolur ---
-let stoklar
-let ayirtmalar
-let sayac
-
-export function sifirla() {
-  const { _aciklama, ...stok } = jsonOku('stoklar.json')
-  stoklar = stok
-  ayirtmalar = []
-  sayac = 0
-}
-sifirla()
-
-// Il karsilastirmasi: buyuk/kucuk harf ve Turkce karakter farkini yok sayar.
-export function ilAnahtari(deger) {
-  return String(deger)
-    .toLocaleLowerCase('tr-TR')
-    .replaceAll('ı', 'i')
-    .replaceAll('ş', 's')
-    .replaceAll('ğ', 'g')
-    .replaceAll('ü', 'u')
-    .replaceAll('ö', 'o')
-    .replaceAll('ç', 'c')
-    .trim()
-}
-
-export function ilacBul(barkod) {
-  return ilaclar.find((i) => i.barkod === barkod) ?? null
-}
-
-// Ayni etken maddeli diger ilaclar (dbo.fn_MuadilIlaclar karsiligi).
-export function muadilleriBul(barkod) {
-  const ilac = ilacBul(barkod)
-  if (!ilac) return []
-  return ilaclar.filter((i) => i.etkenMadde === ilac.etkenMadde && i.barkod !== barkod)
-}
-
-export function eczaneBul(eczaneKodu) {
-  return eczaneler.find((e) => e.eczaneKodu === eczaneKodu) ?? null
-}
-
-export function eczaneleriListele(il) {
-  const anahtar = ilAnahtari(il)
-  return eczaneler.filter((e) => ilAnahtari(e.il) === anahtar)
-}
-
-export function stokAdedi(eczaneKodu, barkod) {
-  return stoklar[eczaneKodu]?.[barkod] ?? 0
-}
-
-// GECICI: ayirtma kaydi bellekte tutulur ve stoktan dusulur (sonraki PR'da dbo.IlacAyirtma).
-export function ayirtmaKaydet({ eczaneKodu, barkod, adet, hastaId, baslangic, bitis, durum }) {
-  stoklar[eczaneKodu][barkod] -= adet
-  sayac += 1
-  const kayit = {
-    ayirtmaKodu: `AYR-T${String(sayac).padStart(4, '0')}`,
-    eczaneKodu,
-    barkod,
-    adet,
-    hastaId: hastaId ?? null,
-    baslangic,
-    bitis,
-    durum,
+function eczaneSatiri(s) {
+  return {
+    eczaneKodu: s.eczaneKodu,
+    ad: s.ad,
+    il: s.il,
+    ilce: s.ilce,
+    enlem: s.enlem === null ? null : Number(s.enlem),
+    boylam: s.boylam === null ? null : Number(s.boylam),
+    nobetciMi: Boolean(s.nobetciMi),
+    guvenSkoru: s.guvenSkoru === null ? null : Number(s.guvenSkoru),
   }
-  ayirtmalar.push(kayit)
-  return kayit
+}
+
+export async function saglikKontrol() {
+  await sorgu('SELECT 1 AS tamam')
+  return true
+}
+
+export async function ilacBul(barkod) {
+  const satirlar = await sorgu(
+    `SELECT i.IlacId AS ilacId, i.Barkod AS barkod, i.Ad AS ad, e.Ad AS etkenMadde
+     FROM dbo.Ilac i JOIN dbo.EtkenMadde e ON e.EtkenMaddeId = i.EtkenMaddeId
+     WHERE i.Barkod = @barkod`,
+    { barkod: [sql.VarChar(14), barkod] },
+  )
+  return satirlar[0] ?? null
+}
+
+// dbo.fn_MuadilIlaclar: ayni etken maddeli, aktif diger ilaclar.
+export async function muadilleriBul(ilacId) {
+  return sorgu(
+    `SELECT m.Barkod AS barkod, m.Ad AS ad, m.Form AS form, m.Doz AS doz, m.Uretici AS uretici
+     FROM dbo.fn_MuadilIlaclar(@ilacId) m ORDER BY m.Ad`,
+    { ilacId: [sql.Int, ilacId] },
+  )
+}
+
+export async function eczaneBul(eczaneKodu) {
+  const satirlar = await sorgu(`${SORGU_ECZANE} WHERE IlacRadarRefId = @kod`, { kod: [sql.VarChar(40), eczaneKodu] })
+  return satirlar[0] ? eczaneSatiri(satirlar[0]) : null
+}
+
+export async function eczaneleriListele(il) {
+  const satirlar = await sorgu(`${SORGU_ECZANE} WHERE Il = @il COLLATE ${KARSILASTIRMA} ORDER BY Ad`, {
+    il: [sql.NVarChar(40), il],
+  })
+  return satirlar.map(eczaneSatiri)
+}
+
+// Donus: { [barkod]: { [eczaneKodu]: kullanilabilirAdet } }
+// Kullanilabilir = eczane stogu - aktif (suresi dolmamis BEKLIYOR/ONAYLANDI) ayirtmalar.
+export async function kullanilabilirStoklar(barkodlar, eczaneKodlari) {
+  const sonuc = {}
+  const adaylar = []
+  for (const barkod of barkodlar) {
+    sonuc[barkod] = {}
+    for (const kod of eczaneKodlari) {
+      const stok = eczaneStogu(kod, barkod)
+      sonuc[barkod][kod] = stok
+      if (stok > 0) adaylar.push([barkod, kod])
+    }
+  }
+  if (adaylar.length === 0) return sonuc
+  const bark = [...new Set(adaylar.map(([b]) => b))]
+  const kodlar = [...new Set(adaylar.map(([, k]) => k))]
+  const par = {}
+  bark.forEach((b, i) => (par[`b${i}`] = [sql.VarChar(14), b]))
+  kodlar.forEach((k, i) => (par[`k${i}`] = [sql.VarChar(40), k]))
+  const satirlar = await sorgu(
+    `SELECT i.Barkod AS barkod, e.IlacRadarRefId AS eczaneKodu, SUM(a.Adet) AS ayrilan
+     FROM dbo.IlacAyirtma a
+     JOIN dbo.Ilac i ON i.IlacId = a.IlacId
+     JOIN dbo.Eczane e ON e.EczaneId = a.EczaneId
+     WHERE ${AKTIF_AYIRTMA}
+       AND i.Barkod IN (${bark.map((_, n) => `@b${n}`).join(',')})
+       AND e.IlacRadarRefId IN (${kodlar.map((_, n) => `@k${n}`).join(',')})
+     GROUP BY i.Barkod, e.IlacRadarRefId`,
+    par,
+  )
+  for (const s of satirlar) {
+    sonuc[s.barkod][s.eczaneKodu] = Math.max(0, sonuc[s.barkod][s.eczaneKodu] - s.ayrilan)
+  }
+  return sonuc
+}
+
+// Suresi dolan ayirtmalari kapatir (zamanlayici yok; ayirtma/durum/iptal akislarinda cagrilir).
+async function suresiDolanlariKapat(kaynak) {
+  await sorgu(
+    `UPDATE dbo.IlacAyirtma SET Durum = 'SURESI_DOLDU'
+     WHERE Durum IN ('BEKLIYOR','ONAYLANDI') AND BitisZamani < SYSDATETIME()`,
+    {},
+    kaynak,
+  )
+}
+
+const AYIRTMA_SECIM = `SELECT a.AyirtmaKodu AS ayirtmaKodu, a.Durum AS durum, e.IlacRadarRefId AS eczaneKodu, i.Barkod AS barkod,
+       a.Adet AS adet, ${ISO('a.BaslangicZamani')} AS baslangicZamani, ${ISO('a.BitisZamani')} AS bitisZamani,
+       CASE WHEN a.Durum IN ('BEKLIYOR','ONAYLANDI') AND a.BitisZamani > SYSDATETIME() THEN DATEDIFF(MINUTE, SYSDATETIME(), a.BitisZamani) ELSE 0 END AS kalanDakika
+     FROM dbo.IlacAyirtma a
+     JOIN dbo.Eczane e ON e.EczaneId = a.EczaneId
+     JOIN dbo.Ilac i ON i.IlacId = a.IlacId`
+
+function ayirtmaSatiri(s) {
+  return { ...s, adet: Number(s.adet), kalanDakika: Number(s.kalanDakika) }
+}
+
+const BENZERSIZLIK_HATASI = new Set([2601, 2627])
+const YABANCI_ANAHTAR_HATASI = 547
+
+// Tek transaction: sure dolumu, stok kontrolu (kilitli), ekleme. Stok yetersizse null doner.
+// Sure bitisi DB saatiyle hesaplanir (CK_IlacAyirtma_Sure: en fazla 60 dk).
+export async function ayirtmaOlustur({ ilacId, barkod, eczaneKodu, adet, hastaId, sureDakika }) {
+  for (let deneme = 0; deneme < 3; deneme += 1) {
+    const kod = `AYR-${randomBytes(4).toString('hex').toUpperCase()}`
+    try {
+      return await islemIcinde(async (tx) => {
+        await suresiDolanlariKapat(tx)
+        const [{ ayrilan }] = await sorgu(
+          `SELECT ISNULL(SUM(a.Adet), 0) AS ayrilan
+           FROM dbo.IlacAyirtma a WITH (UPDLOCK, HOLDLOCK)
+           JOIN dbo.Eczane e ON e.EczaneId = a.EczaneId
+           WHERE e.IlacRadarRefId = @eczane AND a.IlacId = @ilac AND ${AKTIF_AYIRTMA}`,
+          { eczane: [sql.VarChar(40), eczaneKodu], ilac: [sql.Int, ilacId] },
+          tx,
+        )
+        if (eczaneStogu(eczaneKodu, barkod) - ayrilan < adet) return null
+        await sorgu(
+          `INSERT INTO dbo.IlacAyirtma (AyirtmaKodu, HastaId, IlacId, EczaneId, Adet, BaslangicZamani, BitisZamani, Durum)
+           SELECT @kod, @hasta, @ilac, e.EczaneId, @adet, SYSDATETIME(), DATEADD(MINUTE, @sure, SYSDATETIME()), 'BEKLIYOR'
+           FROM dbo.Eczane e WHERE e.IlacRadarRefId = @eczane`,
+          {
+            kod: [sql.VarChar(20), kod],
+            hasta: [sql.Int, hastaId],
+            ilac: [sql.Int, ilacId],
+            adet: [sql.Int, adet],
+            sure: [sql.Int, sureDakika],
+            eczane: [sql.VarChar(40), eczaneKodu],
+          },
+          tx,
+        )
+        const [kayit] = await sorgu(`${AYIRTMA_SECIM} WHERE a.AyirtmaKodu = @kod`, { kod: [sql.VarChar(20), kod] }, tx)
+        return ayirtmaSatiri(kayit)
+      })
+    } catch (e) {
+      if (e?.number === YABANCI_ANAHTAR_HATASI) throw new RadarHatasi('HASTA_BULUNAMADI', `${hastaId} numarali hasta bulunamadi.`)
+      if (BENZERSIZLIK_HATASI.has(e?.number)) continue // ayirtma kodu catismasi: yeni kodla tekrar dene
+      throw e
+    }
+  }
+  throw new Error('Benzersiz ayirtma kodu uretilemedi.')
+}
+
+// Sahiplik hastaId ile denetlenir; baska hastanin veya olmayan ayirtma icin null doner.
+export async function ayirtmaGetir(ayirtmaKodu, hastaId) {
+  return islemIcinde(async (tx) => {
+    await suresiDolanlariKapat(tx)
+    const satirlar = await sorgu(
+      `${AYIRTMA_SECIM} WHERE a.AyirtmaKodu = @kod AND a.HastaId = @hasta`,
+      { kod: [sql.VarChar(20), ayirtmaKodu], hasta: [sql.Int, hastaId] },
+      tx,
+    )
+    return satirlar[0] ? ayirtmaSatiri(satirlar[0]) : null
+  })
+}
+
+// BEKLIYOR/ONAYLANDI -> IPTAL. Donus: null (yok) | { durum, iptalEdildi: false } | { durum: 'IPTAL', iptalEdildi: true }
+export async function ayirtmaIptalEt(ayirtmaKodu, hastaId) {
+  return islemIcinde(async (tx) => {
+    await suresiDolanlariKapat(tx)
+    const satirlar = await sorgu(
+      `SELECT Durum AS durum FROM dbo.IlacAyirtma WITH (UPDLOCK, ROWLOCK) WHERE AyirtmaKodu = @kod AND HastaId = @hasta`,
+      { kod: [sql.VarChar(20), ayirtmaKodu], hasta: [sql.Int, hastaId] },
+      tx,
+    )
+    if (!satirlar[0]) return null
+    if (!['BEKLIYOR', 'ONAYLANDI'].includes(satirlar[0].durum)) return { durum: satirlar[0].durum, iptalEdildi: false }
+    await sorgu(`UPDATE dbo.IlacAyirtma SET Durum = 'IPTAL' WHERE AyirtmaKodu = @kod`, { kod: [sql.VarChar(20), ayirtmaKodu] }, tx)
+    return { durum: 'IPTAL', iptalEdildi: true }
+  })
 }

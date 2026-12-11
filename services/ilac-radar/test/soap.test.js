@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, describe, it } from 'node:test'
+import { afterEach, beforeEach, describe, it } from 'node:test'
 import { CALPOL, GLIFOR, GLUKOFEN, PAROL, sunucuBaslat, soapCagir, etiket } from './yardimci.js'
-import { sifirla } from '../src/veri/depo.js'
 
 describe('SOAP', () => {
   let s
-  before(async () => { s = await sunucuBaslat() })
-  after(() => s.kapat())
-  beforeEach(() => sifirla())
+  beforeEach(async () => { s = await sunucuBaslat() })
+  afterEach(() => s.kapat())
 
   it('/wsdl uc islemi ve Eczane complexType tipini yayinlar', async () => {
     const yanit = await fetch(`${s.taban}/wsdl`)
@@ -35,8 +33,8 @@ describe('SOAP', () => {
     assert.equal(etiket(xml, 'guvenSkoru'), undefined)
   })
 
-  it('Ayirt BEKLIYOR durumunda en fazla 60 dk sureli ayirtma acar ve stoktan dusurur', async () => {
-    const { durum, xml } = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet: 2 })
+  it('Ayirt BEKLIYOR durumunda en fazla 60 dk sureli ayirtma acar; kullanilabilir stok ayirtma kadar azalir', async () => {
+    const { durum, xml } = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet: 2, hastaId: 1 })
     assert.equal(durum, 200)
     assert.match(etiket(xml, 'ayirtmaKodu'), /^AYR-/)
     assert.equal(etiket(xml, 'durum'), 'BEKLIYOR')
@@ -49,16 +47,16 @@ describe('SOAP', () => {
   })
 
   it('Ayirt stok yetmezse soap:Fault doner (STOK_YOK)', async () => {
-    const { durum, xml } = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-34-001' })
+    const { durum, xml } = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-34-001', hastaId: 1 })
     assert.equal(durum, 500)
     assert.match(xml, /<faultcode>soap:Client<\/faultcode>/)
     assert.equal(etiket(xml, 'kod'), 'STOK_YOK')
   })
 
   it('Ayirt bilinmeyen eczane ve gecersiz adet icin Fault doner', async () => {
-    const yok = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-99-999' })
+    const yok = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-99-999', hastaId: 1 })
     assert.equal(etiket(yok.xml, 'kod'), 'ECZANE_BULUNAMADI')
-    const adet = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet: 0 })
+    const adet = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet: 0, hastaId: 1 })
     assert.equal(etiket(adet.xml, 'kod'), 'GECERSIZ_ISTEK')
   })
 
@@ -88,5 +86,49 @@ describe('SOAP', () => {
   it('yalniz enlem verilirse GECERSIZ_ISTEK doner', async () => {
     const { xml } = await soapCagir(s.taban, 'StokSorgula', { barkod: GLIFOR, il: 'Ankara', enlem: 39.9 })
     assert.equal(etiket(xml, 'kod'), 'GECERSIZ_ISTEK')
+  })
+
+  it('Ayirt hastaId olmadan GECERSIZ_ISTEK, bilinmeyen hastayla HASTA_BULUNAMADI doner', async () => {
+    const yok = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001' })
+    assert.equal(etiket(yok.xml, 'kod'), 'GECERSIZ_ISTEK')
+    const hasta = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 99 })
+    assert.equal(etiket(hasta.xml, 'kod'), 'HASTA_BULUNAMADI')
+  })
+
+  it('AyirtmaDurum ayirtmayi doner; baska hasta icin AYIRTMA_BULUNAMADI', async () => {
+    const { xml } = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 })
+    const ayirtmaKodu = etiket(xml, 'ayirtmaKodu')
+    const durum = await soapCagir(s.taban, 'AyirtmaDurum', { ayirtmaKodu, hastaId: 1 })
+    assert.equal(durum.durum, 200)
+    assert.equal(etiket(durum.xml, 'durum'), 'BEKLIYOR')
+    assert.ok(Number(etiket(durum.xml, 'kalanDakika')) >= 59)
+    const baska = await soapCagir(s.taban, 'AyirtmaDurum', { ayirtmaKodu, hastaId: 2 })
+    assert.equal(etiket(baska.xml, 'kod'), 'AYIRTMA_BULUNAMADI')
+    const yok = await soapCagir(s.taban, 'AyirtmaDurum', { ayirtmaKodu: 'AYR-YOK', hastaId: 1 })
+    assert.equal(etiket(yok.xml, 'kod'), 'AYIRTMA_BULUNAMADI')
+  })
+
+  it('AyirtmaIptal ayirtmayi IPTAL yapar, stogu serbest birakir; ikinci iptal 409 kodu verir', async () => {
+    const { xml } = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet: 4, hastaId: 1 })
+    const ayirtmaKodu = etiket(xml, 'ayirtmaKodu')
+    assert.equal(etiket((await soapCagir(s.taban, 'StokSorgula', { barkod: GLIFOR, il: 'Ankara' })).xml, 'adet'), '0')
+    const iptal = await soapCagir(s.taban, 'AyirtmaIptal', { ayirtmaKodu, hastaId: 1 })
+    assert.equal(iptal.durum, 200)
+    assert.equal(etiket(iptal.xml, 'durum'), 'IPTAL')
+    assert.equal(etiket((await soapCagir(s.taban, 'StokSorgula', { barkod: GLIFOR, il: 'Ankara' })).xml, 'adet'), '4')
+    const tekrar = await soapCagir(s.taban, 'AyirtmaIptal', { ayirtmaKodu, hastaId: 1 })
+    assert.equal(etiket(tekrar.xml, 'kod'), 'AYIRTMA_DURUMU_UYGUN_DEGIL')
+  })
+
+  it('60 dk dolunca ayirtma SURESI_DOLDU olur, stok serbest kalir, iptal edilemez', async () => {
+    const { xml } = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet: 4, hastaId: 1 })
+    const ayirtmaKodu = etiket(xml, 'ayirtmaKodu')
+    s.depo.saatiIlerlet(61)
+    const durum = await soapCagir(s.taban, 'AyirtmaDurum', { ayirtmaKodu, hastaId: 1 })
+    assert.equal(etiket(durum.xml, 'durum'), 'SURESI_DOLDU')
+    assert.equal(etiket(durum.xml, 'kalanDakika'), '0')
+    assert.equal(etiket((await soapCagir(s.taban, 'StokSorgula', { barkod: GLIFOR, il: 'Ankara' })).xml, 'adet'), '4')
+    const iptal = await soapCagir(s.taban, 'AyirtmaIptal', { ayirtmaKodu, hastaId: 1 })
+    assert.equal(etiket(iptal.xml, 'kod'), 'AYIRTMA_DURUMU_UYGUN_DEGIL')
   })
 })
