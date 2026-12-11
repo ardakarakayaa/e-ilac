@@ -53,6 +53,18 @@ docker compose up -d mssql
 
 Varsayilan SA parolasi `docker-compose.yml` icinde tanimlidir; kendi parolanizi `MSSQL_SA_PASSWORD` ortam degiskeniyle verebilirsiniz.
 
+#### Yerel SQL Server'da TCP/IP'yi acma
+
+Yerel kurulumda TCP/IP protokolu varsayilan olarak **kapali** olabilir (yalniz Shared Memory acik). `sqlcmd` buna ragmen calisir, ama **IlacRadar'in Node surucusu (`mssql`/tedious) ve gateway'in JDBC baglantisi TCP ister**; kapaliysa `localhost:1433` baglanti reddeder. Acmak icin (yonetici hakki gerekir):
+
+1. SQL Server Configuration Manager'i acin: `SQLServerManager17.msc` (SQL Server 2025; 2022 icin `SQLServerManager16.msc`). Windows Baslat'ta "SQL Server Configuration Manager" diye de aranabilir.
+2. **SQL Server Network Configuration > Protocols for MSSQLSERVER** (named instance ise `Protocols for <instance>`) altinda **TCP/IP**'ye sag tiklayip **Enable** yapin.
+3. **TCP/IP > Properties > IP Addresses** sekmesinde en alttaki **IPAll** bolumunde **TCP Port = `1433`** yazin, **TCP Dynamic Ports** alanini **bos** birakin.
+4. **SQL Server Services** altinda **SQL Server (MSSQLSERVER)** servisine sag tiklayip **Restart** deyin (ayar yeniden baslatmadan sonra gecerli olur).
+5. Kontrol (PowerShell): `Test-NetConnection localhost -Port 1433`; `TcpTestSucceeded : True` donmeli.
+
+`.env` icinde `MSSQL_SERVER=localhost` (varsayilan instance) TCP uzerinden de calisir; farkli port icin `localhost,<port>`.
+
 Kurulum ve dogrulama:
 
 ```bash
@@ -99,6 +111,7 @@ Yeni kod MS SQL uzerine yazilir; PostgreSQL'e bagimlilik eklemeyin.
 - **Named instance baglanamiyor:** `.env` icinde `MSSQL_SERVER=localhost\MSSQLSERVER01` olmali. Instance varsayilan ise `localhost` yazin. SQL Server Browser servisi calismiyorsa named instance cozumlenmeyebilir.
 - **JDBC named instance:** `MSSQL_JDBC_URL` icindeki `instanceName=` degeri sunucunuzla ayni olmali; varsayilan instance'ta bu kismi kaldirin.
 - **Windows Authentication / SQL login:** `MSSQL_USER` bos ise `sqlcmd -E` (Windows hesabi) kullanilir. Docker veya SQL login icin `MSSQL_USER` ve `MSSQL_PASSWORD` doldurun.
+- **`localhost:1433` baglanti reddedildi / `ECONNREFUSED` / `Veritabanina baglanilamadi` (IlacRadar `/saglik` 503, `VERITABANI_YOK`):** SQL Server'da TCP/IP kapalidir veya 1433'te dinlemiyordur. `sqlcmd` (Shared Memory) calisiyor olabilir, bu bir kanit degildir. Bolum 3'teki "TCP/IP'yi acma" adimlarini uygulayin ve `Test-NetConnection localhost -Port 1433` ile dogrulayin. Ayar yapildiysa servisin yeniden baslatildigindan ve dogru instance'in (`MSSQLSERVER`) ayarlandigindan emin olun. Gateway JDBC ve Node servisleri de ayni nedenle baglanamaz.
 - **`eilac_app` login olusmuyor / giris yapilamiyor:** SQL Server "Mixed Mode" (SQL Server and Windows Authentication) acik olmali; degistirdikten sonra servisi yeniden baslatin. `MSSQL_APP_PASSWORD` dolu degilse login olusturulmaz.
 - **`sqlcmd calistirilamadi`:** SQL Server komut satiri araclarini kurun ve PATH'e ekleyin (`winget install Microsoft.Sqlcmd`).
 - **Konsolda Turkce karakterler `�` gorunuyor** (ornegin `db:dogrula` ciktisinda `�stanbul`): Windows konsolunun kod sayfasi kaynaklidir, veri bozuk degildir. `db:kur` ciktisi ve veritabani icindeki veri dogrudur.
