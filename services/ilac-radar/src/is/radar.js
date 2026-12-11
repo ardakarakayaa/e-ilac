@@ -21,6 +21,14 @@ function ilDogrula(il) {
   }
 }
 
+function ilceDogrula(ilce) {
+  if (ilce === undefined || ilce === null || ilce === '') return undefined
+  if (typeof ilce !== 'string' || ilce.trim() === '' || ilce.length > 60) {
+    throw new RadarHatasi('GECERSIZ_ISTEK', 'ilce en fazla 60 karakter olmalidir.')
+  }
+  return ilce
+}
+
 function hastaIdDogrula(hastaId) {
   if (!Number.isInteger(hastaId) || hastaId < 1) {
     throw new RadarHatasi('GECERSIZ_ISTEK', 'hastaId zorunludur ve pozitif bir tam sayi olmalidir.')
@@ -81,7 +89,8 @@ function eczaneSirala(a, b) {
 
 const ilacOzeti = (ilac) => ({ barkod: ilac.barkod, ad: ilac.ad, etkenMadde: ilac.etkenMadde })
 
-export function radarOlustur(depo) {
+// log: (seviye, alanlar) => void. Talep yazma hatalari aramayi dusurmez, yalniz loglanir.
+export function radarOlustur(depo, { log = () => {} } = {}) {
   async function ilacGetir(barkod) {
     barkodDogrula(barkod)
     const ilac = await depo.ilacBul(barkod)
@@ -89,13 +98,22 @@ export function radarOlustur(depo) {
     return ilac
   }
 
-  async function stokSorgula({ barkod, il, enlem, boylam }) {
+  // Hicbir eczanede kullanilabilir stok yoksa ve ilce verilmisse karsilanamayan talep kaydedilir.
+  async function stokSorgula({ barkod, il, ilce, enlem, boylam }) {
     const ilac = await ilacGetir(barkod)
     ilDogrula(il)
+    const ilceDegeri = ilceDogrula(ilce)
     const konum = konumDogrula(enlem, boylam)
     const liste = await depo.eczaneleriListele(il)
     const stoklar = await depo.kullanilabilirStoklar([barkod], liste.map((e) => e.eczaneKodu))
     const eczaneler = liste.map((e) => eczaneKaydi(e, stoklar[barkod][e.eczaneKodu] ?? 0, konum)).sort(eczaneSirala)
+    if (ilceDegeri && !eczaneler.some((e) => e.adet > 0)) {
+      try {
+        await depo.talepKaydet({ ilacId: ilac.ilacId, il, ilce: ilceDegeri })
+      } catch (e) {
+        log('error', { olay: 'talep_yazilamadi', hata: e?.message })
+      }
+    }
     return { ilac: ilacOzeti(ilac), eczaneler }
   }
 
@@ -173,10 +191,16 @@ export function radarOlustur(depo) {
     return { ayirtmaKodu, durum: sonuc.durum }
   }
 
+  async function talepHaritasi({ il, ilce }) {
+    if (il !== undefined && il !== null && il !== '') ilDogrula(il)
+    const ilceDegeri = ilceDogrula(ilce)
+    return { talepler: await depo.talepHaritasi({ il: il || undefined, ilce: ilceDegeri }) }
+  }
+
   async function saglik() {
     await depo.saglikKontrol()
     return { veritabani: 'bagli' }
   }
 
-  return { stokSorgula, muadilOner, ayirt, ayirtmaDurum, ayirtmaIptal, saglik }
+  return { stokSorgula, muadilOner, ayirt, ayirtmaDurum, ayirtmaIptal, talepHaritasi, saglik }
 }

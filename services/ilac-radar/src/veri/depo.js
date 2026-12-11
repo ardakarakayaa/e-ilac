@@ -202,3 +202,41 @@ export async function ayirtmaIptalEt(ayirtmaKodu, hastaId) {
     return { durum: 'IPTAL', iptalEdildi: true }
   })
 }
+
+// Karsilanamayan talep kaydi. Il/ilce, eczane katalogunda eslesiyorsa katalogdaki yazimiyla saklanir
+// (Istanbul / İstanbul ayni satirda toplanir); eslesmezse istekteki degerle.
+export async function talepKaydet({ ilacId, il, ilce }) {
+  await sorgu(
+    `INSERT INTO dbo.IlacTalep (IlacId, Il, Ilce, Durum, KaynakServis)
+     SELECT @ilac,
+            COALESCE((SELECT TOP 1 e.Il FROM dbo.Eczane e WHERE e.Il = @il COLLATE ${KARSILASTIRMA}), @il),
+            COALESCE((SELECT TOP 1 e.Ilce FROM dbo.Eczane e
+                      WHERE e.Il = @il COLLATE ${KARSILASTIRMA} AND e.Ilce = @ilce COLLATE ${KARSILASTIRMA}), @ilce),
+            'KARSILANAMADI', 'ILACRADAR'`,
+    { ilac: [sql.Int, ilacId], il: [sql.NVarChar(40), il], ilce: [sql.NVarChar(60), ilce] },
+  )
+}
+
+// dbo.vw_KarsilanmayanTalepHaritasi: il (ve istege bagli ilce) bazinda; il yoksa tum iller (en fazla 500 satir).
+export async function talepHaritasi({ il, ilce }) {
+  const kosullar = []
+  const par = {}
+  if (il) {
+    kosullar.push(`Il = @il COLLATE ${KARSILASTIRMA}`)
+    par.il = [sql.NVarChar(40), il]
+  }
+  if (ilce) {
+    kosullar.push(`Ilce = @ilce COLLATE ${KARSILASTIRMA}`)
+    par.ilce = [sql.NVarChar(60), ilce]
+  }
+  const satirlar = await sorgu(
+    `SELECT TOP (500) Il AS il, Ilce AS ilce, IlacId AS ilacId, IlacAd AS ilacAd, EtkenMadde AS etkenMadde,
+            TalepSayisi AS talepSayisi, KarsilanmayanSayisi AS karsilanmayanSayisi, ${ISO('SonTalepZamani')} AS sonTalepZamani
+     FROM dbo.vw_KarsilanmayanTalepHaritasi
+     ${kosullar.length ? `WHERE ${kosullar.join(' AND ')}` : ''}
+     ORDER BY KarsilanmayanSayisi DESC, SonTalepZamani DESC`,
+    par,
+  )
+  return satirlar.map((s) => ({ ...s, talepSayisi: Number(s.talepSayisi), karsilanmayanSayisi: Number(s.karsilanmayanSayisi) }))
+}
+

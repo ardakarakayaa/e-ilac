@@ -30,6 +30,7 @@ const ISLEMLER = {
     const sonuc = await radar.stokSorgula({
       barkod: alan(xml, 'barkod'),
       il: alan(xml, 'il'),
+      ilce: alan(xml, 'ilce'),
       enlem: sayi(alan(xml, 'enlem')),
       boylam: sayi(alan(xml, 'boylam')),
     })

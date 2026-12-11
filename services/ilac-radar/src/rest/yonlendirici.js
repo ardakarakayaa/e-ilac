@@ -50,7 +50,20 @@ function rotalar(radar) {
       desen: /^\/stok$/,
       GET: async ({ sorgu }) => ({
         durum: 200,
-        govde: await radar.stokSorgula({ barkod: sorgu.get('barkod') ?? undefined, il: sorgu.get('il') ?? undefined, ...konum(sorgu) }),
+        govde: await radar.stokSorgula({
+          barkod: sorgu.get('barkod') ?? undefined,
+          il: sorgu.get('il') ?? undefined,
+          ilce: sorgu.get('ilce') ?? undefined,
+          ...konum(sorgu),
+        }),
+      }),
+    },
+    {
+      // Yalniz REST: on yuzun okudugu harita (dbo.vw_KarsilanmayanTalepHaritasi); SOAP kontratinda yok.
+      desen: /^\/talep-haritasi$/,
+      GET: async ({ sorgu }) => ({
+        durum: 200,
+        govde: await radar.talepHaritasi({ il: sorgu.get('il') ?? undefined, ilce: sorgu.get('ilce') ?? undefined }),
       }),
     },
     {

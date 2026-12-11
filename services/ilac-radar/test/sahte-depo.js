@@ -18,9 +18,11 @@ const anahtar = (d) =>
 
 export function sahteDepoOlustur() {
   let ayirtmalar = []
+  const talepler = []
   let sayac = 0
   let simdi = () => Date.now()
   let saglikli = true
+  let hataFirlat = false
   const aktif = (a) => ['BEKLIYOR', 'ONAYLANDI'].includes(a.durum) && a.bitis.getTime() >= simdi()
   const dolanlariKapat = () => {
     for (const a of ayirtmalar) {
@@ -109,6 +111,35 @@ export function sahteDepoOlustur() {
       if (!['BEKLIYOR', 'ONAYLANDI'].includes(a.durum)) return { durum: a.durum, iptalEdildi: false }
       a.durum = 'IPTAL'
       return { durum: 'IPTAL', iptalEdildi: true }
+    },
+    async talepKaydet({ ilacId, il, ilce }) {
+      if (hataFirlat) throw new Error('talep yazilamadi')
+      const eczane = eczaneler.find((e) => anahtar(e.il) === anahtar(il))
+      talepler.push({
+        ilacId,
+        il: eczane?.il ?? il,
+        ilce: eczaneler.find((e) => anahtar(e.il) === anahtar(il) && anahtar(e.ilce) === anahtar(ilce))?.ilce ?? ilce,
+        zaman: new Date(simdi()),
+      })
+    },
+    async talepHaritasi({ il, ilce }) {
+      const gruplar = new Map()
+      for (const t of talepler) {
+        if (il && anahtar(t.il) !== anahtar(il)) continue
+        if (ilce && anahtar(t.ilce) !== anahtar(ilce)) continue
+        const anah = `${t.il}|${t.ilce}|${t.ilacId}`
+        const ilac = ilaclar.find((i) => i.ilacId === t.ilacId)
+        const g = gruplar.get(anah) ?? { il: t.il, ilce: t.ilce, ilacId: t.ilacId, ilacAd: ilac.ad, etkenMadde: ilac.etkenMadde, talepSayisi: 0, karsilanmayanSayisi: 0, sonTalepZamani: null }
+        g.talepSayisi += 1
+        g.karsilanmayanSayisi += 1
+        g.sonTalepZamani = t.zaman.toISOString()
+        gruplar.set(anah, g)
+      }
+      return [...gruplar.values()].sort((a, b) => b.karsilanmayanSayisi - a.karsilanmayanSayisi)
+    },
+    talepSayisi: () => talepler.length,
+    talepYazmayiBozGeriAl(deger) {
+      hataFirlat = deger
     },
   }
 }

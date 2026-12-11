@@ -21,7 +21,7 @@ function jsonLog(seviye, alanlar) {
 // depo: veri erisim arayuzu (gercek: src/veri/depo.js, test: test/sahte-depo.js)
 export function sunucuOlustur({ depo, log = jsonLog }) {
   if (!depo) throw new Error('sunucuOlustur: depo gerekli.')
-  const radar = radarOlustur(depo)
+  const radar = radarOlustur(depo, { log })
   const soapIsle = soapOlustur(radar)
   const restIsle = restOlustur(radar)
   return http.createServer((req, res) => {
