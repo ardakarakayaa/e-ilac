@@ -2,23 +2,25 @@
 
 Anlik eczane stogu, ayirtma ve muadil onerisi servisi. Sahibi: Burak. Kod ve calistirma: [services/ilac-radar/README.md](../services/ilac-radar/README.md). Kontrat: `services/ilac-radar/wsdl/ilacradar.wsdl`.
 
-> Durum etiketleri: **Aktif** = bu repoda calisiyor, **Gecici** = bu surumde var, sonraki PR'da degisecek, **Planned** = henuz yazilmadi.
+> Durum etiketleri: **Aktif** = bu repoda calisiyor, **Planned** = henuz yazilmadi.
 
 ## 1) Mimari
 
 ```
 Vue (frontend) -> Gateway (Spring Boot, /api/ilacradar/**) -> IlacRadar servisi (:4003)
-                                                                 |- REST adaptoru  (GET /stok, POST /ayirt, GET /muadil)
+                                                                 |- REST adaptoru  (/stok, /ayirt, /ayirt/{kod}, /ayirt/{kod}/iptal, /muadil, /talep-haritasi)
                                                                  |- SOAP adaptoru  (POST /soap, WSDL: GET /wsdl)
                                                                  |       \  her ikisi ayni is katmanini cagirir
                                                                  |- Is katmani     (src/is/radar.js, ortak hata turleri)
-                                                                 '- Veri erisimi   (src/veri/depo.js)  <- tek degisecek modul
+                                                                 '- Veri erisimi   (src/veri/depo.js) -> EIlacDB (MSSQL, eilac_app / rol_uygulama)
+                                                                                    + eczane stoku (src/veri/stokKaynagi.js)
 ```
 
-- **Contract-first:** once WSDL, sonra kod. Islemler `StokSorgula`, `Ayirt`, `MuadilOner`; listeler `complexType` (Eczane, Muadil), JSON string degil.
+- **Contract-first:** once WSDL, sonra kod. Islemler `StokSorgula`, `Ayirt`, `MuadilOner`, `AyirtmaDurum`, `AyirtmaIptal`; listeler `complexType` (Eczane, Muadil), JSON string degil.
 - **Iki binding, tek mantik:** SOAP ve REST adaptorleri yalniz donusum yapar; dogrulama, siralama ve ayirtma kurallari tek yerde (`src/is/radar.js`). Hata eslemesi ortak hata turlerinden: SOAP'ta `soap:Fault`, REST'te HTTP durum kodu.
 - **Gevsek bagimlilik:** servis baska servisin ic yapisina bagli degildir; gateway yalniz HTTP/SOAP kontratini gorur.
-- **Durumsuzluk:** istekler arasi durum bellekte tutulmasi gerekmez; kalici veri (ayirtma) veritabanindadir. Bu surumdeki bellek kullanimi **Gecici**'dir (bkz. 4).
+- **Durumsuzluk:** istekler arasi durum bellekte tutulmaz; ayirtma ve talep verisi veritabanindadir, kullanilabilir stok her sorguda turetilir (bkz. 4). Zamanlayici yoktur: suresi dolan ayirtmalar bir sonraki ayirtma/durum/iptal isteginde `SURESI_DOLDU` yapilir.
+- **Veritabani ilkeleri:** servis yalniz `rol_uygulama` yetkili `eilac_app` login'iyle baglanir; tum sorgular parametrelidir; muadil kurali `dbo.fn_MuadilIlaclar`, harita `dbo.vw_KarsilanmayanTalepHaritasi` icindedir, kodda tekrarlanmaz. Veri erisimi tek modulde (`src/veri/depo.js`) toplanir; is katmani depoyu enjekte alir, testler bellek ici sahte depo kullanir.
 
 ## 2) Tasarim karari: stok verisinin sahibi eczane servisidir
 
@@ -31,7 +33,9 @@ Gerekce:
 
 Sonuc: `database/` icinde eczane stogu tablosu **yoktur ve eklenmesi planlanmaz**. Merkezi veritabani yalniz `dbo.Eczane` (katalog), `dbo.IlacAyirtma`, `dbo.IlacTalep`, `dbo.StokHaberVer` gibi IlacRadar'in kendi kayitlarini tutar.
 
-Bu PR'da eczane servisleri henuz ayri degildir: stok, **eczane kodu -> barkod -> adet** biciminde ayrilmis ornek veridir (`data/stoklar.json`). `src/veri/depo.js` stogu yalniz `stokAdedi(eczaneKodu, barkod)` ile verir; eczane servisleri geldiginde bu fonksiyon eczane servisine SOAP cagrisi yapacak sekilde degisir.
+Eczane servisleri henuz ayri degildir (**Planned**): stok, **eczane kodu -> barkod -> adet** biciminde ayrilmis ornek veridir (`data/stoklar.json`) ve yalniz `src/veri/stokKaynagi.js` uzerinden okunur. Eczane servisleri geldiginde bu modul eczane servisine SOAP cagrisi yapacak sekilde degisir; veritabani semasi etkilenmez.
+
+Veritabaninda eczane stogu tablosu olmamasi eksik degil, bilincli bir tercihtir; Arda'nin sema degisikligi yapmasi gerekmez.
 
 ## 3) Ayirtma akisi
 
@@ -40,25 +44,36 @@ Durumlar (`dbo.IlacAyirtma.Durum`): `BEKLIYOR -> ONAYLANDI -> TESLIM_EDILDI` ya 
 | Adim | Durum |
 |---|---|
 | Hasta `StokSorgula` ile eczaneleri gorur, yoksa `MuadilOner` ile ayni etken maddeli ilacin stokunu arar | **Aktif** |
-| `Ayirt`: stok kontrol edilir, ayirtma `BEKLIYOR` durumunda acilir, bitis = baslangic + 60 dk, ayirtma kodu doner | **Aktif** (kayit **Gecici**: bellekte) |
+| `Ayirt`: `hastaId` zorunlu; tek transaction'da stok kontrol edilir (kilitli), ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` olarak yazilir, bitis = baslangic + 60 dk (veritabani saati) | **Aktif** |
+| `AyirtmaDurum`: durum ve kalan dakika; suresi dolmussa `SURESI_DOLDU` | **Aktif** |
+| `AyirtmaIptal`: yalniz `BEKLIYOR`/`ONAYLANDI` ayirtma `IPTAL` olur, stok serbest kalir | **Aktif** |
+| Sure dolumu (`SURESI_DOLDU`): ayirtma/durum/iptal isteklerinde toplu `UPDATE` ile | **Aktif** |
 | Eczaci ayirtmayi onaylar (`ONAYLANDI`) | **Planned** |
-| Teslim (`TESLIM_EDILDI`), sure dolumu (`SURESI_DOLDU`), iptal (`IPTAL`) | **Planned** |
+| Teslim (`TESLIM_EDILDI`; bugun yalniz `sp_IlacStokHareketKaydet` ALIM hareketi yapar) | **Planned** (servis tarafinda) |
 
-Hata durumlari: gecersiz barkod / istek (400, `soap:Client`), ilac veya eczane yok (404), yetersiz stok (409). Bkz. servis README'sindeki hata tablosu.
+Kullanilabilir stok = eczane stogu - aktif ayirtmalarin (`BEKLIYOR`/`ONAYLANDI`, suresi dolmamis) toplam adedi. Ayirtmalar ve stok kontrolu ayni transaction'da `UPDLOCK, HOLDLOCK` ile kilitlendigi icin es zamanli istekler stogu asamaz. Ayirtmalara yalniz sahibi (`hastaId`) erisir; baska hastanin ayirtmasi `AYIRTMA_BULUNAMADI` doner.
 
-## 4) Gecici parcalar ve veritabanina gecis (sonraki PR)
+Hata durumlari: gecersiz barkod/istek (400, `soap:Client`), ilac/eczane/hasta/ayirtma yok (404), yetersiz stok ve uygun olmayan durum (409), veritabani yok (503, `soap:Server`). Bkz. servis README'sindeki hata tablosu.
 
-Veri erisimi yalniz `src/veri/depo.js` icindedir. Sonraki PR'da yalniz bu modul degisir:
+## 4) Veri kaynaklari, talep ve harita
 
-| Islev | Simdi (**Gecici**) | Sonra |
-|---|---|---|
-| Ilac, etken madde | `data/ilaclar.json` | `dbo.Ilac`, `dbo.EtkenMadde` |
-| Muadil | ayni etken maddeli ornek kayitlar | `dbo.fn_MuadilIlaclar` (kural DB'de, kodda tekrarlanmaz) |
-| Eczane | `data/eczaneler.json` | `dbo.Eczane` |
-| Ayirtma | bellekte; surec kapaninca kaybolur. Gecici - sonraki PR'da `dbo.IlacAyirtma`'ya tasinacak | `dbo.IlacAyirtma` (SP/UDF ile, `rol_uygulama` yetkili login) |
-| Stok | `data/stoklar.json` | eczane servislerinden anlik sorgu (bkz. 2) |
+| Islev | Kaynak |
+|---|---|
+| Ilac, etken madde | `dbo.Ilac`, `dbo.EtkenMadde` |
+| Muadil | `dbo.fn_MuadilIlaclar` (kural veritabaninda; kodda tekrarlanmaz) |
+| Eczane (`eczaneKodu` = `IlacRadarRefId`) | `dbo.Eczane` |
+| Ayirtma | `dbo.IlacAyirtma` |
+| Stok | eczane servisinin verisi (bugun `data/stoklar.json`, bkz. 2) |
+| Karsilanamayan talep | `dbo.IlacTalep` |
+| Talep haritasi | `dbo.vw_KarsilanmayanTalepHaritasi` |
 
-Ornek veri `database/08_ornek_veri.sql` ile uyumludur: ayni 6 ilac, ayni 3 eczane (`ECZ-34-001` Istanbul, `ECZ-06-001` Ankara, `ECZ-35-001` Izmir). Stok adetleri uydurmadir.
+**Karsilanamayan talep:** `StokSorgula` istegine istege bagli `ilce` verilmisse ve ildeki hicbir eczanede kullanilabilir stok yoksa `dbo.IlacTalep`'e `Durum='KARSILANAMADI'`, `KaynakServis='ILACRADAR'` satiri yazilir (`IlacTalep.Ilce` NOT NULL oldugu icin ilce verilmezse kayit yazilmaz; deger uydurulmaz). Il/ilce eczane katalogundaki yazimiyla saklanir (Istanbul / İstanbul tek satirda toplanir). Talep yazilamazsa arama basarili doner, hata loglanir. `MuadilOner` talep yazmaz.
+
+**Talep haritasi:** `GET /talep-haritasi?il=&ilce=` gorunumu okur (il verilmezse en fazla 500 satir, karsilanmayan sayisina gore azalan). Yalniz REST sunulur: harita on yuz icin bir okuma modelidir, SOAP kontratinda karsiligi yoktur (**Planned**, gerekirse eklenir).
+
+Il/ilce karsilastirmasi `Latin1_General_100_CI_AI` collation'iyla yapilir: buyuk-kucuk harf ve Turkce karakter farki yok sayilir (`Istanbul` = `İstanbul`).
+
+Ornek veri `database/08_ornek_veri.sql` ile yuklenir: 6 ilac, 3 eczane (`ECZ-34-001` Istanbul, `ECZ-06-001` Ankara, `ECZ-35-001` Izmir). Stok adetleri uydurmadir.
 
 ## 5) Planned: dagitik yapi ve ek kapsam
 

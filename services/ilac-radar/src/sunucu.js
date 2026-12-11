@@ -4,8 +4,9 @@ import http from 'node:http'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { hataGovdesi, restIsle } from './rest/yonlendirici.js'
-import { soapIsle } from './soap/isleyici.js'
+import { radarOlustur } from './is/radar.js'
+import { hataGovdesi, restOlustur } from './rest/yonlendirici.js'
+import { soapOlustur } from './soap/isleyici.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const wsdl = fs.readFileSync(path.join(here, '..', 'wsdl', 'ilacradar.wsdl'), 'utf8')
@@ -17,7 +18,12 @@ function jsonLog(seviye, alanlar) {
   console.log(JSON.stringify({ zaman: new Date().toISOString(), servis: 'ilacradar', seviye, ...alanlar }))
 }
 
-export function sunucuOlustur({ log = jsonLog } = {}) {
+// depo: veri erisim arayuzu (gercek: src/veri/depo.js, test: test/sahte-depo.js)
+export function sunucuOlustur({ depo, log = jsonLog }) {
+  if (!depo) throw new Error('sunucuOlustur: depo gerekli.')
+  const radar = radarOlustur(depo, { log })
+  const soapIsle = soapOlustur(radar)
+  const restIsle = restOlustur(radar)
   return http.createServer((req, res) => {
     const baslangic = Date.now()
     const gelen = req.headers['x-correlation-id']
@@ -34,7 +40,16 @@ export function sunucuOlustur({ log = jsonLog } = {}) {
     const hataLogu = (seviye, e) => log(seviye, { korelasyonId, yol, hata: e?.message })
 
     if (req.method === 'GET' && yol === '/wsdl') return yanitla(200, 'text/xml; charset=utf-8', wsdl)
-    if (req.method === 'GET' && yol === '/saglik') return jsonYanit(200, { durum: 'hazir', sahip: 'Burak' })
+    if (req.method === 'GET' && yol === '/saglik') {
+      radar
+        .saglik()
+        .then((s) => jsonYanit(200, { durum: 'hazir', sahip: 'Burak', ...s }))
+        .catch((e) => {
+          hataLogu('error', e)
+          jsonYanit(503, { durum: 'hazir degil', sahip: 'Burak', veritabani: 'yok' })
+        })
+      return
+    }
 
     const parcalar = []
     let boyut = 0
@@ -50,15 +65,15 @@ export function sunucuOlustur({ log = jsonLog } = {}) {
       }
       parcalar.push(parca)
     })
-    req.on('end', () => {
+    req.on('end', async () => {
       if (asildi) return
       const govdeMetni = Buffer.concat(parcalar).toString('utf8')
       try {
         if (req.method === 'POST' && yol === '/soap') {
-          const { durum, xml } = soapIsle(govdeMetni, hataLogu)
+          const { durum, xml } = await soapIsle(govdeMetni, hataLogu)
           return yanitla(durum, 'text/xml; charset=utf-8', xml)
         }
-        const sonuc = restIsle({ metot: req.method, yol, sorgu: url.searchParams, govdeMetni, requestId: korelasyonId }, hataLogu)
+        const sonuc = await restIsle({ metot: req.method, yol, sorgu: url.searchParams, govdeMetni, requestId: korelasyonId }, hataLogu)
         if (sonuc) return jsonYanit(sonuc.durum, sonuc.govde, sonuc.baslik)
         return jsonYanit(404, hataGovdesi(404, yol, 'GECERSIZ_ISTEK', 'Boyle bir uc yok.', korelasyonId))
       } catch (e) {

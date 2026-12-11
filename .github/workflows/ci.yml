@@ -42,10 +42,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Kok package.json engines: node >=22. Bagimlilik yok (yalniz node:test).
+      # Kok package.json engines: node >=22. Testler veritabani gerektirmez (sahte depo; DB testleri atlanir).
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: services/ilac-radar/package-lock.json
+
+      - name: Bagimliliklari kur
+        run: npm ci
 
       - name: Test
         run: npm test
