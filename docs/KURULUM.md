@@ -9,8 +9,8 @@ Bu rehber yerel gelistirme ortamini ayaga kaldirir. Mimari icin `docs/README_ARC
 | Node.js | 22 veya uzeri | `package.json` (`engines.node`) |
 | Java (JDK) | 17 | `gateway/pom.xml` (`java.version`) |
 | Maven | Gerekmez, `gateway/mvnw` kullanilir | `gateway/.mvn/wrapper/maven-wrapper.properties` |
-| MS SQL Server | 2022 (yerel veya Docker) | `docker-compose.yml` |
-| `sqlcmd` | PATH uzerinde olmali | `scripts/db-kur.mjs` |
+| MS SQL Server | 2022 veya 2025 (yerel veya Docker); ikisiyle de `db:kur` ve `db:dogrula` calisti | `docker-compose.yml` |
+| `sqlcmd` | PATH uzerinde olmali. Yoksa Windows'ta: `winget install Microsoft.Sqlcmd` (kurduktan sonra terminali yeniden acin) | `scripts/db-kur.mjs` |
 | Docker | Yalniz yerel SQL Server yoksa | `docker-compose.yml` |
 
 ## 2) .env Olusturma
@@ -36,6 +36,10 @@ cp .env.example .env
 | `DOZ_GRPC_ADRES`, `PROSPEKTUS_URL`, `ILACRADAR_URL`, `OPENFDA_URL` | Gateway'in servis adresleri (`registry/hizmetler.json` ile ayni) |
 | `DOZ_GRPC_PORT`, `PROSPEKTUS_PORT`, `RADAR_PORT` | Servislerin dinledigi portlar |
 
+Varsayilan instance kullaniyorsaniz (`.env.example` named instance `MSSQLSERVER01` varsayar):
+- `MSSQL_SERVER=localhost` yazin.
+- `MSSQL_JDBC_URL` icinden `instanceName=...;` kismini kaldirin: `jdbc:sqlserver://localhost;databaseName=EIlacDB;encrypt=true;trustServerCertificate=true`.
+
 Gateway, `.env` dosyasini `gateway/` klasorunden `../.env` olarak okur; bu yuzden komutlari `gateway/` icinden calistirin.
 
 ## 3) Veritabani
@@ -52,7 +56,7 @@ Varsayilan SA parolasi `docker-compose.yml` icinde tanimlidir; kendi parolanizi 
 Kurulum ve dogrulama:
 
 ```bash
-npm run db:kur        # database/00..08 + (MSSQL_APP_PASSWORD doluysa) 90 + 09 dogrulama
+npm run db:kur        # database/00..08 + 10 (10_titck_ilac_katalogu.sql) + (MSSQL_APP_PASSWORD doluysa) 90 + 09 dogrulama
 npm run db:dogrula    # yalniz 09_dogrulama.sql
 ```
 
@@ -96,7 +100,8 @@ Yeni kod MS SQL uzerine yazilir; PostgreSQL'e bagimlilik eklemeyin.
 - **JDBC named instance:** `MSSQL_JDBC_URL` icindeki `instanceName=` degeri sunucunuzla ayni olmali; varsayilan instance'ta bu kismi kaldirin.
 - **Windows Authentication / SQL login:** `MSSQL_USER` bos ise `sqlcmd -E` (Windows hesabi) kullanilir. Docker veya SQL login icin `MSSQL_USER` ve `MSSQL_PASSWORD` doldurun.
 - **`eilac_app` login olusmuyor / giris yapilamiyor:** SQL Server "Mixed Mode" (SQL Server and Windows Authentication) acik olmali; degistirdikten sonra servisi yeniden baslatin. `MSSQL_APP_PASSWORD` dolu degilse login olusturulmaz.
-- **`sqlcmd calistirilamadi`:** SQL Server komut satiri araclarini kurun ve PATH'e ekleyin.
+- **`sqlcmd calistirilamadi`:** SQL Server komut satiri araclarini kurun ve PATH'e ekleyin (`winget install Microsoft.Sqlcmd`).
+- **Konsolda Turkce karakterler `�` gorunuyor** (ornegin `db:dogrula` ciktisinda `�stanbul`): Windows konsolunun kod sayfasi kaynaklidir, veri bozuk degildir. `db:kur` ciktisi ve veritabani icindeki veri dogrudur.
 - **Port cakismasi:** 8080, 4002, 4003, 50051, 1433 baska uygulamada olabilir. `.env` icindeki ilgili port degiskenini degistirin; servis adresi degiskenlerini de (`PROSPEKTUS_URL` vb.) birlikte guncelleyin. Port degisirse `registry/hizmetler.json` ile uyum icin ekibe haber verin. Docker icin PostgreSQL 5433, SQL Server 1433 kullanir.
 - **Gateway `JWT_SECRET en az 32 byte olmalidir` ile aciliyor:** `.env` olusturulmamis veya `JWT_SECRET` kisa.
 - **`./mvnw: Permission denied` (Linux/macOS):** `chmod +x gateway/mvnw`.
