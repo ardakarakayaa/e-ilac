@@ -2,13 +2,13 @@
 
 Anlik eczane stogu, ayirtma ve muadil onerisi. SOAP 1.1 (contract-first) ve on yuz icin REST sunar. Mimari ve tasarim kararlari: [docs/ILACRADAR.md](../../docs/ILACRADAR.md).
 
-> **Durum:** Bu surumde veritabani baglantisi **yok**. Veri `data/*.json` ornek dosyalarindan okunur, ayirtmalar **gecici olarak bellekte** tutulur (surec kapaninca kaybolur). Sonraki PR'da yalniz `src/veri/depo.js` degisecek.
+> **Durum:** Ilac, muadil, eczane, ayirtma ve talep verisi MS SQL Server'daki `EIlacDB`'den gelir (`src/veri/depo.js`). Eczane **stogu** veritabaninda tutulmaz: stok verisinin sahibi eczane servisidir, simdilik `data/stoklar.json` (ornek) ile simule edilir (bkz. docs/ILACRADAR.md).
 
 ## Kontrat
 
 - WSDL: [`wsdl/ilacradar.wsdl`](wsdl/ilacradar.wsdl) (calisan servis: `GET /wsdl`). Kod bu kontrata uyar, once kontrat degisir.
-- Islemler: `StokSorgula`, `Ayirt`, `MuadilOner`. Hatalar `soap:Fault` olarak doner; `detail` icinde `IlacRadarHata{kod, mesaj}`.
-- Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `STOK_YOK`, `SUNUCU_HATASI`.
+- Islemler: `StokSorgula`, `Ayirt`, `MuadilOner`, `AyirtmaDurum`, `AyirtmaIptal`. Hatalar `soap:Fault` olarak doner; `detail` icinde `IlacRadarHata{kod, mesaj}`.
+- Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `VERITABANI_YOK`, `SUNUCU_HATASI`.
 
 ## Calistirma
 
@@ -24,9 +24,26 @@ PowerShell:
 $env:RADAR_PORT=4003; node services/ilac-radar/src/index.js
 ```
 
-`RADAR_PORT` verilmezse 4003. Ek paket gerekmez (Node 22+).
+`RADAR_PORT` verilmezse 4003. Node 22+; ilk kurulumda `cd services/ilac-radar && npm ci`.
 
-Test: `cd services/ilac-radar && npm test` (node:test).
+### Veritabani baglantisi
+
+Servis EIlacDB'ye **uygulama login'i** (`eilac_app`, `rol_uygulama`) ile baglanir; `sa` veya Windows kimligi kullanilmaz. Ayarlar kok `.env` dosyasindan (veya ortam degiskenlerinden; ortam oncelikli) okunur, ayni adlar `.env.example`'dadir:
+
+| Degisken | Aciklama |
+|---|---|
+| `MSSQL_SERVER` | `localhost`, `host,port` veya `host\instance` |
+| `MSSQL_DATABASE` | `EIlacDB` |
+| `MSSQL_JDBC_USER` / `MSSQL_JDBC_PASSWORD` | `eilac_app` ve parolasi (`MSSQL_APP_PASSWORD` ile ayni) |
+| `MSSQL_ENCRYPT`, `MSSQL_TRUST_CERT` | `yes`/`no` (varsayilan `yes`; yerel gelistirme sertifikasi icin) |
+
+Surucu TCP kullanir: SQL Server'da **TCP/IP protokolu acik** olmalidir (SQL Server Configuration Manager > SQL Server Network Configuration > Protocols > TCP/IP > Enabled, sonra servisi yeniden baslatin). Veritabani yoksa `GET /saglik` 503, veritabani isteyen uclar `VERITABANI_YOK` (503) doner.
+
+### Test
+
+`cd services/ilac-radar && npm test` (node:test).
+- `soap`, `rest`, `talep` testleri **veritabani gerektirmez** (`test/sahte-depo.js`, bellek ici); CI'da bunlar calisir.
+- `db.test.js` gercek EIlacDB'ye baglanir; veritabani yoksa/ulasilamazsa **atlanir** (`RADAR_DB_TEST=0` ile zorla atlanir). `rol_uygulama` DELETE yetkisi olmadigi icin test verisi silinmez: ayirtmalar test sonunda `IPTAL`'e cekilir, talepler benzersiz `TestIlce-...` adiyla kalir (yalniz gelistirme veritabani icin).
 
 ## Uclar
 
@@ -35,9 +52,12 @@ Test: `cd services/ilac-radar && npm test` (node:test).
 | `GET /wsdl` | WSDL kontrati |
 | `GET /saglik` | Saglik ucu (`{"durum":"hazir"}`) |
 | `POST /soap` | SOAP 1.1 uc noktasi |
-| `GET /stok?barkod=&il=[&enlem=&boylam=]` | StokSorgula (REST) |
-| `POST /ayirt` | Ayirt (REST, JSON govde) |
+| `GET /stok?barkod=&il=[&ilce=&enlem=&boylam=]` | StokSorgula (REST). Stok yoksa ve `ilce` verilmisse karsilanamayan talep kaydedilir |
+| `POST /ayirt` | Ayirt (REST, JSON govde: `barkod`, `eczaneKodu`, `hastaId` zorunlu; `adet`) |
+| `GET /ayirt/{kod}?hastaId=` | AyirtmaDurum (REST) |
+| `POST /ayirt/{kod}/iptal` | AyirtmaIptal (REST, govde `{"hastaId":1}`) |
 | `GET /muadil?barkod=&il=[&enlem=&boylam=]` | MuadilOner (REST) |
+| `GET /talep-haritasi[?il=&ilce=]` | Karsilanmayan talep haritasi (yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi`) |
 
 Gateway uzerinden: `/api/ilacradar/<uc>` (ornek `/api/ilacradar/stok`). `wsdl` ve `saglik` disindaki uclar gateway'de JWT ister.
 
@@ -58,10 +78,17 @@ curl -s -X POST http://127.0.0.1:4003/soap -H "Content-Type: text/xml" -H "SOAPA
 
 Yanit (ozet): `<eczaneler><eczane><eczaneKodu>ECZ-34-001</eczaneKodu><ad>Moda Eczanesi</ad>...<adet>6</adet></eczane></eczaneler>`
 
-Ayirt (`adet` ve `hastaId` istege bagli; ayirtma `BEKLIYOR` durumunda acilir, en fazla 60 dk):
+Ayirt (`hastaId` zorunlu, `adet` istege bagli; ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` durumunda yazilir, en fazla 60 dk):
 
 ```xml
-<Ayirt xmlns="http://eilac.local/ilacradar"><barkod>8699536090115</barkod><eczaneKodu>ECZ-06-001</eczaneKodu><adet>1</adet></Ayirt>
+<Ayirt xmlns="http://eilac.local/ilacradar"><barkod>8699536090115</barkod><eczaneKodu>ECZ-06-001</eczaneKodu><adet>1</adet><hastaId>1</hastaId></Ayirt>
+```
+
+AyirtmaDurum ve AyirtmaIptal (`ayirtmaKodu` ve sahibi `hastaId`; baska hastanin ayirtmasi `AYIRTMA_BULUNAMADI` doner):
+
+```xml
+<AyirtmaDurum xmlns="http://eilac.local/ilacradar"><ayirtmaKodu>AYR-1A2B3C4D</ayirtmaKodu><hastaId>1</hastaId></AyirtmaDurum>
+<AyirtmaIptal xmlns="http://eilac.local/ilacradar"><ayirtmaKodu>AYR-1A2B3C4D</ayirtmaKodu><hastaId>1</hastaId></AyirtmaIptal>
 ```
 
 MuadilOner:
@@ -76,19 +103,25 @@ Hata ornegi (HTTP 500, SOAP 1.1 geregi): `<soap:Fault><faultcode>soap:Client</fa
 
 ```bash
 curl "http://127.0.0.1:4003/stok?barkod=8699525095015&il=Istanbul"
+curl "http://127.0.0.1:4003/stok?barkod=8699536090115&il=Istanbul&ilce=Kadikoy"   # stok yok -> talep kaydi
 curl "http://127.0.0.1:4003/muadil?barkod=8699514010103&il=Ankara"
 curl -X POST http://127.0.0.1:4003/ayirt -H "Content-Type: application/json" \
-  -d '{"barkod":"8699536090115","eczaneKodu":"ECZ-06-001","adet":1}'
+  -d '{"barkod":"8699536090115","eczaneKodu":"ECZ-06-001","adet":1,"hastaId":1}'
+curl "http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D?hastaId=1"
+curl -X POST http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D/iptal -H "Content-Type: application/json" -d '{"hastaId":1}'
+curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
 ```
 
 `POST /ayirt` basarida `201` doner:
 
 ```json
-{"ayirtmaKodu":"AYR-T0001","durum":"BEKLIYOR","eczaneKodu":"ECZ-06-001","barkod":"8699536090115","adet":1,
+{"ayirtmaKodu":"AYR-1A2B3C4D","durum":"BEKLIYOR","eczaneKodu":"ECZ-06-001","barkod":"8699536090115","adet":1,
  "baslangicZamani":"2026-12-06T12:59:03Z","bitisZamani":"2026-12-06T13:59:03Z","sureDakika":60}
 ```
 
-Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `*_BULUNAMADI` -> 404, `STOK_YOK` -> 409, `SUNUCU_HATASI` -> 500, yanlis metot -> 405.
+`GET /ayirt/{kod}` yanitinda `kalanDakika` vardir; suresi dolan ayirtma `SURESI_DOLDU` olarak gorunur. `GET /talep-haritasi` yaniti: `{"talepler":[{"il","ilce","ilacId","ilacAd","etkenMadde","talepSayisi","karsilanmayanSayisi","sonTalepZamani"}]}`.
+
+Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `*_BULUNAMADI` -> 404, `STOK_YOK` ve `AYIRTMA_DURUMU_UYGUN_DEGIL` -> 409, `SUNUCU_HATASI` -> 500, `VERITABANI_YOK` -> 503, yanlis metot -> 405.
 
 ## Klasor yapisi
 
@@ -98,15 +131,17 @@ Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`.
 | `src/soap/` | SOAP adaptoru (XML <-> is katmani) |
 | `src/rest/` | REST adaptoru (JSON <-> is katmani) |
 | `src/is/` | Is kurallari ve ortak hata turleri |
-| `src/veri/depo.js` | **Tek** veri erisim modulu (gecici JSON/bellek) |
-| `data/` | Ornek veri (`ilaclar`, `eczaneler`, `stoklar`), `database/08_ornek_veri.sql` ile uyumlu |
-| `test/` | node:test testleri |
+| `src/veri/depo.js` | **Tek** veri erisim modulu (MSSQL, parametreli sorgular) |
+| `src/veri/baglanti.js` | Baglanti havuzu ve parametreli sorgu yardimcisi |
+| `src/veri/stokKaynagi.js` | Eczane stogu kaynagi (eczane servisi simulasyonu) |
+| `data/stoklar.json` | Ornek eczane stoklari (eczane kodu -> barkod -> adet) |
+| `test/` | node:test testleri; `sahte-depo.js` + `veri/` yalniz testlerde kullanilir |
 
 ## Ornek veri
 
-- Ilac ve eczane kayitlari `database/08_ornek_veri.sql` ile ayni (rakamli barkodlar, `ECZ-xx-xxx` kodlari: Istanbul, Ankara, Izmir'de birer eczane).
-- `data/stoklar.json` (eczane kodu -> barkod -> adet) **ornek/uydurma** adetlerdir; SQL'de karsiligi yoktur, cunku stok verisinin sahibi eczanedir (bkz. docs/ILACRADAR.md).
+- Ilac, eczane ve ayirtma verisi `database/08_ornek_veri.sql` ile yuklenen EIlacDB'den gelir (6 ilac, 3 eczane: `ECZ-34-001` Istanbul, `ECZ-06-001` Ankara, `ECZ-35-001` Izmir).
+- `data/stoklar.json` **ornek/uydurma** adetlerdir; SQL'de karsiligi yoktur, cunku stok verisinin sahibi eczanedir (bkz. docs/ILACRADAR.md). Kullanilabilir stok = eczane stogu - aktif (suresi dolmamis `BEKLIYOR`/`ONAYLANDI`) ayirtmalar.
 
 ## Planned (henuz yok)
 
-Eczaci onayi (`ONAYLANDI` ve sonrasi), "gelince haber ver", karsilanmayan talep haritasi, eczane basina ayri SOAP servisi + registry/broker, veritabani baglantisi.
+Eczaci onayi (`ONAYLANDI` ve sonrasi, `TESLIM_EDILDI`), "gelince haber ver", eczane basina ayri SOAP servisi + registry/broker, talep haritasinin SOAP karsiligi.
