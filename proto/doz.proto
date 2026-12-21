@@ -3,10 +3,28 @@ syntax = "proto3";
 package eilac;
 
 // Doz servisi, API geçidinin iş bileşenine gRPC ile bağlandığı iç servistir.
+// Akıllı Doz Hatırlatıcı ve Geç Doz Kaydırma: services/doz (Osman).
+// Zaman alanları sunucu yerel saatinde (Europe/Istanbul), ofsetsiz ISO-8601 metindir: "2026-12-01T08:00:00".
+// Boş metin = değer yok (proto3'te string için null yoktur).
 service DozService {
   rpc Ping (Bos) returns (Saglik);
+
+  // Dozu alındı işaretler. Tolerans (30 dk) aşıldıysa GEC_ALINDI olur ve sonraki bekleyen dozlar
+  // güvenli aralığa (ReceteKalem.MinDozAraligiDk) göre zincirleme ileri kaydırılır. SQL: dbo.sp_DozAlimKaydet
   rpc DozAlindi (DozAlindiIstek) returns (DozAlindiCevap);
+
+  // Zamanlayıcının yaptığı turu elle tetikler (yalnız ADMIN): zamanı gelen doz hatırlatmaları +
+  // tekrarlayan gecikme uyarıları + kaçırıldı işaretleme. SQL: dbo.sp_DozHatirlatmalariUret, dbo.sp_KacirilanDozlariIsle
   rpc UyarilariCalistir (Bos) returns (UyarilarCevap);
+
+  // "Sonra hatırlat": bekleyen dozu 5-120 dk erteler. SQL: dbo.sp_DozErtele
+  rpc DozErtele (DozErteleIstek) returns (DozErteleCevap);
+
+  // Hastanın bugünkü dozları (hatırlatıcı ekranı). SQL: dbo.vw_BugunkuDozlar + dbo.fn_HastaErisimVarMi
+  rpc BugunkuDozlar (HastaDozIstek) returns (DozListesi);
+
+  // Hastanın son N günlük doz geçmişi. SQL: dbo.fn_HastaDozGecmisi + dbo.fn_HastaErisimVarMi
+  rpc DozGecmisi (HastaDozIstek) returns (DozListesi);
 }
 
 message Bos {}
@@ -28,5 +46,54 @@ message DozAlindiCevap {
 }
 
 message UyarilarCevap {
+  // Bu turda bildirim üretilen toplam doz sayısı (hatirlatma + uyari). Geriye dönük uyumluluk için korunur.
   int32 yeni = 1;
+  // Zamanı gelen (veya birazdan gelecek) dozlar için ilk hatırlatma.
+  int32 hatirlatma = 2;
+  // Tolerans aşıldıktan sonraki tekrarlayan uyarılar (kaçırılanlar dahil).
+  int32 uyari = 3;
+  // Bu turda KACIRILDI durumuna geçen dozlar.
+  int32 kacirilan = 4;
+}
+
+message DozErteleIstek {
+  int64 doz_id = 1;
+  // İşlemi yapan kullanıcı; gateway JWT'den (sub) doldurur, istemciden alınmaz.
+  int64 kullanici_id = 2;
+  // 5-120 arası. 0 gönderilirse 15 kabul edilir.
+  int32 dakika = 3;
+}
+
+message DozErteleCevap {
+  string yeni_zaman_iso = 1;
+  string mesaj = 2;
+}
+
+message HastaDozIstek {
+  int64 hasta_id = 1;
+  // İsteyen kullanıcı; gateway JWT'den (sub) doldurur. Erişim: hasta, yakını, reçete yazan doktor, ADMIN.
+  int64 kullanici_id = 2;
+  // Yalnız DozGecmisi: 1-90, 0 gönderilirse 30.
+  int32 gun = 3;
+}
+
+message DozKaydi {
+  int64 doz_id = 1;
+  string ilac_ad = 2;
+  double doz_miktari = 3;
+  // AC | TOK | FARKETMEZ; prospektüs yoksa boş.
+  string aclik_tokluk = 4;
+  string orijinal_zaman = 5;
+  string planlanan_zaman = 6;
+  string gerceklesen_zaman = 7;
+  // BEKLIYOR | ALINDI | GEC_ALINDI | KACIRILDI | ATLANDI | IPTAL
+  string durum = 8;
+  int32 kaydirma_dakika = 9;
+  int32 uyari_sayisi = 10;
+  // Yalnız BugunkuDozlar: bekleyen doz planlanan saati ne kadar geçti (dk).
+  int32 gecikme_dakika = 11;
+}
+
+message DozListesi {
+  repeated DozKaydi dozlar = 1;
 }

@@ -32,4 +32,4 @@ e-Ilac, 6 katmanli SOA mimarisi ile tasarlanan dijital ilac takip ve saglik plat
 
 - Once kontrat, sonra uygulama kodu.
 - API yolu ve klasor adlandirmalari tek kaynakla uyumlu tutulur.
-- Planned rotalar (`/api/takip/**`) aktif route gibi sunulmaz; dokumanda planned olarak etiketlenir.
+- Planned rotalar (ör. `/api/takip/hasta/{id}/asilar|vitaller|yakinlar`) aktif route gibi sunulmaz; dokumanda planned olarak etiketlenir.

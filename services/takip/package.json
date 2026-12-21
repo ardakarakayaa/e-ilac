@@ -1,0 +1,13 @@
+{
+  "name": "@eilac/takip",
+  "private": true,
+  "type": "module",
+  "description": "Raporlu Ilac ve Doktor Takip Servisi (HTTP/JSON, gateway yolu /api/takip/**)",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "mssql": "^12.8.4"
+  }
+}
