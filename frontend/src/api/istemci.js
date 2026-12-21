@@ -1,0 +1,47 @@
+// Gateway istemcisi. Web'de Vite proxy'si (/api -> :8080) kullanılır.
+// Telefonda çalışırken VITE_API_ADRES ile gateway'in ağdaki adresi verilir
+// (örn. http://192.168.1.20:8080).
+const TABAN = import.meta.env.VITE_API_ADRES ?? ''
+const TOKEN = 'eilac_token'
+const KULLANICI = 'eilac_kullanici'
+
+async function istek(yontem, yol, govde) {
+  const token = localStorage.getItem(TOKEN)
+  const yanit = await fetch(`${TABAN}${yol}`, {
+    method: yontem,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(govde ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: govde ? JSON.stringify(govde) : undefined,
+  })
+  if (!yanit.ok) {
+    const hata = new Error(`${yol} isteği başarısız: ${yanit.status}`)
+    hata.durum = yanit.status
+    throw hata
+  }
+  return yanit.status === 204 ? null : yanit.json()
+}
+
+export const apiGet = (yol) => istek('GET', yol)
+export const apiPost = (yol, govde) => istek('POST', yol, govde)
+export const apiPut = (yol, govde) => istek('PUT', yol, govde)
+
+// ---------- Oturum ----------
+export async function girisYap(eposta, sifre) {
+  const c = await apiPost('/api/auth/giris', { eposta, sifre })
+  localStorage.setItem(TOKEN, c.token)
+  localStorage.setItem(KULLANICI, JSON.stringify({ kullaniciId: c.kullaniciId, ad: c.ad, rol: c.rol }))
+  return c
+}
+export function cikisYap() {
+  localStorage.removeItem(TOKEN)
+  localStorage.removeItem(KULLANICI)
+  localStorage.removeItem('eilac_hasta')
+}
+export const oturumVar = () => !!localStorage.getItem(TOKEN)
+export const aktifKullanici = () => JSON.parse(localStorage.getItem(KULLANICI) ?? 'null')
+
+// Seçili hasta (randevu vb. listeler bu hastaya göre gelir). Boşsa tüm erişilebilir hastalar.
+export const seciliHastaId = () => localStorage.getItem('eilac_hasta') || ''
+export const hastaSec = (id) => (id ? localStorage.setItem('eilac_hasta', id) : localStorage.removeItem('eilac_hasta'))

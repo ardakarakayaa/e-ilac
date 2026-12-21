@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+/* e-İlaç teması: tüm renkler buradan yönetilir (bg-ana, text-ana-koyu vb.) */
+@theme {
+  --color-ana: #0f766e;
+  --color-ana-koyu: #115e59;
+  --color-ana-acik: #ccfbf1;
+  --color-zemin: #f4f7f6;
+  --color-yuzey: #ffffff;
+  --color-metin: #1f2937;
+  --color-soluk: #6b7280;
+  --color-basari: #16a34a;
+  --color-uyari: #d97706;
+  --color-hata: #dc2626;
+  --color-bilgi: #2563eb;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html, body, #app { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-zemin);
+  color: var(--color-metin);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Telefon çentiği ve alt çubuk için güvenli alan boşlukları */
+.guvenli-ust { padding-top: env(safe-area-inset-top); }
+.guvenli-alt { padding-bottom: env(safe-area-inset-bottom); }
