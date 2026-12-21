@@ -54,3 +54,46 @@ jobs:
 
       - name: Test
         run: npm test
+
+  doz:
+    name: Doz servisi testleri
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/doz
+    steps:
+      - uses: actions/checkout@v4
+
+      # gRPC testleri gercek sunucu + proto/doz.proto ile calisir; veritabani gerektirmez (sahte depo; DB testleri atlanir).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/doz/package-lock.json
+
+      - name: Bagimliliklari kur
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+  takip:
+    name: Takip servisi testleri
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/takip
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/takip/package-lock.json
+
+      - name: Bagimliliklari kur
+        run: npm ci
+
+      - name: Test
+        run: npm test

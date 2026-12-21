@@ -14,7 +14,7 @@ Tum servislerin uymasi gereken ortak kurallar. Bu dosya yeni karar getirmez; mev
 3. `registry/hizmetler.json` ve `gateway/src/main/resources/application.yml` birlikte guncellenir.
 4. Kontrat, `registry/` veya `database/` degisen PR'lar `.github/CODEOWNERS` geregi klasor sahibinin onayini ister.
 
-Planned rotalar (`/api/takip/**`, `GET /api/raporlar/kpi`) aktif route gibi sunulmaz; belgede **planned** diye etiketlenir.
+Planned rotalar (`/api/takip/hasta/{id}/asilar|vitaller|yakinlar`, `GET /api/raporlar/kpi`) aktif route gibi sunulmaz; belgede **planned** diye etiketlenir.
 
 ## 2) Yeni Servis Ekleme Sirasi
 
@@ -28,9 +28,9 @@ Planned rotalar (`/api/takip/**`, `GET /api/raporlar/kpi`) aktif route gibi sunu
 
 ## 3) Gateway Yollari ve Herkese Acik Uclar
 
-Herkese acik (token gerekmez): `GET /api/health`, `POST /api/auth/giris`, `/actuator/health/**`, `/actuator/info`, `/api/prospektus/saglik`, `/api/ilacradar/wsdl`, `/api/ilacradar/saglik`.
+Herkese acik (token gerekmez): `GET /api/health`, `POST /api/auth/giris`, `/actuator/health/**`, `/actuator/info`, `/api/prospektus/saglik`, `/api/ilacradar/wsdl`, `/api/ilacradar/saglik`, `/api/takip/saglik`.
 
-Digerleri JWT ister. `ADMIN` rolu: `/api/doz/uyarilar/**` ve `/actuator/**`. Kaynak: `GuvenlikYapilandirmasi.java`.
+Digerleri JWT ister. `ADMIN` rolu: `/api/doz/uyarilar/**`, `/api/takip/yonetim/**` ve `/actuator/**`. Kaynak: `GuvenlikYapilandirmasi.java`.
 
 Gateway, `yol` onekini `onek-kirp` kadar segment keserek servise iletir (`/api/prospektus/saglik` -> `/saglik`). Yanita `X-Servis: <servis adi>` basligi eklenir.
 
@@ -44,8 +44,8 @@ Gateway, `yol` onekini `onek-kirp` kadar segment keserek servise iletir (`/api/p
 | DozServisi | gRPC | `127.0.0.1:50051` | `/api/doz/**` | `DOZ_GRPC_ADRES`, `DOZ_GRPC_PORT` | Aktif |
 | ProspektusServisi | HTTP | `http://127.0.0.1:4002` | `/api/prospektus/**` | `PROSPEKTUS_URL`, `PROSPEKTUS_PORT` | Aktif |
 | IlacRadarStok | SOAP | `http://127.0.0.1:4003/soap` (WSDL: `/wsdl`) | `/api/ilacradar/**` | `ILACRADAR_URL`, `RADAR_PORT` | Aktif |
+| TakipServisi | HTTP | `http://127.0.0.1:4004` | `/api/takip/**` | `TAKIP_URL`, `TAKIP_PORT` | Aktif (asi/vital/yakin uclari **Planned**) |
 | OpenFDA | HTTPS | `https://api.fda.gov` | `/api/dis/openfda/**` | `OPENFDA_URL` | Aktif |
-| Takip modulleri | HTTP/JSON | - | `/api/takip/**` | - | **Planned** |
 
 Not: `registry` IlacRadar adresi `/soap` ile biter; `ILACRADAR_URL` ise yalniz kok adrestir (`http://127.0.0.1:4003`).
 
