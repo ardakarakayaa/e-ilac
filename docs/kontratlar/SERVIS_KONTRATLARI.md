@@ -13,7 +13,10 @@ Bu dokuman contract-first calisma modelinde servisler arasi teknik sozlesmeleri 
 | Doz Servisi | gRPC | `proto/doz.proto` | `/api/doz/**` | Aktif |
 | Prospektus Servisi | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/prospektus/**` | Aktif |
 | Takip Servisi (raporlu ilac, kontrol, doktor paneli, bildirim kutusu) | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/takip/**` | Aktif |
-| Takip: asi, vital, yakin uclari | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/takip/hasta/{id}/asilar\|vitaller\|yakinlar` | Planned |
+| Takip: vital uclari | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/takip/hasta/{id}/vitaller` | Planned |
+| Yakin Servisi (yasli yakini onay ve yetki matrisi) | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/yakin/**` | Aktif |
+| Asi Servisi (cocuk asi takvimi 2026, ebeveyn takibi) | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/asi/**` | Aktif |
+| Ilac Tanima Servisi (barkod / karekod / fotograf + AI prospektus ozeti) | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/ilac-tanima/**` | Aktif |
 | IlacRadar | SOAP 1.1/WSDL + REST/JSON | `services/ilac-radar/wsdl/ilacradar.wsdl`, `docs/kontratlar/gateway-openapi.yaml` | `/api/ilacradar/**` | Aktif |
 | OpenFDA | HTTPS/JSON | `https://open.fda.gov/apis/` | `/api/dis/openfda/**` | Aktif |
 
@@ -44,6 +47,50 @@ Zaman alanlari ofsetsiz yerel ISO-8601 metindir (`2026-12-01T08:00:00`, Europe/I
 
 Hata kodlari: `GECERSIZ_ISTEK` 400, `KIMLIK_YOK` 401, `YETKI_YOK` 403, `HASTA_BULUNAMADI`/`RECETE_BULUNAMADI`/`BILDIRIM_BULUNAMADI` 404, `KURAL_IHLALI` 409, `SUNUCU_HATASI` 500, `VERITABANI_YOK` 503. Govde IlacRadar ile ayni bicimdedir.
 
+## Yakin Servisi Islemleri (HTTP/JSON, `/api/yakin/**`)
+
+| REST | SQL | Yetki |
+|---|---|---|
+| `GET /api/yakin/hastalarim` | `dbo.fn_YakinYetkiMatrisi`, `dbo.vw_BugunkuDozlar` | Token sahibi (kendisi + yakini oldugu hastalar) |
+| `GET /api/yakin/hasta/{hastaId}/durum?gun=` | `dbo.vw_BugunkuDozlar`, `dbo.fn_HastaDozGecmisi`, `dbo.fn_OnayYetkisiVarMi` | `dbo.fn_HastaErisimVarMi`; `gun` 1-30 (varsayilan 7) |
+| `GET /api/yakin/hasta/{hastaId}/yakinlar` | `dbo.fn_YakinYetkiMatrisi` | `dbo.fn_HastaErisimVarMi` (yonetemeyen baskalarinin e-postasini maskeli gorur) |
+| `POST /api/yakin/hasta/{hastaId}/yakinlar` | `dbo.sp_HastaYakinEkle` | Hasta, yonetici yakin (veli/vasi), ADMIN |
+| `PATCH` / `DELETE /api/yakin/hasta/{hastaId}/yakinlar/{yakinKullaniciId}` | `dbo.sp_HastaYakinGuncelle`, `dbo.sp_HastaYakinKaldir` | Ayni; yakin kendini listeden cikarabilir |
+| `PUT /api/yakin/hasta/{hastaId}/onay-modu` | `dbo.sp_HastaOnayModuGuncelle` | Ayni |
+| `GET` / `POST /api/yakin/hasta/{hastaId}/ilaclar` | `dbo.sp_KendiIlacimiEkle`, `dbo.sp_DozPlaniOlustur` | POST: hasta, ilac ekleme yetkili yakin, ADMIN |
+
+Yetki matrisi kolonlari: `dozOnay` (EVET / HAYIR / GECIKMEDE - onay moduna gore), `gorur`, `ilacEkler`, `yakinYonetir`, `bildirimAlir`.
+Hesabi olmayan hasta (cocuk, bakima muhtac yasli) yalniz `YAKIN` onay modunda olabilir ve en az bir yonetici yakini (veli) kalmalidir.
+Hata kodlari: `GECERSIZ_ISTEK` 400, `KIMLIK_YOK` 401, `YETKI_YOK` 403, `HASTA_BULUNAMADI`/`YAKIN_BULUNAMADI`/`KULLANICI_BULUNAMADI`/`ILAC_BULUNAMADI` 404, `ZATEN_YAKIN`/`KURAL_IHLALI` 409, `SUNUCU_HATASI` 500, `VERITABANI_YOK` 503.
+
+## Asi Servisi Islemleri (HTTP/JSON, `/api/asi/**`)
+
+| REST | SQL | Yetki |
+|---|---|---|
+| `GET /api/asi/takvim` | - (statik, `services/asi/src/is/takvim2026.js`) | Herkese acik |
+| `GET /api/asi/cocuklarim` | `dbo.sp_AsiTakvimiOlustur`, `dbo.vw_AsiTakvimiDetay` | Token sahibi (18 yas alti, kendisi + yakini oldugu) |
+| `GET /api/asi/hasta/{hastaId}` | ayni | `dbo.fn_HastaErisimVarMi`; 18+ icin eriskin asi onerileri doner |
+| `POST /api/asi/hasta/{hastaId}/asi/{asiKaydiId}/uygulandi` | `dbo.sp_AsiUygulandiIsaretle` | `dbo.fn_AsiYazmaYetkisi` (hasta, onay yetkili yakin/veli, receteyi yazan doktor, ADMIN) |
+| `POST /api/asi/hasta/{hastaId}/asi/{asiKaydiId}/geri-al` | `dbo.sp_AsiGeriAl` | ayni |
+| `POST /api/asi/yonetim/bildirim-uret` | `dbo.sp_AsiBildirimleriUret` | ADMIN (gateway + servis); servis `ASI_ZAMANLAYICI_DK` araliginda kendisi calistirir |
+
+Takvim: Ulusal Cocukluk Donemi Asilama Takvimi 2026 (1 Eylul 2026 itibariyla) - 20 doz; 9. ay KKK ek dozu, 6'li karma (DaBT-IPA-Hib-HepB), 48. ay DaBT-IPA rapeli, 13 yas Td rapeli.
+Hata kodlari: `GECERSIZ_ISTEK` 400, `KIMLIK_YOK` 401, `YETKI_YOK` 403, `HASTA_BULUNAMADI`/`ASI_BULUNAMADI` 404, `KURAL_IHLALI` 409, `SUNUCU_HATASI` 500, `VERITABANI_YOK` 503.
+
+## Ilac Tanima Servisi Islemleri (HTTP/JSON, `/api/ilac-tanima/**`)
+
+| REST | SQL / dis | Not |
+|---|---|---|
+| `GET /api/ilac-tanima/kamera` | - | Herkese acik HTML: kamera, cihaz ici barkod/karekod okuma (BarcodeDetector), fotograf, sesli okuma (Web Speech, tr-TR) |
+| `GET /api/ilac-tanima/barkod/{barkod}` | `dbo.Ilac`, `dbo.IlacTanimaLog` | 8-14 hane; kontrol hanesi tutmazsa `KONTROL_HANESI` bilgi uyarisi |
+| `POST /api/ilac-tanima/oku` `{kod}` | ayni | Duz barkod veya GS1 karekod (01 GTIN, 21 SN, 17 SKT, 10 parti); SKT gecmis/yakin uyarisi |
+| `POST /api/ilac-tanima/gorsel` `{gorsel}` | Anthropic Messages API | Fotograftan barkod rakamlari / ilac adi (Google Lens benzeri); en cok 5 MB JPEG/PNG/WEBP/GIF |
+| `GET /api/ilac-tanima/ara?ad=` | `dbo.Ilac` | Adla arama |
+| `GET /api/ilac-tanima/ilac/{ilacId}/ozet` | `dbo.ProspektusBelge` (resmi KT/KUB) veya `dbo.Prospektus`, `dbo.ProspektusOzet` (onbellek) | AI yalniz resmi metni ozetler; `sesliMetin`; AI yoksa / hata verirse kayitli alanlar; `?yenile=true` yalniz ADMIN |
+| `PUT /api/ilac-tanima/yonetim/ilac/{ilacId}/belge` | `dbo.sp_ProspektusBelgeKaydet` | ADMIN: TITCK KT/KUB metnini yukler |
+
+Hata kodlari: `GECERSIZ_ISTEK`/`GECERSIZ_BARKOD` 400, `KIMLIK_YOK` 401, `YETKI_YOK` 403, `ILAC_BULUNAMADI`/`PROSPEKTUS_YOK` 404, `DESTEKLENMEYEN_GORSEL` 415, `TANINAMADI` 422, `SUNUCU_HATASI` 500, `AI_HATASI` 502, `AI_KAPALI`/`VERITABANI_YOK` 503.
+
 ## IlacRadar Islemleri
 
 | SOAP | REST | Not |
@@ -68,4 +115,4 @@ Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `ILAC_BULUNAMADI`, `ECZANE_BU
 
 ## Planned Uclar
 
-`/api/takip/**` route'u aktiftir (TakipServisi). Raporlu ilac takibi, kontrol, doktor paneli ve bildirim kutusu HAZIR; asi takvimi, vital trendleri ve yakin/onay matrisi uclari (`/api/takip/hasta/{id}/asilar|vitaller|yakinlar`) planlanan asamadadir ve servis bu yollar icin simdilik 404 doner. Bu uclar ayni servise (veya ayri bir servise ve gateway'de daha ozel bir `yol`a) eklenebilir.
+`/api/takip/**` route'u aktiftir (TakipServisi). Raporlu ilac takibi, kontrol, doktor paneli ve bildirim kutusu HAZIR; vital trendleri (`/api/takip/hasta/{id}/vitaller`) planlanan asamadadir ve servis bu yol icin simdilik 404 doner. Daha once burada planned olan asi ve yakin uclari ayri servislerde HAZIR: `/api/asi/hasta/{id}` (AsiServisi) ve `/api/yakin/hasta/{id}/yakinlar` (YakinServisi). Prospektus servisindeki planned `/api/prospektus/ilac/barkod/{barkod}` ucunun yerini `/api/ilac-tanima/barkod/{barkod}` almistir.

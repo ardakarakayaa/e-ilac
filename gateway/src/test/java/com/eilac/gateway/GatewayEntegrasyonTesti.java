@@ -138,6 +138,9 @@ class GatewayEntegrasyonTesti {
         registry.add("eilac.servisler.ilacradar.zaman-asimi-ms", () -> 1000);
         registry.add("eilac.servisler.openfda.uri", () -> http);
         registry.add("eilac.servisler.takip.uri", () -> http);
+        registry.add("eilac.servisler.yakin.uri", () -> http);
+        registry.add("eilac.servisler.asi.uri", () -> http);
+        registry.add("eilac.servisler.ilac-tanima.uri", () -> http);
         registry.add("eilac.servisler.doz.adres", () -> "127.0.0.1:" + sahteDoz.getPort());
     }
 
@@ -274,6 +277,39 @@ class GatewayEntegrasyonTesti {
     }
 
     @Test
+    void yakinAsiVeIlacTanimaServislerineYonlendirilir() {
+        istemci.get().uri("/api/yakin/hasta/1/durum").exchange().expectStatus().isUnauthorized();
+        istemci.get().uri("/api/yakin/hasta/1/durum").header("Authorization", token(3, "YAKIN"))
+                .header("X-Kullanici-Id", "999")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Servis", "yakin")
+                .expectBody(String.class)
+                .isEqualTo("yol=/hasta/1/durum;kullanici=3;rol=YAKIN;korelasyon=true;auth=true");
+        istemci.delete().uri("/api/yakin/hasta/1/yakinlar/3").header("Authorization", token(2, "HASTA"))
+                .exchange().expectStatus().isOk();
+
+        istemci.get().uri("/api/asi/takvim").exchange().expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("yol=/takvim;kullanici=null;rol=null;korelasyon=true;auth=false");
+        istemci.get().uri("/api/asi/cocuklarim").exchange().expectStatus().isUnauthorized();
+        istemci.get().uri("/api/asi/cocuklarim").header("Authorization", token(5, "HASTA"))
+                .exchange().expectStatus().isOk().expectHeader().valueEquals("X-Servis", "asi");
+        istemci.post().uri("/api/asi/yonetim/bildirim-uret").header("Authorization", token(5, "HASTA"))
+                .exchange().expectStatus().isForbidden();
+
+        istemci.get().uri("/api/ilac-tanima/kamera").exchange().expectStatus().isOk()
+                .expectHeader().valueEquals("X-Servis", "ilac-tanima");
+        istemci.get().uri("/api/ilac-tanima/barkod/8699514010103").exchange().expectStatus().isUnauthorized();
+        istemci.get().uri("/api/ilac-tanima/barkod/8699514010103").header("Authorization", token(2, "HASTA"))
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("yol=/barkod/8699514010103;kullanici=2;rol=HASTA;korelasyon=true;auth=true");
+        istemci.put().uri("/api/ilac-tanima/yonetim/ilac/1/belge").header("Authorization", token(2, "HASTA"))
+                .exchange().expectStatus().isForbidden();
+        istemci.put().uri("/api/ilac-tanima/yonetim/ilac/1/belge").header("Authorization", token(1, "ADMIN"))
+                .exchange().expectStatus().isOk();
+    }
+
+    @Test
     void uyariTetiklemeYalnizAdmin() {
         istemci.post().uri("/api/doz/uyarilar/calistir").header("Authorization", token(2, "HASTA"))
                 .exchange().expectStatus().isForbidden();
@@ -338,7 +374,7 @@ class GatewayEntegrasyonTesti {
     void servisKaydiListelenir() {
         istemci.get().uri("/api/servisler").header("Authorization", token(1, "ADMIN")).exchange()
                 .expectStatus().isOk()
-                .expectBody().jsonPath("$.length()").isEqualTo(5);
+                .expectBody().jsonPath("$.length()").isEqualTo(8);
     }
 
     @Test

@@ -97,3 +97,69 @@ jobs:
 
       - name: Test
         run: npm test
+
+  yakin:
+    name: Yakin servisi testleri
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/yakin
+    steps:
+      - uses: actions/checkout@v4
+
+      # Veritabani ve AI gerektirmez (sahte depo / sahte AI; DB testleri atlanir).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/yakin/package-lock.json
+
+      - name: Bagimliliklari kur
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+  asi:
+    name: Asi servisi testleri
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/asi
+    steps:
+      - uses: actions/checkout@v4
+
+      # Veritabani ve AI gerektirmez (sahte depo / sahte AI; DB testleri atlanir).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/asi/package-lock.json
+
+      - name: Bagimliliklari kur
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+  ilac-tanima:
+    name: Ilac tanima servisi testleri
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/ilac-tanima
+    steps:
+      - uses: actions/checkout@v4
+
+      # Veritabani ve AI gerektirmez (sahte depo / sahte AI; DB testleri atlanir).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/ilac-tanima/package-lock.json
+
+      - name: Bagimliliklari kur
+        run: npm ci
+
+      - name: Test
+        run: npm test
