@@ -84,7 +84,7 @@ Hatalar JSON (IlacRadar ile ayni govde): `{"timestamp","path","status","error","
 
 ## Planned (bu serviste henuz yok)
 
-`/hasta/{id}/asilar`, `/hasta/{id}/vitaller`, `/hasta/{id}/yakinlar` kontratta PLANNED'dir; servis bu yollar icin 404 doner. Ilgili ekip uyesi ayni servise (`src/rest/yonlendirici.js`'e rota + `src/veri/depo.js`'e sorgu) ekleyebilir.
+`/hasta/{id}/vitaller` kontratta PLANNED'dir; servis bu yol icin 404 doner. Asi takvimi ve yakin/onay matrisi ayri servislerde HAZIR: `services/asi` (`/api/asi/**`) ve `services/yakin` (`/api/yakin/**`). Asi hatirlatmalari (`ASI` turu) bu servisin bildirim kutusunda gorunur.
 
 ## Test
 

@@ -1,0 +1,27 @@
+// İlaç tanıma servisi giriş noktası.
+//   ILAC_TANIMA_PORT   HTTP portu (varsayılan 4007)
+//   ANTHROPIC_API_KEY  doluysa fotoğraftan tanıma ve AI prospektüs özeti açılır (bkz. src/is/ai.js)
+import * as depo from './veri/depo.js'
+import { envYukle, kapat } from './veri/baglanti.js'
+import { jsonLog, sunucuOlustur } from './sunucu.js'
+import { aiOlustur } from './is/ai.js'
+
+envYukle()
+
+const port = Number(process.env.ILAC_TANIMA_PORT || 4007)
+const ai = aiOlustur()
+const { sunucu } = sunucuOlustur({ depo, ai })
+
+sunucu.on('error', (e) => {
+  jsonLog('error', { olay: 'baslatilamadi', hata: e?.message })
+  process.exit(1)
+})
+sunucu.listen(port, () => jsonLog('info', { olay: 'basladi', port, ai: ai ? ai.model : 'kapali' }))
+
+function kapan(sinyal) {
+  jsonLog('info', { olay: 'kapaniyor', sinyal })
+  sunucu.close(() => kapat().finally(() => process.exit(0)))
+  setTimeout(() => process.exit(0), 5000).unref()
+}
+process.on('SIGINT', () => kapan('SIGINT'))
+process.on('SIGTERM', () => kapan('SIGTERM'))

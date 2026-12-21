@@ -2,7 +2,7 @@
   "aciklama": "Yerel servis kaydi. Gateway eslenigi: gateway/src/main/resources/application.yml (eilac.servisler). Kontratlar: docs/kontratlar/SERVIS_KONTRATLARI.md, docs/kontratlar/gateway-openapi.yaml.",
   "notlar": {
     "kpi_endpoint": "/api/raporlar/kpi",
-    "takip_routes_durumu": "KISMEN: raporlu ilac, kontrol, doktor paneli ve bildirim uclari HAZIR (TakipServisi); asilar, vitaller, yakinlar PLANNED"
+    "takip_routes_durumu": "KISMEN: raporlu ilac, kontrol, doktor paneli ve bildirim uclari HAZIR (TakipServisi); vitaller PLANNED. Asi ve yakin uclari ayri servislere tasindi (AsiServisi /api/asi/**, YakinServisi /api/yakin/**)"
   },
   "hizmetler": [
     {
@@ -37,6 +37,31 @@
       "saglik": "http://127.0.0.1:4004/saglik",
       "gateway_yolu": "/api/takip/**",
       "kontrat": "docs/kontratlar/gateway-openapi.yaml"
+    },
+    {
+      "ad": "YakinServisi",
+      "protokol": "HTTP",
+      "adres": "http://127.0.0.1:4005",
+      "saglik": "http://127.0.0.1:4005/saglik",
+      "gateway_yolu": "/api/yakin/**",
+      "kontrat": "docs/kontratlar/gateway-openapi.yaml"
+    },
+    {
+      "ad": "AsiServisi",
+      "protokol": "HTTP",
+      "adres": "http://127.0.0.1:4006",
+      "saglik": "http://127.0.0.1:4006/saglik",
+      "gateway_yolu": "/api/asi/**",
+      "kontrat": "docs/kontratlar/gateway-openapi.yaml"
+    },
+    {
+      "ad": "IlacTanimaServisi",
+      "protokol": "HTTP",
+      "adres": "http://127.0.0.1:4007",
+      "saglik": "http://127.0.0.1:4007/saglik",
+      "gateway_yolu": "/api/ilac-tanima/**",
+      "kontrat": "docs/kontratlar/gateway-openapi.yaml",
+      "dis_bagimlilik": "Anthropic Messages API (ANTHROPIC_API_KEY; yoksa fotograftan tanima kapali, ozet kural tabanli)"
     },
     {
       "ad": "OpenFDA",

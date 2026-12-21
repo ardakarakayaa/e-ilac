@@ -101,16 +101,20 @@ FROM dbo.ReceteKalem k
 OUTER APPLY (SELECT SUM(-h.Miktar) AS Tuketilen FROM dbo.IlacStokHareket h WHERE h.ReceteKalemId = k.ReceteKalemId) x;
 GO
 
-/* Çocuk aşı takvimi (Sağlık Bakanlığı takviminden özet) */
+/* Çocuk aşı takvimi: Ulusal Çocukluk Dönemi Aşılama Takvimi 2026 (1 Eylül 2026 itibarıyla güncel).
+   Doz etiketi (EK DOZ / I / II / III / RAPEL) ve aktiflik 16_yakin_asi_ilac_tanima.sql'de eklenir. */
 INSERT INTO dbo.AsiTanim (Kod, Ad, DozSirasi, OnerilenAy) VALUES
- ('HEPB', N'Hepatit B', 1, 0), ('HEPB', N'Hepatit B', 2, 1), ('HEPB', N'Hepatit B', 3, 6),
+ ('HEPB', N'Hepatit B', 1, 0),
  ('BCG', N'BCG (Verem)', 1, 2),
  ('KPA', N'Konjuge Pnömokok', 1, 2), ('KPA', N'Konjuge Pnömokok', 2, 4), ('KPA', N'Konjuge Pnömokok', 3, 12),
- ('DABT-IPA-HIB', N'5''li Karma', 1, 2), ('DABT-IPA-HIB', N'5''li Karma', 2, 4),
- ('DABT-IPA-HIB', N'5''li Karma', 3, 6), ('DABT-IPA-HIB', N'5''li Karma', 4, 18),
+ ('DABT-IPA-HIB-HEPB', N'6''lı Karma (DaBT-İPA-Hib-HepB)', 1, 2), ('DABT-IPA-HIB-HEPB', N'6''lı Karma (DaBT-İPA-Hib-HepB)', 2, 4),
+ ('DABT-IPA-HIB-HEPB', N'6''lı Karma (DaBT-İPA-Hib-HepB)', 3, 6), ('DABT-IPA-HIB-HEPB', N'6''lı Karma (DaBT-İPA-Hib-HepB)', 4, 18),
  ('OPA', N'Oral Polio', 1, 6), ('OPA', N'Oral Polio', 2, 18),
- ('KKK', N'Kızamık-Kızamıkçık-Kabakulak', 1, 12), ('KKK', N'Kızamık-Kızamıkçık-Kabakulak', 2, 48),
- ('VAR', N'Suçiçeği', 1, 12), ('HEPA', N'Hepatit A', 1, 18), ('HEPA', N'Hepatit A', 2, 24);
+ ('VAR', N'Suçiçeği', 1, 12), ('VAR', N'Suçiçeği', 2, 48),
+ ('KKK', N'Kızamık-Kızamıkçık-Kabakulak', 1, 9), ('KKK', N'Kızamık-Kızamıkçık-Kabakulak', 2, 12), ('KKK', N'Kızamık-Kızamıkçık-Kabakulak', 3, 48),
+ ('HEPA', N'Hepatit A', 1, 18), ('HEPA', N'Hepatit A', 2, 24),
+ ('DABT-IPA', N'4''lü Karma (DaBT-İPA)', 1, 48),
+ ('TD', N'Erişkin Tetanoz-Difteri (Td)', 1, 156);
 
 DECLARE @n INT;
 EXEC dbo.sp_AsiTakvimiOlustur @HastaId = 3, @EklenenSayisi = @n OUTPUT;
