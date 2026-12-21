@@ -2,13 +2,14 @@
   "name": "@eilac/doz",
   "private": true,
   "type": "module",
+  "description": "Akıllı Doz Hatırlatıcı ve Geç Doz Kaydırma Servisi (gRPC, kontrat: proto/doz.proto)",
   "scripts": {
-    "start": "node src/index.js"
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.12.6",
     "@grpc/proto-loader": "^0.7.13",
-    "dotenv": "^16.4.7",
-    "pg": "^8.13.1"
+    "mssql": "^12.8.4"
   }
 }

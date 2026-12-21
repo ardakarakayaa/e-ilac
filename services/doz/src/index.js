@@ -1,59 +1,38 @@
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import grpc from '@grpc/grpc-js'
-import protoLoader from '@grpc/proto-loader'
-import { pool } from './db.js'
+// Doz servisi giriş noktası: gRPC sunucusu + akıllı hatırlatıcı zamanlayıcısı.
+//   DOZ_GRPC_PORT            gRPC portu (varsayılan 50051)
+//   DOZ_ZAMANLAYICI_SN       hatırlatma turu aralığı, saniye (varsayılan 60; 0 = kapalı)
+//   DOZ_HATIRLATMA_ONCE_DK, DOZ_TOLERANS_DK, DOZ_UYARI_ARALIGI_DK, DOZ_MAX_UYARI  (bkz. README)
+import * as depo from './veri/depo.js'
+import { envYukle, kapat } from './veri/baglanti.js'
+import { dinle, jsonLog, sunucuOlustur } from './sunucu.js'
+import { uyariAyarlari } from './is/doz.js'
+import { zamanlayiciOlustur } from './is/zamanlayici.js'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
-const def = protoLoader.loadSync(path.join(root, 'proto', 'doz.proto'), {
-  keepCase: true,
-  longs: String,
-  defaults: true,
-})
-const proto = grpc.loadPackageDefinition(def).eilac
+envYukle()
 
-function mesaj(err) {
-  return err?.message || String(err)
+const port = Number(process.env.DOZ_GRPC_PORT || 50051)
+const aralikSn = Number(process.env.DOZ_ZAMANLAYICI_SN ?? 60)
+const ayarlar = uyariAyarlari()
+
+const { sunucu, isler } = sunucuOlustur({ depo, ayarlar })
+const zamanlayici = zamanlayiciOlustur({ tur: () => isler.uyariTuru(), aralikMs: aralikSn > 0 ? aralikSn * 1000 : 0, log: jsonLog })
+
+try {
+  const atanan = await dinle(sunucu, port)
+  jsonLog('info', { olay: 'basladi', port: atanan, zamanlayiciSn: aralikSn > 0 ? aralikSn : 'kapali', ...ayarlar })
+  zamanlayici.baslat()
+} catch (e) {
+  jsonLog('error', { olay: 'baslatilamadi', hata: e?.message })
+  process.exit(1)
 }
 
-const service = {
-  Ping(_call, callback) {
-    callback(null, { durum: 'hazir' })
-  },
-  async DozAlindi(call, callback) {
-    const { doz_id, isaretleyen_id, zaman_iso } = call.request
-    try {
-      const result = await pool.query(
-        'CALL sp_doz_alindi($1::bigint, $2::bigint, $3::timestamptz, NULL, NULL, NULL)',
-        [doz_id, isaretleyen_id, zaman_iso]
-      )
-      const row = result.rows[0] || {}
-      callback(null, {
-        durum: row.p_durum || '',
-        kaydirilan: Number(row.p_kaydirilan || 0),
-        mesaj: row.p_mesaj || '',
-      })
-    } catch (err) {
-      callback({ code: grpc.status.FAILED_PRECONDITION, message: mesaj(err) })
-    }
-  },
-  async UyarilariCalistir(_call, callback) {
-    try {
-      const result = await pool.query('CALL sp_kacirilan_uyarilar(NULL)')
-      callback(null, { yeni: Number(result.rows[0]?.p_yeni || 0) })
-    } catch (err) {
-      callback({ code: grpc.status.INTERNAL, message: mesaj(err) })
-    }
-  },
+function kapan(sinyal) {
+  jsonLog('info', { olay: 'kapaniyor', sinyal })
+  zamanlayici.durdur()
+  sunucu.tryShutdown(() => {
+    kapat().finally(() => process.exit(0))
+  })
+  setTimeout(() => process.exit(0), 5000).unref()
 }
-
-const server = new grpc.Server()
-server.addService(proto.DozService.service, service)
-const port = process.env.DOZ_GRPC_PORT || '50051'
-server.bindAsync(`0.0.0.0:${port}`, grpc.ServerCredentials.createInsecure(), (err) => {
-  if (err) {
-    console.error(err)
-    process.exit(1)
-  }
-  console.log(`Doz gRPC ${port}`)
-})
+process.on('SIGINT', () => kapan('SIGINT'))
+process.on('SIGTERM', () => kapan('SIGTERM'))

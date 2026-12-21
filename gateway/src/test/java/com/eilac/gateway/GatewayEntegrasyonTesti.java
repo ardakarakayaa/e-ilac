@@ -34,11 +34,17 @@ import com.sun.net.httpserver.HttpServer;
 import eilac.Doz.Bos;
 import eilac.Doz.DozAlindiCevap;
 import eilac.Doz.DozAlindiIstek;
+import eilac.Doz.DozErteleCevap;
+import eilac.Doz.DozErteleIstek;
+import eilac.Doz.DozKaydi;
+import eilac.Doz.DozListesi;
+import eilac.Doz.HastaDozIstek;
 import eilac.Doz.Saglik;
 import eilac.Doz.UyarilarCevap;
 import eilac.DozServiceGrpc;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
+import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -49,6 +55,8 @@ class GatewayEntegrasyonTesti {
     static HttpServer sahteHttp;
     static Server sahteDoz;
     static final AtomicReference<DozAlindiIstek> sonDozIstegi = new AtomicReference<>();
+    static final AtomicReference<DozErteleIstek> sonErteleIstegi = new AtomicReference<>();
+    static final AtomicReference<HastaDozIstek> sonGecmisIstegi = new AtomicReference<>();
 
     @DynamicPropertySource
     static void servisleriBaslat(DynamicPropertyRegistry registry) throws IOException {
@@ -95,6 +103,33 @@ class GatewayEntegrasyonTesti {
                 obs.onNext(UyarilarCevap.newBuilder().setYeni(3).build());
                 obs.onCompleted();
             }
+
+            @Override
+            public void dozErtele(DozErteleIstek request, StreamObserver<DozErteleCevap> obs) {
+                sonErteleIstegi.set(request);
+                obs.onNext(DozErteleCevap.newBuilder().setYeniZamanIso("2026-12-01T10:15:00").setMesaj("ertelendi").build());
+                obs.onCompleted();
+            }
+
+            @Override
+            public void bugunkuDozlar(HastaDozIstek request, StreamObserver<DozListesi> obs) {
+                if (request.getKullaniciId() == 5) {
+                    obs.onError(Status.PERMISSION_DENIED.withDescription("yetki yok").asRuntimeException());
+                    return;
+                }
+                obs.onNext(DozListesi.newBuilder()
+                        .addDozlar(DozKaydi.newBuilder().setDozId(7).setIlacAd("Glifor 1000 mg").setDozMiktari(1)
+                                .setPlanlananZaman("2026-12-01T08:00:00").setDurum("BEKLIYOR").build())
+                        .build());
+                obs.onCompleted();
+            }
+
+            @Override
+            public void dozGecmisi(HastaDozIstek request, StreamObserver<DozListesi> obs) {
+                sonGecmisIstegi.set(request);
+                obs.onNext(DozListesi.getDefaultInstance());
+                obs.onCompleted();
+            }
         }).build().start();
 
         String http = "http://127.0.0.1:" + sahteHttp.getAddress().getPort();
@@ -102,6 +137,7 @@ class GatewayEntegrasyonTesti {
         registry.add("eilac.servisler.ilacradar.uri", () -> http);
         registry.add("eilac.servisler.ilacradar.zaman-asimi-ms", () -> 1000);
         registry.add("eilac.servisler.openfda.uri", () -> http);
+        registry.add("eilac.servisler.takip.uri", () -> http);
         registry.add("eilac.servisler.doz.adres", () -> "127.0.0.1:" + sahteDoz.getPort());
     }
 
@@ -195,6 +231,49 @@ class GatewayEntegrasyonTesti {
     }
 
     @Test
+    void dozErteleVeHastaDozListeleriGrpcyeKopruLenir() {
+        istemci.post().uri("/api/doz/42/ertele").header("Authorization", token(2, "HASTA"))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("dakika", 30))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.yeniZaman").isEqualTo("2026-12-01T10:15:00");
+        assertThat(sonErteleIstegi.get().getDozId()).isEqualTo(42);
+        assertThat(sonErteleIstegi.get().getKullaniciId()).isEqualTo(2);
+        assertThat(sonErteleIstegi.get().getDakika()).isEqualTo(30);
+
+        istemci.get().uri("/api/doz/hasta/1/bugun").header("Authorization", token(2, "HASTA")).exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$[0].dozId").isEqualTo(7)
+                .jsonPath("$[0].ilacAd").isEqualTo("Glifor 1000 mg")
+                .jsonPath("$[0].durum").isEqualTo("BEKLIYOR");
+        istemci.get().uri("/api/doz/hasta/1/bugun").header("Authorization", token(5, "HASTA")).exchange()
+                .expectStatus().isForbidden();
+
+        istemci.get().uri("/api/doz/hasta/1/gecmis?gun=7").header("Authorization", token(3, "YAKIN")).exchange()
+                .expectStatus().isOk();
+        assertThat(sonGecmisIstegi.get().getGun()).isEqualTo(7);
+        assertThat(sonGecmisIstegi.get().getKullaniciId()).isEqualTo(3);
+    }
+
+    @Test
+    void takipServisineYonlendirilirVeYonetimUcuYalnizAdmin() {
+        istemci.get().uri("/api/takip/saglik").exchange().expectStatus().isOk();
+        istemci.get().uri("/api/takip/hasta/1/raporlu-ilaclar").exchange().expectStatus().isUnauthorized();
+        istemci.get().uri("/api/takip/hasta/1/raporlu-ilaclar").header("Authorization", token(2, "HASTA"))
+                .header("X-Kullanici-Id", "999")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Servis", "takip")
+                .expectBody(String.class)
+                .isEqualTo("yol=/hasta/1/raporlu-ilaclar;kullanici=2;rol=HASTA;korelasyon=true;auth=true");
+        istemci.post().uri("/api/takip/yonetim/bildirim-uret").header("Authorization", token(2, "HASTA"))
+                .exchange().expectStatus().isForbidden();
+        istemci.post().uri("/api/takip/yonetim/bildirim-uret").header("Authorization", token(1, "ADMIN"))
+                .exchange().expectStatus().isOk();
+    }
+
+    @Test
     void uyariTetiklemeYalnizAdmin() {
         istemci.post().uri("/api/doz/uyarilar/calistir").header("Authorization", token(2, "HASTA"))
                 .exchange().expectStatus().isForbidden();
@@ -259,7 +338,7 @@ class GatewayEntegrasyonTesti {
     void servisKaydiListelenir() {
         istemci.get().uri("/api/servisler").header("Authorization", token(1, "ADMIN")).exchange()
                 .expectStatus().isOk()
-                .expectBody().jsonPath("$.length()").isEqualTo(4);
+                .expectBody().jsonPath("$.length()").isEqualTo(5);
     }
 
     @Test
@@ -280,5 +359,7 @@ class GatewayEntegrasyonTesti {
         assertThat(hata.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(com.eilac.gateway.doz.DozControllerErisim.cevir(io.grpc.Status.PERMISSION_DENIED).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(com.eilac.gateway.doz.DozControllerErisim.cevir(io.grpc.Status.ABORTED).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
     }
 }

@@ -8,7 +8,7 @@ Bu dokuman, platformun 6 katmanli SOA yapisini, API Gateway sorumluluklarini, ve
 |---|---|---|
 | Sunum | Vue.js + Tailwind | `frontend/` |
 | API Gateway | Java 17+, Spring Boot, Spring Cloud Gateway, JWT | `gateway/` |
-| Is Servisleri | gRPC ve HTTP servisleri | `services/doz`, `services/prospektus` |
+| Is Servisleri | gRPC ve HTTP servisleri | `services/doz`, `services/prospektus`, `services/takip` |
 | Dis Servis Entegrasyonu | SOAP/WSDL | `services/ilac-radar` |
 | Veri Katmani | MS SQL Server 2022 (T-SQL) | `database/` |
 | Analitik Katman | `dw` semasi, ETL, OLAP | `database/06_veri_ambari.sql` |
@@ -19,7 +19,7 @@ Ortak kontratlar: `proto/doz.proto`, `services/ilac-radar/wsdl/ilacradar.wsdl`, 
 
 Gateway temel gorevleri:
 - JWT kimlik dogrulama ve rol bazli erisim kontrolu
-- Servis yonlendirme (`/api/prospektus/**`, `/api/ilacradar/**`, `/api/dis/openfda/**`)
+- Servis yonlendirme (`/api/prospektus/**`, `/api/ilacradar/**`, `/api/takip/**`, `/api/dis/openfda/**`)
 - REST->gRPC koprusu (`/api/doz/**`)
 - Istek hizi sinirlama (rate limiting)
 - Korelasyon kimligi ve kimlik basliklari aktarimi
@@ -32,7 +32,10 @@ Gateway temel gorevleri:
 - `GET /api/servisler` (JWT)
 - `GET /api/doz/saglik` (JWT)
 - `POST /api/doz/{dozId}/alindi` (JWT)
+- `POST /api/doz/{dozId}/ertele` (JWT)
+- `GET /api/doz/hasta/{hastaId}/bugun`, `GET /api/doz/hasta/{hastaId}/gecmis` (JWT)
 - `POST /api/doz/uyarilar/calistir` (ADMIN)
+- `* /api/takip/**` (JWT, `/saglik` acik, `/yonetim/**` ADMIN)
 - `* /api/prospektus/**` (JWT, `/saglik` acik)
 - `* /api/ilacradar/**` (JWT, `/wsdl` ve `/saglik` acik)
 - `GET /api/dis/openfda/**` (JWT, kimlik basligi disari iletilmez)
@@ -50,7 +53,9 @@ MSSQL scriptleri sirasiyla uygulanir:
 - `06_veri_ambari.sql`
 - `07_guvenlik.sql`
 - `08_ornek_veri.sql`
-- `09_dogrulama.sql`
+- `10_titck_ilac_katalogu.sql`
+- `11_doz_rapor_takip.sql` (doz hatirlatma/erteleme, raporlu ilac ve doktor takibi)
+- `09_dogrulama.sql`, `12_dogrulama_doz_takip.sql`
 
 Kurulum:
 ```bash
@@ -62,7 +67,7 @@ npm run db:dogrula
 
 - Kontrat degisiklikleri once kontrat dosyalarinda yapilir.
 - `registry/hizmetler.json` ile `gateway/src/main/resources/application.yml` uyumlu tutulur.
-- `/api/takip/**` uclari su anda **planned** durumdadir; production route olarak aktif degildir.
+- `/api/takip/**` route'u TakipServisi'ne baglidir; asi, vital ve yakin uclari **planned** durumdadir.
 - KPI endpoint adi standarttir: `/api/raporlar/kpi`.
 
 ## 5) Legacy Notu

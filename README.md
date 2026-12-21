@@ -8,8 +8,9 @@ e-Ilac, 6 katmanli SOA yaklasimiyla gelistirilen dijital ilac takip ve saglik pl
 |---|---|
 | `frontend/` | Istemci uygulama (Vue.js + Tailwind) |
 | `gateway/` | Java Spring Boot API Gateway (JWT, route yonlendirme, rate limit, REST->gRPC koprusu, `/api/health`) |
-| `services/doz/` | Doz servisi (gRPC) |
+| `services/doz/` | Akilli doz hatirlatici ve gec doz kaydirma servisi (gRPC) |
 | `services/prospektus/` | Prospektus servisi (HTTP/JSON) |
+| `services/takip/` | Raporlu ilac ve doktor takip servisi + bildirim kutusu (HTTP/JSON) |
 | `services/ilac-radar/` | IlacRadar SOAP/WSDL servisi |
 | `database/` | MS SQL Server sema, indeks, view, SP, UDF, guvenlik, ETL/OLAP |
 | `proto/` | gRPC kontratlari |

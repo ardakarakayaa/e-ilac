@@ -5,6 +5,8 @@ info:
   description: |
     İstemci (Vue) ↔ Gateway kontratı. "x-durum: HAZIR" uçlar Gateway'de çalışır;
     "x-durum: PLANNED" uçlar planlanan asamadadir; implementasyon ve route aktivasyonu tamamlandiginda kesinlesir.
+    /api/takip/** route'u TakipServisi'ne (Osman) bağlıdır; raporlu ilaç, kontrol, doktor paneli ve bildirim uçları HAZIR,
+    aşı / vital / yakın uçları PLANNED (servis şimdilik 404 döner).
     Tüm korumalı uçlar `Authorization: Bearer <JWT>` ister. Hatalar Spring Boot standart hata gövdesiyle (`Hata`) döner; 429'da `Retry-After` başlığı vardır.
     Yönlendirilen servis yanıt vermezse 504, servise bağlanılamazsa 503 döner (süre: application.yml `zaman-asimi-ms`).
 servers:
@@ -87,29 +89,64 @@ paths:
       tags: [Doz]
       x-durum: HAZIR
       x-grpc: DozService.UyarilariCalistir
-      x-sql: dbo.sp_KacirilanDozlariIsle
-      description: Yalnız ADMIN.
+      x-sql: dbo.sp_DozHatirlatmalariUret, dbo.sp_KacirilanDozlariIsle
+      description: |
+        Yalnız ADMIN. Doz servisinin her dakika kendi zamanlayıcısıyla yaptığı turu elle tetikler:
+        zamanı gelen dozlara ilk hatırlatma + tolerans aşan dozlara tekrarlayan uyarı / KACIRILDI işaretleme.
       responses:
-        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { yeni: { type: integer } } } } } }
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/UyariTuruCevap' } } } }
         '403': { $ref: '#/components/responses/Hata' }
+  /api/doz/{dozId}/ertele:
+    post:
+      tags: [Doz]
+      x-durum: HAZIR
+      x-grpc: DozService.DozErtele
+      x-sql: dbo.sp_DozErtele
+      description: |
+        "Sonra hatırlat". Yalnız dozu onaylama yetkisi olan (dbo.fn_OnayYetkisiVarMi) erteleyebilir.
+        Kurallar: 5-120 dk; doz saatine en fazla 60 dk kala; bir doz toplamda en fazla 120 dk ertelenir;
+        bir sonraki dozun saatine ulaşamaz. Kaydırma geçmişine (DozKaydirmaLog) Neden=MANUEL yazılır.
+      parameters:
+        - { name: dozId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dakika: { type: integer, minimum: 5, maximum: 120, default: 15 }
+      responses:
+        '200': { description: Ertelendi, content: { application/json: { schema: { $ref: '#/components/schemas/DozErteleCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+        '409': { $ref: '#/components/responses/Hata' }
   /api/doz/hasta/{hastaId}/bugun:
     get:
       tags: [Doz]
-      x-durum: PLANNED
-      x-sql: dbo.vw_BugunkuDozlar
+      x-durum: HAZIR
+      x-grpc: DozService.BugunkuDozlar
+      x-sql: dbo.vw_BugunkuDozlar, dbo.fn_HastaErisimVarMi
+      description: 'Hatırlatıcı ekranı. Erişim: hastanın kendisi, yakını, hastaya reçete yazmış doktor, ADMIN.'
       parameters: [ { $ref: '#/components/parameters/HastaId' } ]
       responses:
-        '200': { description: Bugünkü dozlar, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Doz' } } } } }
+        '200': { description: Bugünkü dozlar (planlanan saate göre), content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Doz' } } } } }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
   /api/doz/hasta/{hastaId}/gecmis:
     get:
       tags: [Doz]
-      x-durum: PLANNED
-      x-sql: dbo.fn_HastaDozGecmisi, dbo.DozKaydirmaLog
+      x-durum: HAZIR
+      x-grpc: DozService.DozGecmisi
+      x-sql: dbo.fn_HastaDozGecmisi, dbo.fn_HastaErisimVarMi
       parameters:
         - { $ref: '#/components/parameters/HastaId' }
-        - { name: gun, in: query, schema: { type: integer, default: 30 } }
+        - { name: gun, in: query, schema: { type: integer, default: 30, minimum: 1, maximum: 90 } }
       responses:
-        '200': { description: Doz geçmişi, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Doz' } } } } }
+        '200': { description: Doz geçmişi (yeniden eskiye), content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Doz' } } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
   /api/prospektus/saglik:
     get:
       tags: [Prospektus]
@@ -153,14 +190,131 @@ paths:
         - { name: ilacId, in: path, required: true, schema: { type: integer } }
       responses:
         '200': { description: Aynı etken maddeli ilaçlar, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Ilac' } } } } }
+  /api/takip/saglik:
+    get:
+      tags: [Takip]
+      x-durum: HAZIR
+      security: []
+      responses:
+        '200': { description: OK / hazir }
+        '503': { description: Veritabanina baglanilamadi (VERITABANI_YOK) }
   /api/takip/hasta/{hastaId}/raporlu-ilaclar:
     get:
       tags: [Takip]
-      x-durum: PLANNED
-      description: Planned endpoint. Route ve servis implementasyonu tamamlandiginda aktiflesir.
-      x-sql: dbo.vw_RaporluIlacTakip
+      x-durum: HAZIR
+      x-sql: dbo.fn_RaporluIlacTakip, dbo.fn_HastaErisimVarMi
+      description: |
+        Raporlu reçeteler (rapor bitişi, kontrol tarihi) ve her ilacın kalan adedi, yeterlilik günü, stok durumu.
+        Erişim: hastanın kendisi, yakını, hastaya reçete yazmış doktor, ADMIN.
       parameters: [ { $ref: '#/components/parameters/HastaId' } ]
-      responses: { '200': { description: 'Rapor bitiş, kalan adet, kontrol tarihi' } }
+      responses:
+        '200': { description: Rapor takibi, content: { application/json: { schema: { $ref: '#/components/schemas/RaporluIlacCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+        '503': { $ref: '#/components/responses/Hata' }
+  /api/takip/recete/{receteId}/kontrol:
+    put:
+      tags: [Takip]
+      x-durum: HAZIR
+      x-sql: dbo.sp_ReceteKontrolGuncelle
+      description: Kontrol tarihini planlar (bugün..1 yıl). Reçeteyi yazan doktor, ADMIN, hasta veya onay yetkili yakın yapabilir. Diğer taraflara RAPOR bildirimi gider.
+      parameters: [ { $ref: '#/components/parameters/ReceteId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kontrolTarihi]
+              properties:
+                kontrolTarihi: { type: string, format: date, example: '2026-12-28' }
+      responses:
+        '200': { description: Güncellendi, content: { application/json: { schema: { type: object, properties: { receteId: { type: integer }, kontrolTarihi: { type: string, format: date } } } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+  /api/takip/recete/{receteId}/rapor-uzat:
+    post:
+      tags: [Takip]
+      x-durum: HAZIR
+      x-sql: dbo.sp_RaporUzat, dbo.sp_DozPlaniOlustur
+      description: |
+        Yalnız reçeteyi yazan doktor veya ADMIN. Rapor bitişi en fazla 2 yıl sonrası olabilir. Bitişi eski rapor
+        bitişine bağlı aktif ilaçlar da uzatılır ve doz planı tamamlanır (hatırlatıcı kesintisiz devam eder).
+      parameters: [ { $ref: '#/components/parameters/ReceteId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [yeniBitis]
+              properties:
+                yeniBitis: { type: string, format: date, example: '2027-03-31' }
+                kontrolTarihi: { type: string, format: date, description: İsteğe bağlı; bugün ile yeni bitiş arasında }
+      responses:
+        '200':
+          description: Uzatıldı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  receteId: { type: integer }
+                  raporBitis: { type: string, format: date }
+                  kontrolTarihi: { type: string, format: date, nullable: true }
+                  eklenenDozSayisi: { type: integer }
+        '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+        '409': { description: Reçete raporlu değil (KURAL_IHLALI) }
+  /api/takip/doktor/hastalar:
+    get:
+      tags: [Takip]
+      x-durum: HAZIR
+      x-sql: dbo.fn_DoktorRaporluHastalar
+      description: Doktor paneli (yalnız DOKTOR rolü). Raporu bitmek üzere / kontrolü yaklaşan / kritik stoklu hastalar önce.
+      responses:
+        '200': { description: Hastalar, content: { application/json: { schema: { $ref: '#/components/schemas/DoktorHastalariCevap' } } } }
+        '403': { $ref: '#/components/responses/Hata' }
+  /api/takip/bildirimler:
+    get:
+      tags: [Takip]
+      x-durum: HAZIR
+      x-sql: dbo.Bildirim
+      description: Token sahibinin bildirim kutusu (doz hatırlatma, gecikme, kaçırıldı, stok, rapor/kontrol). Okunmamışlar önce.
+      parameters:
+        - { name: yalnizOkunmamis, in: query, schema: { type: boolean, default: false } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200': { description: Bildirimler, content: { application/json: { schema: { $ref: '#/components/schemas/BildirimCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+  /api/takip/bildirimler/okundu:
+    post:
+      tags: [Takip]
+      x-durum: HAZIR
+      description: Token sahibinin tüm okunmamış bildirimlerini okundu yapar.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { guncellenen: { type: integer } } } } } }
+  /api/takip/bildirimler/{bildirimId}/okundu:
+    post:
+      tags: [Takip]
+      x-durum: HAZIR
+      parameters:
+        - { name: bildirimId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { guncellenen: { type: integer } } } } } }
+        '404': { description: Bildirim yok veya başka kullanıcıya ait (BILDIRIM_BULUNAMADI) }
+  /api/takip/yonetim/bildirim-uret:
+    post:
+      tags: [Takip]
+      x-durum: HAZIR
+      x-sql: dbo.sp_RaporKontrolBildirimleriUret
+      description: Yalnız ADMIN. Takip servisinin saatlik zamanlayıcısının yaptığı rapor/kontrol bildirim turunu elle tetikler.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { bildirimSayisi: { type: integer } } } } } }
+        '403': { $ref: '#/components/responses/Hata' }
   /api/takip/hasta/{hastaId}/asilar:
     get:
       tags: [Takip]
@@ -354,6 +508,7 @@ components:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   parameters:
     HastaId: { name: hastaId, in: path, required: true, schema: { type: integer } }
+    ReceteId: { name: receteId, in: path, required: true, schema: { type: integer } }
     Barkod: { name: barkod, in: query, required: true, schema: { type: string, pattern: '^[0-9]{8,14}$' } }
     Il: { name: il, in: query, required: true, schema: { type: string, maxLength: 40, example: Istanbul } }
     Ilce: { name: ilce, in: query, required: false, schema: { type: string, maxLength: 60 }, description: StokSorgula'da stok yoksa talep kaydı için; talep-haritasi filtresi }
@@ -374,7 +529,7 @@ components:
         status: { type: integer }
         error: { type: string }
         requestId: { type: string }
-        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, SUNUCU_HATASI)' }
+        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, SUNUCU_HATASI; Takip: GECERSIZ_ISTEK, KIMLIK_YOK, YETKI_YOK, HASTA_BULUNAMADI, RECETE_BULUNAMADI, BILDIRIM_BULUNAMADI, KURAL_IHLALI, VERITABANI_YOK, SUNUCU_HATASI). Doz uçları gRPC köprüsü üzerinden Spring standart gövdesiyle döner.' }
         mesaj: { type: string }
     GirisIstek:
       type: object
@@ -406,13 +561,129 @@ components:
         mesaj: { type: string }
     Doz:
       type: object
+      description: Zamanlar sunucu yerel saatinde (Europe/Istanbul), ofsetsiz ISO-8601 (ör. 2026-12-01T08:00:00).
       properties:
         dozId: { type: integer, format: int64 }
         ilacAd: { type: string }
+        dozMiktari: { type: number }
+        aclikTokluk: { type: string, enum: [AC, TOK, FARKETMEZ], nullable: true, description: Yalnız /bugun; prospektüs yoksa null }
         orijinalZaman: { type: string }
-        planlananZaman: { type: string }
+        planlananZaman: { type: string, description: Geç doz kaydırma veya erteleme sonrası güncel saat }
+        gerceklesenZaman: { type: string, nullable: true }
         durum: { type: string, enum: [BEKLIYOR, ALINDI, GEC_ALINDI, KACIRILDI, ATLANDI, IPTAL] }
         kaydirmaDakika: { type: integer }
+        uyariSayisi: { type: integer }
+        gecikmeDakika: { type: integer, description: Yalnız /bugun; bekleyen doz planlanan saati kaç dk geçti }
+    DozErteleCevap:
+      type: object
+      properties:
+        yeniZaman: { type: string, example: '2026-12-01T08:15:00' }
+        mesaj: { type: string }
+    UyariTuruCevap:
+      type: object
+      properties:
+        yeni: { type: integer, description: hatirlatma + uyari }
+        hatirlatma: { type: integer }
+        uyari: { type: integer }
+        kacirilan: { type: integer }
+    RaporluIlac:
+      type: object
+      properties:
+        receteKalemId: { type: integer }
+        ilacId: { type: integer }
+        barkod: { type: string }
+        ilacAd: { type: string }
+        form: { type: string }
+        dozMiktari: { type: number }
+        gunlukDozSayisi: { type: integer }
+        toplamAdet: { type: integer }
+        kalanAdet: { type: number }
+        kritikStokAdet: { type: integer }
+        tedaviBitis: { type: string, format: date }
+        aktifMi: { type: boolean }
+        yeterlilikGun: { type: integer, description: Eldeki ilaç kaç gün yeter }
+        tahminiBitisTarihi: { type: string, format: date }
+        stokDurumu: { type: string, enum: [YETERLI, RAPOR_BITMEDEN_BITECEK, KRITIK, BITTI, PASIF] }
+    RaporluRecete:
+      type: object
+      properties:
+        receteId: { type: integer }
+        receteNo: { type: string, nullable: true }
+        doktor:
+          type: object
+          nullable: true
+          properties:
+            doktorId: { type: integer }
+            adSoyad: { type: string }
+            brans: { type: string }
+            kurum: { type: string, nullable: true }
+        raporBaslangic: { type: string, format: date }
+        raporBitis: { type: string, format: date }
+        raporKalanGun: { type: integer }
+        raporDurumu: { type: string, enum: [GECERLI, YENILEME_YAKLASIYOR, RAPOR_BITTI] }
+        kontrolTarihi: { type: string, format: date, nullable: true }
+        kontrolKalanGun: { type: integer, nullable: true }
+        kontrolDurumu: { type: string, enum: [PLANLANDI, YAKLASIYOR, GECTI, PLANLANMADI] }
+        ilaclar: { type: array, items: { $ref: '#/components/schemas/RaporluIlac' } }
+        uyarilar:
+          type: array
+          description: Önem sırasına göre (KRITIK, UYARI, BILGI)
+          items:
+            type: object
+            properties:
+              kod: { type: string, enum: [RAPOR_BITTI, RAPOR_YENILEME_YAKLASIYOR, KONTROL_GECTI, KONTROL_YAKLASIYOR, KONTROL_PLANLANMADI, STOK_BITTI, STOK_KRITIK, RAPOR_BITMEDEN_BITECEK] }
+              seviye: { type: string, enum: [KRITIK, UYARI, BILGI] }
+              ilacId: { type: integer, description: Yalnız ilaç uyarılarında }
+              mesaj: { type: string }
+    RaporluIlacCevap:
+      type: object
+      properties:
+        hastaId: { type: integer }
+        bugun: { type: string, format: date, nullable: true }
+        ozet:
+          type: object
+          properties:
+            raporSayisi: { type: integer }
+            yenilemeGereken: { type: integer }
+            kontrolYaklasanVeyaGecen: { type: integer }
+            stokUyarisi: { type: integer }
+        raporlar: { type: array, items: { $ref: '#/components/schemas/RaporluRecete' } }
+    DoktorHastalariCevap:
+      type: object
+      properties:
+        hastalar:
+          type: array
+          items:
+            type: object
+            properties:
+              receteId: { type: integer }
+              receteNo: { type: string, nullable: true }
+              hastaId: { type: integer }
+              hastaAdSoyad: { type: string }
+              yas: { type: integer }
+              raporBaslangic: { type: string, format: date }
+              raporBitis: { type: string, format: date }
+              kontrolTarihi: { type: string, format: date, nullable: true }
+              raporKalanGun: { type: integer }
+              kontrolKalanGun: { type: integer, nullable: true }
+              kritikStokIlacSayisi: { type: integer }
+              uyumYuzdesi30Gun: { type: number, nullable: true }
+              oncelik: { type: string, enum: [YUKSEK, ORTA, NORMAL] }
+    BildirimCevap:
+      type: object
+      properties:
+        okunmamisSayisi: { type: integer }
+        bildirimler:
+          type: array
+          items:
+            type: object
+            properties:
+              bildirimId: { type: string, description: BIGINT; metin olarak }
+              tur: { type: string, enum: [DOZ, GECIKME, KACIRILDI, STOK, ASI, VITAL, RAPOR, SISTEM] }
+              mesaj: { type: string }
+              okunduMu: { type: boolean }
+              dozId: { type: string, nullable: true }
+              olusturmaZamani: { type: string }
     Ilac:
       type: object
       properties:

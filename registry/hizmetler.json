@@ -2,7 +2,7 @@
   "aciklama": "Yerel servis kaydi. Gateway eslenigi: gateway/src/main/resources/application.yml (eilac.servisler). Kontratlar: docs/kontratlar/SERVIS_KONTRATLARI.md, docs/kontratlar/gateway-openapi.yaml.",
   "notlar": {
     "kpi_endpoint": "/api/raporlar/kpi",
-    "takip_routes_durumu": "PLANNED"
+    "takip_routes_durumu": "KISMEN: raporlu ilac, kontrol, doktor paneli ve bildirim uclari HAZIR (TakipServisi); asilar, vitaller, yakinlar PLANNED"
   },
   "hizmetler": [
     {
@@ -10,7 +10,8 @@
       "protokol": "gRPC",
       "adres": "127.0.0.1:50051",
       "gateway_yolu": "/api/doz/**",
-      "kontrat": "proto/doz.proto"
+      "kontrat": "proto/doz.proto",
+      "saglik": "gRPC DozService.Ping (gateway: /api/doz/saglik)"
     },
     {
       "ad": "ProspektusServisi",
@@ -28,6 +29,14 @@
       "saglik": "http://127.0.0.1:4003/saglik",
       "gateway_yolu": "/api/ilacradar/**",
       "kontrat": "services/ilac-radar/wsdl/ilacradar.wsdl"
+    },
+    {
+      "ad": "TakipServisi",
+      "protokol": "HTTP",
+      "adres": "http://127.0.0.1:4004",
+      "saglik": "http://127.0.0.1:4004/saglik",
+      "gateway_yolu": "/api/takip/**",
+      "kontrat": "docs/kontratlar/gateway-openapi.yaml"
     },
     {
       "ad": "OpenFDA",
