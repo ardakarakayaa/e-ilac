@@ -8,7 +8,7 @@ Bu dokuman, platformun 6 katmanli SOA yapisini, API Gateway sorumluluklarini, ve
 |---|---|---|
 | Sunum | Web: Vue.js + Tailwind; mobil uygulama aynı Gateway REST API'sini kullanır | `frontend/` |
 | API Gateway | Java 17+, Spring Boot, Spring Cloud Gateway, JWT | `gateway/` |
-| Is Servisleri | gRPC ve HTTP servisleri | `services/doz`, `services/prospektus`, `services/takip` |
+| Is Servisleri | gRPC ve HTTP servisleri | `services/doz`, `services/prospektus`, `services/takip`, `services/yakin`, `services/asi`, `services/ilac-tanima` |
 | Dis Servis Entegrasyonu | SOAP/WSDL | `services/ilac-radar` |
 | Veri Katmani | MS SQL Server 2022 (T-SQL) | `database/` |
 | Analitik Katman | `dw` semasi, ETL, OLAP | `database/06_veri_ambari.sql` |
@@ -19,7 +19,7 @@ Ortak kontratlar: `proto/doz.proto`, `services/ilac-radar/wsdl/ilacradar.wsdl`, 
 
 Gateway temel gorevleri:
 - JWT kimlik dogrulama ve rol bazli erisim kontrolu
-- Servis yonlendirme (`/api/prospektus/**`, `/api/ilacradar/**`, `/api/takip/**`, `/api/dis/openfda/**`)
+- Servis yonlendirme (`/api/prospektus/**`, `/api/ilacradar/**`, `/api/takip/**`, `/api/yakin/**`, `/api/asi/**`, `/api/ilac-tanima/**`, `/api/dis/openfda/**`)
 - REST->gRPC koprusu (`/api/doz/**`)
 - Istek hizi sinirlama (rate limiting)
 - Korelasyon kimligi ve kimlik basliklari aktarimi
@@ -40,6 +40,9 @@ Gateway temel gorevleri:
 - `GET /api/doz/hasta/{hastaId}/bugun`, `GET /api/doz/hasta/{hastaId}/gecmis` (JWT)
 - `POST /api/doz/uyarilar/calistir` (ADMIN)
 - `* /api/takip/**` (JWT, `/saglik` acik, `/yonetim/**` ADMIN)
+- `* /api/yakin/**` (JWT, `/saglik` acik)
+- `* /api/asi/**` (JWT, `/saglik` ve `/takvim` acik, `/yonetim/**` ADMIN)
+- `* /api/ilac-tanima/**` (JWT, `/saglik` ve `/kamera` acik, `/yonetim/**` ADMIN)
 - `* /api/prospektus/**` (JWT, `/saglik` acik)
 - `* /api/ilacradar/**` (JWT, `/wsdl` ve `/saglik` acik)
 - `GET /api/dis/openfda/**` (JWT, kimlik basligi disari iletilmez)
@@ -62,7 +65,8 @@ MSSQL scriptleri sirasiyla uygulanir:
 - `13_randevu_ve_hasta_listesi.sql` (kontrol randevulari gorunumu ve kullanicinin hastalari)
 - `14_demo_barkod_duzeltme.sql` (eski demo barkodunun TITCK kaydiyla cakismasini giderir)
 - `15_randevu_tablosu.sql` (randevu tablosu, kayit ve iptal yordamlari, birlesik randevu gorunumu)
-- `09_dogrulama.sql`, `12_dogrulama_doz_takip.sql`
+- `16_yakin_asi_ilac_tanima.sql` (yasli yakini onay matrisi, 2026 cocuk asi takvimi, ilac tanima / AI prospektus ozeti)
+- `09_dogrulama.sql`, `12_dogrulama_doz_takip.sql`, `17_dogrulama_yakin_asi.sql`
 
 Kurulum:
 ```bash
@@ -80,7 +84,7 @@ npm run db:guncelle
 
 - Kontrat degisiklikleri once kontrat dosyalarinda yapilir.
 - `registry/hizmetler.json` ile `gateway/src/main/resources/application.yml` uyumlu tutulur.
-- `/api/takip/**` route'u TakipServisi'ne baglidir; asi, vital ve yakin uclari **planned** durumdadir.
+- `/api/takip/**` route'u TakipServisi'ne baglidir; vital uclari **planned** durumdadir. Asi ve yakin uclari ayri servislerdedir (`/api/asi/**`, `/api/yakin/**`).
 - KPI endpoint adi standarttir: `/api/raporlar/kpi`.
 
 ## 5) Legacy Notu

@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>e-İlaç · İlacı Tanı</title>
+<style>
+  :root { --zemin:#f6f7f9; --kart:#fff; --yazi:#1b1f24; --soluk:#5b6470; --ana:#0b6e4f; --ana-koyu:#08553d; --uyari:#a15c00; --kritik:#b3261e; --cizgi:#dde1e6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--zemin); color:var(--yazi); }
+  header { background:var(--ana); color:#fff; padding:14px 18px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:20px; margin:0; }
+  header button { background:transparent; color:#fff; border:1px solid #ffffff88; padding:6px 12px; font-size:15px; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  section { background:var(--kart); border:1px solid var(--cizgi); border-radius:12px; padding:16px; margin-bottom:16px; }
+  h2 { font-size:19px; margin:0 0 12px; }
+  label { display:block; font-weight:600; margin:10px 0 4px; }
+  input { width:100%; font-size:18px; padding:12px; border:1px solid var(--cizgi); border-radius:8px; }
+  button { font:inherit; font-weight:600; border:0; border-radius:10px; padding:14px 16px; cursor:pointer; }
+  .ana { background:var(--ana); color:#fff; width:100%; }
+  .ana:active { background:var(--ana-koyu); }
+  .ikincil { background:#e8ecef; color:var(--yazi); }
+  button:disabled { opacity:.45; cursor:default; }
+  .satir { display:flex; gap:10px; margin-top:10px; }
+  .satir > * { flex:1; }
+  .video-kutu { position:relative; background:#000; border-radius:10px; overflow:hidden; aspect-ratio:3/4; max-height:60vh; }
+  video { width:100%; height:100%; object-fit:cover; display:block; }
+  .nisan { position:absolute; inset:22% 10%; border:3px solid #ffffffcc; border-radius:12px; pointer-events:none; }
+  .durum { color:var(--soluk); font-size:16px; margin-top:8px; min-height:24px; }
+  .hata { color:var(--kritik); font-weight:600; }
+  .rozet { display:inline-block; font-size:14px; padding:2px 8px; border-radius:99px; background:#e8ecef; margin:2px 4px 2px 0; }
+  .uyari { border-left:5px solid var(--uyari); background:#fff6e5; padding:10px 12px; border-radius:6px; margin:8px 0; }
+  .uyari.KRITIK { border-color:var(--kritik); background:#fdecea; }
+  .uyari.BILGI { border-color:#3b6ea5; background:#eaf1f8; }
+  .ilac-ad { font-size:24px; font-weight:700; margin:0; }
+  .ozet h3 { font-size:17px; margin:14px 0 4px; color:var(--ana-koyu); }
+  .ozet p, .ozet ul { margin:0; }
+  .ozet ul { padding-left:22px; }
+  .kaynak, .not { font-size:14px; color:var(--soluk); margin-top:12px; }
+  .aday { width:100%; text-align:left; margin-top:8px; background:#eef6f2; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>İlacı Tanı</h1>
+  <button id="cikis" hidden>Çıkış</button>
+</header>
+<main>
+  <section id="giris">
+    <h2>Giriş yapın</h2>
+    <form id="girisForm">
+      <label for="eposta">E-posta</label>
+      <input id="eposta" type="email" autocomplete="username" required>
+      <label for="sifre">Şifre</label>
+      <input id="sifre" type="password" autocomplete="current-password" required>
+      <div class="satir"><button class="ana" type="submit">Giriş</button></div>
+      <div id="girisDurum" class="durum"></div>
+    </form>
+  </section>
+
+  <div id="uygulama" hidden>
+    <section>
+      <h2>Kutunun barkodunu veya karekodunu kameraya gösterin</h2>
+      <div class="video-kutu" id="videoKutu" hidden>
+        <video id="video" playsinline muted></video>
+        <div class="nisan"></div>
+      </div>
+      <div class="satir">
+        <button class="ana" id="kameraAc">📷 Kamerayı aç</button>
+      </div>
+      <div class="satir">
+        <button class="ikincil" id="fotoCek" disabled>Fotoğraf çek ve tanı</button>
+        <button class="ikincil" id="durdur" disabled>Durdur</button>
+      </div>
+      <div class="satir">
+        <button class="ikincil" id="fotoSecDugme">Fotoğraf seç</button>
+      </div>
+      <input id="fotoSec" type="file" accept="image/*" capture="environment" hidden>
+      <div id="kameraDurum" class="durum"></div>
+      <label for="barkodElle">veya barkodu yazın</label>
+      <div class="satir">
+        <input id="barkodElle" inputmode="numeric" pattern="[0-9]*" maxlength="14" placeholder="8699...">
+        <button class="ikincil" id="barkodAra" style="flex:0 0 auto">Ara</button>
+      </div>
+    </section>
+
+    <section id="sonuc" hidden></section>
+    <section id="ozet" class="ozet" hidden></section>
+  </div>
+</main>
+
+<script>
+(() => {
+  'use strict'
+  const API = location.pathname.replace(/\/ilac-tanima\/kamera\/?$/, '') // gateway altında: /api
+  const $ = (id) => document.getElementById(id)
+  let token = null
+  try { token = sessionStorage.getItem('eilac_token') } catch { /* gizli mod */ }
+  let akis = null
+  let dedektor = null
+  let tarama = null
+  let mesgul = false
+  let sonSesliMetin = ''
+
+  const yaz = (el, metin, hataMi = false) => { el.textContent = metin; el.classList.toggle('hata', hataMi) }
+  const kacir = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+  async function api(yol, secenek = {}) {
+    const basliklar = { ...(secenek.govde ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+    const res = await fetch(API + yol, { method: secenek.metot ?? 'GET', headers: basliklar, body: secenek.govde ? JSON.stringify(secenek.govde) : undefined })
+    const veri = await res.json().catch(() => ({}))
+    if (res.status === 401) { oturumuKapat(); throw new Error('Oturum süresi doldu, tekrar giriş yapın.') }
+    if (!res.ok) throw new Error(veri.mesaj || veri.message || `İstek başarısız (${res.status}).`)
+    return veri
+  }
+
+  function ekran() {
+    $('giris').hidden = Boolean(token)
+    $('uygulama').hidden = !token
+    $('cikis').hidden = !token
+  }
+  function oturumuKapat() {
+    token = null
+    try { sessionStorage.removeItem('eilac_token') } catch { /* yok */ }
+    kameraDurdur()
+    ekran()
+  }
+
+  $('girisForm').addEventListener('submit', async (e) => {
+    e.preventDefault()
+    yaz($('girisDurum'), 'Giriş yapılıyor…')
+    try {
+      const r = await api('/auth/giris', { metot: 'POST', govde: { eposta: $('eposta').value.trim(), sifre: $('sifre').value } })
+      token = r.token
+      try { sessionStorage.setItem('eilac_token', token) } catch { /* yok */ }
+      $('sifre').value = ''
+      yaz($('girisDurum'), '')
+      ekran()
+    } catch (err) { yaz($('girisDurum'), err.message, true) }
+  })
+  $('cikis').addEventListener('click', oturumuKapat)
+
+  // ---------- Kamera ve cihaz içi barkod / karekod okuma ----------
+  async function kameraAc() {
+    if (!navigator.mediaDevices?.getUserMedia) { yaz($('kameraDurum'), 'Bu tarayıcı kameraya erişemiyor. "Fotoğraf seç" veya barkodu yazın.', true); return }
+    try {
+      akis = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } }, audio: false })
+    } catch { yaz($('kameraDurum'), 'Kamera izni verilmedi.', true); return }
+    $('video').srcObject = akis
+    await $('video').play()
+    $('videoKutu').hidden = false
+    $('fotoCek').disabled = false
+    $('durdur').disabled = false
+    if ('BarcodeDetector' in window) {
+      const istenen = ['data_matrix', 'ean_13', 'ean_8', 'upc_a', 'qr_code', 'code_128']
+      const desteklenen = await BarcodeDetector.getSupportedFormats().catch(() => [])
+      const bicimler = istenen.filter((b) => desteklenen.includes(b))
+      if (bicimler.length) {
+        dedektor = new BarcodeDetector({ formats: bicimler })
+        yaz($('kameraDurum'), 'Barkodu veya karekodu çerçeveye getirin…')
+        tarama = setInterval(tara, 300)
+        return
+      }
+    }
+    yaz($('kameraDurum'), 'Bu cihaz barkodu kendisi okuyamıyor. Kutuyu çerçeveye alıp "Fotoğraf çek ve tanı"ya basın.')
+  }
+
+  async function tara() {
+    if (mesgul || !dedektor || $('video').readyState < 2) return
+    try {
+      const bulunan = await dedektor.detect($('video'))
+      const kod = bulunan.find((b) => b.rawValue)?.rawValue
+      if (kod) {
+        navigator.vibrate?.(80)
+        await isle(() => api('/ilac-tanima/oku', { metot: 'POST', govde: { kod } }), 'Kod okundu, ilaç aranıyor…')
+      }
+    } catch { /* kare okunamadı: sonraki kare */ }
+  }
+
+  function kameraDurdur() {
+    clearInterval(tarama)
+    tarama = null
+    akis?.getTracks().forEach((t) => t.stop())
+    akis = null
+    $('videoKutu').hidden = true
+    $('fotoCek').disabled = true
+    $('durdur').disabled = true
+  }
+
+  // Fotoğrafı en uzun kenarı 1600 px olacak şekilde küçültür (AI sınırı 5 MB).
+  function kucult(kaynak, en, boy) {
+    const oran = Math.min(1, 1600 / Math.max(en, boy))
+    const tuval = document.createElement('canvas')
+    tuval.width = Math.round(en * oran)
+    tuval.height = Math.round(boy * oran)
+    tuval.getContext('2d').drawImage(kaynak, 0, 0, tuval.width, tuval.height)
+    return tuval.toDataURL('image/jpeg', 0.85)
+  }
+  const gorselGonder = (dataUrl) => isle(() => api('/ilac-tanima/gorsel', { metot: 'POST', govde: { gorsel: dataUrl } }), 'Fotoğraf inceleniyor…')
+
+  $('kameraAc').addEventListener('click', kameraAc)
+  $('durdur').addEventListener('click', () => { kameraDurdur(); yaz($('kameraDurum'), '') })
+  $('fotoCek').addEventListener('click', () => {
+    const v = $('video')
+    if (v.videoWidth) gorselGonder(kucult(v, v.videoWidth, v.videoHeight))
+  })
+  $('fotoSecDugme').addEventListener('click', () => $('fotoSec').click())
+  $('fotoSec').addEventListener('change', () => {
+    const dosya = $('fotoSec').files?.[0]
+    if (!dosya) return
+    const resim = new Image()
+    resim.onload = () => { gorselGonder(kucult(resim, resim.naturalWidth, resim.naturalHeight)); URL.revokeObjectURL(resim.src) }
+    resim.src = URL.createObjectURL(dosya)
+    $('fotoSec').value = ''
+  })
+  $('barkodAra').addEventListener('click', () => {
+    const b = $('barkodElle').value.replace(/\D/g, '')
+    if (!/^\d{8,14}$/.test(b)) { yaz($('kameraDurum'), 'Barkod 8-14 haneli olmalıdır.', true); return }
+    isle(() => api(`/ilac-tanima/barkod/${b}`), 'İlaç aranıyor…')
+  })
+
+  // ---------- Sonuç ve özet ----------
+  async function isle(istek, mesaj) {
+    if (mesgul) return
+    mesgul = true
+    yaz($('kameraDurum'), mesaj)
+    try {
+      const r = await istek()
+      yaz($('kameraDurum'), '')
+      sonucGoster(r)
+      if (r.ilac) { kameraDurdur(); await ozetGetir(r.ilac.ilacId) }
+    } catch (err) {
+      yaz($('kameraDurum'), err.message, true)
+    } finally {
+      setTimeout(() => { mesgul = false }, 1500) // aynı kodu art arda okumayı önler
+    }
+  }
+
+  function sonucGoster(r) {
+    const s = $('sonuc')
+    const uyarilar = (r.uyarilar ?? []).map((u) => `<div class="uyari ${kacir(u.seviye)}">${kacir(u.mesaj)}</div>`).join('')
+    if (r.ilac) {
+      const i = r.ilac
+      const okunan = r.okunan?.tur === 'KAREKOD'
+        ? `<div class="kaynak">Karekod · SN ${kacir(r.okunan.seriNo ?? '-')} · Parti ${kacir(r.okunan.partiNo ?? '-')}${r.okunan.sonKullanmaTarihi ? ` · SKT ${kacir(r.okunan.sonKullanmaTarihi.split('-').reverse().join('.'))}` : ''}</div>`
+        : ''
+      s.innerHTML = `<p class="ilac-ad">${kacir(i.ad)}</p>
+        <div><span class="rozet">${kacir(i.etkenMadde)}</span><span class="rozet">${kacir(i.form)}</span>${i.doz ? `<span class="rozet">${kacir(i.doz)}</span>` : ''}${i.aktifMi ? '' : '<span class="rozet">Piyasada değil</span>'}</div>
+        ${uyarilar}${okunan}`
+    } else if (r.adaylar?.length) {
+      s.innerHTML = `<h2>${kacir(r.mesaj)}</h2>` + r.adaylar.map((a) => `<button class="aday" data-id="${a.ilacId}">${kacir(a.ad)} <span class="rozet">${kacir(a.etkenMadde)}</span></button>`).join('')
+      s.querySelectorAll('.aday').forEach((b) => b.addEventListener('click', () => {
+        const a = r.adaylar.find((x) => String(x.ilacId) === b.dataset.id)
+        sonucGoster({ ilac: a })
+        ozetGetir(a.ilacId)
+      }))
+    } else {
+      s.innerHTML = `<div class="uyari">${kacir(r.mesaj ?? 'İlaç bulunamadı.')}</div>`
+    }
+    s.hidden = false
+    $('ozet').hidden = true
+  }
+
+  async function ozetGetir(ilacId) {
+    const o = $('ozet')
+    o.hidden = false
+    o.innerHTML = '<div class="durum">Resmi prospektüs özeti hazırlanıyor…</div>'
+    try {
+      const r = await api(`/ilac-tanima/ilac/${ilacId}/ozet`)
+      const z = r.ozet
+      const liste = (baslik, l) => (l?.length ? `<h3>${baslik}</h3><ul>${l.map((x) => `<li>${kacir(x)}</li>`).join('')}</ul>` : '')
+      const paragraf = (baslik, m) => (m ? `<h3>${baslik}</h3><p>${kacir(m)}</p>` : '')
+      const acTok = { AC: 'Aç karnına', TOK: 'Tok karnına (yemekle)', FARKETMEZ: 'Aç veya tok fark etmez' }[z.acTok]
+      o.innerHTML = `<h2>Prospektüs özeti</h2>
+        <div class="satir"><button class="ana" id="sesliOku">🔊 Sesli oku</button><button class="ikincil" id="sesDur">Sustur</button></div>
+        ${paragraf('Ne için kullanılır?', z.neIcinKullanilir)}
+        ${paragraf('Nasıl kullanılır?', z.nasilKullanilir)}
+        ${acTok ? paragraf('Aç / tok', acTok) : ''}
+        ${liste('Dikkat', z.onemliUyarilar)}
+        ${liste('Kimler kullanmamalı?', z.kimlerKullanmamali)}
+        ${liste('Sık yan etkiler', z.sikYanEtkiler)}
+        ${liste('Hemen doktora başvurun', z.hemenDoktoraBasvurun)}
+        ${liste('Birlikte dikkat edilecek ilaçlar', z.etkilesimler)}
+        ${paragraf('Saklama', z.saklama)}
+        <div class="not">${kacir(r.uyari)}</div>
+        <div class="kaynak">Kaynak: ${kacir(r.kaynak.aciklama)}${r.kaynak.url ? ` · <a href="${kacir(r.kaynak.url)}" target="_blank" rel="noopener">belge</a>` : ''} · Özet: ${r.uretim.yontem === 'AI' ? 'yapay zekâ' : 'kayıtlı alanlar'}${r.uretim.not ? ` (${kacir(r.uretim.not)})` : ''}</div>`
+      sonSesliMetin = r.sesliMetin
+      $('sesliOku').addEventListener('click', () => oku(sonSesliMetin))
+      $('sesDur').addEventListener('click', () => speechSynthesis?.cancel())
+      oku(sonSesliMetin)
+    } catch (err) {
+      o.innerHTML = `<div class="uyari">${kacir(err.message)}</div>`
+    }
+  }
+
+  // Tarayıcının Türkçe sesiyle okur (Web Speech API). Ses yoksa sessizce geçer; düğme her zaman kullanılabilir.
+  function oku(metin) {
+    if (!('speechSynthesis' in window) || !metin) return
+    speechSynthesis.cancel()
+    const s = new SpeechSynthesisUtterance(metin)
+    s.lang = 'tr-TR'
+    s.rate = 0.9
+    const ses = speechSynthesis.getVoices().find((v) => v.lang?.toLowerCase().startsWith('tr'))
+    if (ses) s.voice = ses
+    speechSynthesis.speak(s)
+  }
+
+  ekran()
+})()
+</script>
+</body>
+</html>

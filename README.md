@@ -11,6 +11,9 @@ e-Ilac, 6 katmanli SOA yaklasimiyla gelistirilen dijital ilac takip ve saglik pl
 | `services/doz/` | Akilli doz hatirlatici ve gec doz kaydirma servisi (gRPC) |
 | `services/prospektus/` | Prospektus servisi (HTTP/JSON) |
 | `services/takip/` | Raporlu ilac ve doktor takip servisi + bildirim kutusu (HTTP/JSON) |
+| `services/yakin/` | Yasli yakini onay ve yetki matrisi: yakin ekle/cikar, "ilacini icti mi" durumu, yakinin ilac eklemesi (HTTP/JSON) |
+| `services/asi/` | Cocuk asi takvimi (2026 ulusal takvim) ve ebeveyn takibi + asi hatirlatmalari (HTTP/JSON) |
+| `services/ilac-tanima/` | Ilac tanima (barkod / karekod / kamera fotografi) ve resmi prospektusun AI ozeti + sesli okuma sayfasi (HTTP/JSON) |
 | `services/ilac-radar/` | IlacRadar SOAP/WSDL servisi |
 | `database/` | MS SQL Server sema, indeks, view, SP, UDF, guvenlik, ETL/OLAP |
 | `proto/` | gRPC kontratlari |
