@@ -75,6 +75,6 @@ Manuel doğrulama: aynı komutu iki kez çalıştırın; ikinci çıktıda `Ekle
 
 ## Bilinen sınırlamalar
 
-- **Demo veri çakışması:** `08_ornek_veri.sql` içindeki `8699536090115` barkodu TİTCK listesinde başka bir ilaca (MAJEZIK) aittir; ilk aktarımda `IlacId 1` kaydının adı ve etken maddesi listedeki ile değişir. Script bu tür değişiklikleri aktarımdan önce uyarı olarak yazdırır. Demo senaryosunun tutarlılığı için 08'deki barkodların gerçek ürünlerle değiştirilmesi önerilir.
+- **Demo veri barkodu:** `08_ornek_veri.sql` içindeki Glifor 1000 mg, TİTCK listesindeki gerçek barkodu `8699569090717` ile tanımlanır. Eski örnek veride kullanılan `8699536090115` barkodu TİTCK listesinde MAJEZIK ürününe aittir. Daha önce bu eski barkodla kurulmuş veritabanlarında `14_demo_barkod_duzeltme.sql`, demo reçete ve ilişkili kayıtları GLIFOR 1000 MG kaydına taşır; MAJEZIK kaydı katalogda kalır. Bu script `npm run db:guncelle` ile uygulanır.
 - **Muadil sorgusu:** `EtkenMadde.Ad` tekil olduğundan aynı etken maddenin farklı ATC kodlu ürünleri (ör. tablet ve krem) aynı `EtkenMaddeId`'yi paylaşır; `fn_MuadilIlaclar` bunları muadil sayar. Kesin ATC `Ilac.AtcKodu` içindedir; fonksiyona `AtcKodu` koşulu eklenmesi ayrı bir değişikliktir.
 - `Form` ve `Doz` ad üzerinden tahmin edilir (serum, beslenme ürünü, tıbbi cihaz gibi ürünler `DIGER`).

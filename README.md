@@ -6,7 +6,7 @@ e-Ilac, 6 katmanli SOA yaklasimiyla gelistirilen dijital ilac takip ve saglik pl
 
 | Klasor | Icerik |
 |---|---|
-| `frontend/` | Istemci uygulama (Vue.js + Tailwind) |
+| `frontend/` | Web istemci uygulamasi (Vue.js + Tailwind). Mobil uygulama ayni Gateway REST API'sini kullanir |
 | `gateway/` | Java Spring Boot API Gateway (JWT, route yonlendirme, rate limit, REST->gRPC koprusu, `/api/health`) |
 | `services/doz/` | Akilli doz hatirlatici ve gec doz kaydirma servisi (gRPC) |
 | `services/prospektus/` | Prospektus servisi (HTTP/JSON) |
@@ -30,6 +30,12 @@ Veritabani kurulum ve dogrulama adimlari:
 ```bash
 npm run db:kur
 npm run db:dogrula
+```
+
+Mevcut veritabanini ve aktarilmis TITCK ilac listesini silmeden guncellemek icin:
+
+```bash
+npm run db:guncelle
 ```
 
 ## Dokumantasyon

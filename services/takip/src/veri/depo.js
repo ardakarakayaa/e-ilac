@@ -112,10 +112,10 @@ export async function raporUzat({ receteId, kullaniciId, yeniBitis, kontrolTarih
   const [r] = await sorgu(
     `SET NOCOUNT ON;
      DECLARE @Bitis DATE = CONVERT(DATE, @yeniBitis, 23);
-     DECLARE @Kontrol DATE = CASE WHEN @kontrol IS NULL THEN NULL ELSE CONVERT(DATE, @kontrol, 23) END;
+     DECLARE @KontrolTarih DATE = CASE WHEN @kontrol IS NULL THEN NULL ELSE CONVERT(DATE, @kontrol, 23) END;
      DECLARE @Eklenen INT;
      EXEC dbo.sp_RaporUzat @ReceteId = @receteId, @KullaniciId = @kullaniciId, @YeniBitis = @Bitis,
-          @KontrolTarihi = @Kontrol, @EklenenDozSayisi = @Eklenen OUTPUT;
+          @KontrolTarihi = @KontrolTarih, @EklenenDozSayisi = @Eklenen OUTPUT;
      SELECT ReceteId, ${TARIH('RaporBitis')} AS RaporBitis, ${TARIH('KontrolTarihi')} AS KontrolTarihi, @Eklenen AS Eklenen
      FROM dbo.Recete WHERE ReceteId = @receteId;`,
     {

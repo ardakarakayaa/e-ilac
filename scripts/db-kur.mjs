@@ -1,6 +1,11 @@
 // e-İlaç veritabanını MS SQL Server üzerinde sıfırdan kurar (sqlcmd gerekir).
-//   npm run db:kur              -> 00..08 + 10 (TİTCK ilaç kataloğu şeması) + 11 (doz hatırlatıcı / raporlu takip) scriptleri
+//   npm run db:kur              -> 00..08 + 10 (TİTCK ilaç kataloğu şeması) + 11 (doz hatırlatıcı / raporlu takip)
+//                                  + 13 (randevu listesi ve hasta listesi) + 14 (demo barkod düzeltmesi)
+//                                  + 15 (randevu tablosu, kayıt ve iptal) scriptleri
 //                                  + (MSSQL_APP_PASSWORD doluysa) 90 + 09 ve 12 doğrulama
+//                                  DİKKAT: 00_veritabani.sql mevcut EIlacDB'yi siler.
+//   npm run db:guncelle         -> veritabanını silmeden 10, 11, 13, 14 ve 15 scriptlerini uygular (mevcut veri korunur)
+//                                  + (MSSQL_APP_PASSWORD doluysa) 90
 //   npm run db:dogrula          -> yalnız 09_dogrulama.sql ve 12_dogrulama_doz_takip.sql
 import fs from 'node:fs'
 import path from 'node:path'
@@ -50,12 +55,26 @@ if (process.argv.includes('--yalniz-dogrula')) {
   process.exit(0)
 }
 
+const guncelleme = process.argv.includes('--guncelle')
 const kurulum = fs
   .readdirSync(dbKlasor)
-  .filter((f) => /^(0[0-8]|1[01])_.+\.sql$/.test(f))
+  .filter((f) => (guncelleme ? /^(10|11|13|14|15)_.+\.sql$/ : /^(0[0-8]|1[01345])_.+\.sql$/).test(f))
   .sort()
+
+if (guncelleme) {
+  const varMi = spawnSync('sqlcmd', ['-S', sunucu, ...kimlik, '-C', '-b', '-h', '-1', '-W', '-Q',
+    "SET NOCOUNT ON; SELECT CASE WHEN DB_ID(N'EIlacDB') IS NULL THEN 0 ELSE 1 END"], { encoding: 'utf8' })
+  if (varMi.error || varMi.status !== 0 || !String(varMi.stdout).includes('1')) {
+    console.error('EIlacDB bulunamadı. İlk kurulum için: npm run db:kur')
+    process.exit(1)
+  }
+}
 
 for (const dosya of kurulum) calistir(dosya)
 if (env.MSSQL_APP_PASSWORD) calistir('90_uygulama_login.sql', ['-v', `UYGULAMA_SIFRE=${env.MSSQL_APP_PASSWORD}`])
+if (guncelleme) {
+  console.log('\nEIlacDB mevcut veriler korunarak güncellendi. Doğrulama: npm run db:dogrula')
+  process.exit(0)
+}
 for (const dosya of dogrulama) calistir(dosya)
 console.log('\nEIlacDB kuruldu ve doğrulandı.')

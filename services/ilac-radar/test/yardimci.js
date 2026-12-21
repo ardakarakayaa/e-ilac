@@ -1,7 +1,7 @@
 import { sunucuOlustur } from '../src/sunucu.js'
 import { sahteDepoOlustur } from './sahte-depo.js'
 
-export const GLIFOR = '8699536090115'
+export const GLIFOR = '8699569090717'
 export const GLUKOFEN = '8699525095015'
 export const PAROL = '8699514010103'
 export const CALPOL = '8699522520015'

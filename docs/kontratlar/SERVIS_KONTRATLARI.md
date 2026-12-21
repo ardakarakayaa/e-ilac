@@ -7,6 +7,9 @@ Bu dokuman contract-first calisma modelinde servisler arasi teknik sozlesmeleri 
 | Servis | Protokol | Kontrat | Gateway Yolu | Durum |
 |---|---|---|---|---|
 | Gateway API | REST/JSON + JWT | `docs/kontratlar/gateway-openapi.yaml` | `/api/**` | Aktif |
+| İstemci hasta listesi | REST/JSON + JWT | `docs/kontratlar/gateway-openapi.yaml` | `GET /api/auth/hastalar` | Aktif; `dbo.fn_KullaniciHastalari` |
+| Randevu listesi | REST/JSON + JWT | `docs/kontratlar/gateway-openapi.yaml` | `GET /api/randevular?hastaId=` | Aktif; `dbo.vw_Randevular` (`dbo.Randevu` + `dbo.Recete.KontrolTarihi`), MHRS bağlantısı `mhrsUrl` |
+| Randevu kaydı ve iptali | REST/JSON + JWT | `docs/kontratlar/gateway-openapi.yaml` | `POST /api/randevular`, `POST /api/randevular/{randevuId}/iptal` | Aktif; `dbo.sp_RandevuEkle`, `dbo.sp_RandevuIptal`. Hasta, onay yetkili yakın, hastaya reçete yazmış doktor, ADMIN |
 | Doz Servisi | gRPC | `proto/doz.proto` | `/api/doz/**` | Aktif |
 | Prospektus Servisi | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/prospektus/**` | Aktif |
 | Takip Servisi (raporlu ilac, kontrol, doktor paneli, bildirim kutusu) | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/takip/**` | Aktif |

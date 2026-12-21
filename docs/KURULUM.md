@@ -71,9 +71,12 @@ Yerel kurulumda TCP/IP protokolu varsayilan olarak **kapali** olabilir (yalniz S
 Kurulum ve dogrulama:
 
 ```bash
-npm run db:kur        # database/00..08 + 10 + 11 (doz hatirlatici / raporlu takip) + (MSSQL_APP_PASSWORD doluysa) 90 + 09 ve 12 dogrulama
+npm run db:kur        # database/00..08 + 10 + 11 (doz hatirlatici / raporlu takip) + 13 (randevu ve hasta listesi) + 14 + 15 (randevu tablosu) + (MSSQL_APP_PASSWORD doluysa) 90 + 09 ve 12 dogrulama
+npm run db:guncelle   # mevcut EIlacDB'yi silmeden 10, 11, 13, 14 ve 15 scriptlerini uygular; TITCK ilac katalogu korunur
 npm run db:dogrula    # yalniz 09_dogrulama.sql ve 12_dogrulama_doz_takip.sql
 ```
+
+`npm run db:kur`, `00_veritabani.sql` nedeniyle mevcut `EIlacDB` veritabanini silip yeniden olusturur. Daha once aktarilmis TITCK listesini korumak icin guncellemede `npm run db:guncelle` kullanin.
 
 ## 4) Gateway'i Calistirma
 

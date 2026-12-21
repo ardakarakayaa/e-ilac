@@ -19,7 +19,7 @@ export function sahteDepoOlustur({ bugun = '2026-12-01' } = {}) {
     2: { hastaId: 3, doktorId: 1, receteNo: null, raporluMu: false },
   }
   const kalemler = [
-    { receteKalemId: 1, receteId: 1, ilacId: 1, barkod: '8699536090115', ilacAd: 'Glifor 1000 mg', form: 'TABLET', dozMiktari: 1, gunlukDozSayisi: 2, toplamAdet: 60, kalanAdet: 6, kritikStokAdet: 10, tedaviBitis: '2026-12-11', aktifMi: true },
+    { receteKalemId: 1, receteId: 1, ilacId: 1, barkod: '8699569090717', ilacAd: 'Glifor 1000 mg', form: 'TABLET', dozMiktari: 1, gunlukDozSayisi: 2, toplamAdet: 60, kalanAdet: 6, kritikStokAdet: 10, tedaviBitis: '2026-12-11', aktifMi: true },
     { receteKalemId: 2, receteId: 1, ilacId: 3, barkod: '8699540090019', ilacAd: 'Delix 5 mg', form: 'TABLET', dozMiktari: 1, gunlukDozSayisi: 1, toplamAdet: 28, kalanAdet: 8, kritikStokAdet: 5, tedaviBitis: '2026-12-11', aktifMi: true },
   ]
   const bildirimListesi = [
