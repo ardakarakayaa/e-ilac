@@ -79,7 +79,7 @@ export async function asiKayitlari(hastaId) {
             v.UygulayanKurum, v.TakipDurumu, v.KalanGun
      FROM dbo.vw_AsiTakvimiDetay v
      JOIN dbo.AsiTanim t ON t.AsiTanimId = v.AsiTanimId
-     WHERE v.HastaId = @h AND (t.AktifMi = 1 OR v.Durum = 'UYGULANDI')
+     WHERE v.HastaId = @h AND t.AktifMi = 1
      ORDER BY v.PlanlananTarih, v.AsiAd, v.DozSirasi;`,
     { h: [sql.Int, hastaId] },
   )
