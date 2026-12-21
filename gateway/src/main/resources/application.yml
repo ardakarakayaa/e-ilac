@@ -66,7 +66,7 @@ eilac:
         - /api/ilacradar/wsdl
         - /api/ilacradar/saglik
     # Raporlu ilaç ve doktor takibi + bildirim kutusu (HTTP/JSON). /api/takip/yonetim/** ADMIN ister (GuvenlikYapilandirmasi).
-    # Aşı, vital ve yakın uçları (/api/takip/hasta/{id}/asilar|vitaller|yakinlar) henüz PLANNED; servis 404 döner.
+    # Vital uçları (/api/takip/hasta/{id}/vitaller) henüz PLANNED. Aşı -> /api/asi/**, yakın -> /api/yakin/** (ayrı servisler).
     takip:
       sahip: Osman
       protokol: HTTP
@@ -76,6 +76,40 @@ eilac:
       zaman-asimi-ms: 5000
       herkese-acik:
         - /api/takip/saglik
+    # Yaşlı yakını onay ve yetki matrisi (HTTP/JSON): yakın ekle/çıkar, onay modu, "ilacını içti mi" durumu,
+    # yakının hastaya ilaç eklemesi. Doz işaretleme yine /api/doz/{dozId}/alindi (DozServisi) üzerindendir.
+    yakin:
+      sahip: Atanmadi
+      protokol: HTTP
+      uri: ${YAKIN_URL:http://127.0.0.1:4005}
+      yol: /api/yakin/**
+      onek-kirp: 2
+      zaman-asimi-ms: 5000
+      herkese-acik:
+        - /api/yakin/saglik
+    # Çocuk aşı takvimi (Ulusal Çocukluk Dönemi Aşılama Takvimi 2026) ve ebeveyn takibi. /api/asi/yonetim/** ADMIN ister.
+    asi:
+      sahip: Atanmadi
+      protokol: HTTP
+      uri: ${ASI_URL:http://127.0.0.1:4006}
+      yol: /api/asi/**
+      onek-kirp: 2
+      zaman-asimi-ms: 5000
+      herkese-acik:
+        - /api/asi/saglik
+        - /api/asi/takvim
+    # İlaç tanıma (barkod / karekod / fotoğraf) + resmi prospektüsün AI özeti. Fotoğraf tanıma ve özet AI çağrısı
+    # 25 sn'ye kadar sürebilir; gateway süresi bundan uzun olmalı. /api/ilac-tanima/yonetim/** ADMIN ister.
+    ilac-tanima:
+      sahip: Atanmadi
+      protokol: HTTP
+      uri: ${ILAC_TANIMA_URL:http://127.0.0.1:4007}
+      yol: /api/ilac-tanima/**
+      onek-kirp: 2
+      zaman-asimi-ms: 30000
+      herkese-acik:
+        - /api/ilac-tanima/saglik
+        - /api/ilac-tanima/kamera
     # Hazır dış API (ücretsiz, anahtarsız): ilaç etiket/prospektüs verisi. JWT dışarı iletilmez.
     openfda:
       sahip: Ortak (Sıla - prospektüs)

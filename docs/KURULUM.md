@@ -35,7 +35,10 @@ cp .env.example .env
 | `RATE_LIMIT_DAKIKA_BASINA` | Istemci basina dakikalik istek siniri |
 | `DOZ_GRPC_ADRES`, `PROSPEKTUS_URL`, `ILACRADAR_URL`, `OPENFDA_URL` | Gateway'in servis adresleri (`registry/hizmetler.json` ile ayni) |
 | `DOZ_GRPC_PORT`, `PROSPEKTUS_PORT`, `RADAR_PORT`, `TAKIP_PORT` | Servislerin dinledigi portlar |
-| `TAKIP_URL` | Gateway'in takip servisi adresi |
+| `TAKIP_URL`, `YAKIN_URL`, `ASI_URL`, `ILAC_TANIMA_URL` | Gateway'in takip, yakin, asi ve ilac tanima servisi adresleri |
+| `YAKIN_PORT`, `ASI_PORT`, `ILAC_TANIMA_PORT` | Yeni servislerin portlari (4005, 4006, 4007) |
+| `ASI_ZAMANLAYICI_DK` | Asi hatirlatma turu araligi (dakika, varsayilan 360) |
+| `ANTHROPIC_API_KEY`, `ILAC_TANIMA_AI_MODEL`, `ILAC_TANIMA_AI_ZAMAN_ASIMI_MS` | Fotograftan ilac tanima ve AI prospektus ozeti. Anahtar bossa barkod/karekod calisir, ozet kayitli prospektus alanlarindan uretilir |
 | `DOZ_ZAMANLAYICI_SN`, `DOZ_HATIRLATMA_ONCE_DK`, `DOZ_TOLERANS_DK`, `DOZ_UYARI_ARALIGI_DK`, `DOZ_MAX_UYARI` | Akilli doz hatirlatici ayarlari (bkz. `services/doz/README.md`) |
 | `TAKIP_ZAMANLAYICI_DK` | Rapor/kontrol bildirim turu araligi (dakika) |
 
@@ -71,9 +74,9 @@ Yerel kurulumda TCP/IP protokolu varsayilan olarak **kapali** olabilir (yalniz S
 Kurulum ve dogrulama:
 
 ```bash
-npm run db:kur        # database/00..08 + 10 + 11 (doz hatirlatici / raporlu takip) + 13 (randevu ve hasta listesi) + 14 + 15 (randevu tablosu) + (MSSQL_APP_PASSWORD doluysa) 90 + 09 ve 12 dogrulama
-npm run db:guncelle   # mevcut EIlacDB'yi silmeden 10, 11, 13, 14 ve 15 scriptlerini uygular; TITCK ilac katalogu korunur
-npm run db:dogrula    # yalniz 09_dogrulama.sql ve 12_dogrulama_doz_takip.sql
+npm run db:kur        # database/00..08 + 10 + 11 (doz hatirlatici / raporlu takip) + 13 (randevu ve hasta listesi) + 14 + 15 (randevu tablosu) + 16 (yakin / asi / ilac tanima) + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12 ve 17 dogrulama
+npm run db:guncelle   # mevcut EIlacDB'yi silmeden 10, 11, 13, 14, 15 ve 16 scriptlerini uygular; TITCK ilac katalogu korunur
+npm run db:dogrula    # yalniz 09_dogrulama.sql, 12_dogrulama_doz_takip.sql ve 17_dogrulama_yakin_asi.sql
 ```
 
 `npm run db:kur`, `00_veritabani.sql` nedeniyle mevcut `EIlacDB` veritabanini silip yeniden olusturur. Daha once aktarilmis TITCK listesini korumak icin guncellemede `npm run db:guncelle` kullanin.
@@ -99,6 +102,9 @@ Kontrol: `GET http://localhost:8080/api/health` (herkese acik). Testler: `cd gat
 | Prospektus (HTTP) | 4002 (`PROSPEKTUS_PORT`) | `cd services/prospektus && npm start` |
 | IlacRadar (SOAP) | 4003 (`RADAR_PORT`) | `cd services/ilac-radar && npm start` |
 | Takip (HTTP) | 4004 (`TAKIP_PORT`) | `cd services/takip && npm start` |
+| Yakin (HTTP) | 4005 (`YAKIN_PORT`) | `cd services/yakin && npm start` |
+| Asi (HTTP) | 4006 (`ASI_PORT`) | `cd services/asi && npm start` |
+| Ilac tanima (HTTP) | 4007 (`ILAC_TANIMA_PORT`) | `cd services/ilac-tanima && npm start` - kamera sayfasi: `http://localhost:8080/api/ilac-tanima/kamera` |
 | Frontend (Vite) | 5173 (Vite varsayilani, `CORS_IZINLI_ORIGINLER` ile ayni) | planned: su an yalniz `frontend/package.json` var, kaynak kod yok |
 
 Not: `services/ilac-radar` `.env` dosyasini okumaz (dotenv kullanmaz); `RADAR_PORT` degerini ortam degiskeni olarak verin. Node servislerinin bagimliliklari icin ilgili klasorde once `npm install` gerekir. `services/gateway/` eski Node gecis artefaktidir, kullanilmaz (bkz. `docs/README_ARCHITECTURE.md`).
@@ -122,6 +128,6 @@ Yeni kod MS SQL uzerine yazilir; PostgreSQL'e bagimlilik eklemeyin.
 - **`eilac_app` login olusmuyor / giris yapilamiyor:** SQL Server "Mixed Mode" (SQL Server and Windows Authentication) acik olmali; degistirdikten sonra servisi yeniden baslatin. `MSSQL_APP_PASSWORD` dolu degilse login olusturulmaz.
 - **`sqlcmd calistirilamadi`:** SQL Server komut satiri araclarini kurun ve PATH'e ekleyin (`winget install Microsoft.Sqlcmd`).
 - **Konsolda Turkce karakterler `�` gorunuyor** (ornegin `db:dogrula` ciktisinda `�stanbul`): Windows konsolunun kod sayfasi kaynaklidir, veri bozuk degildir. `db:kur` ciktisi ve veritabani icindeki veri dogrudur.
-- **Port cakismasi:** 8080, 4002, 4003, 4004, 50051, 1433 baska uygulamada olabilir. `.env` icindeki ilgili port degiskenini degistirin; servis adresi degiskenlerini de (`PROSPEKTUS_URL` vb.) birlikte guncelleyin. Port degisirse `registry/hizmetler.json` ile uyum icin ekibe haber verin. Docker icin PostgreSQL 5433, SQL Server 1433 kullanir.
+- **Port cakismasi:** 8080, 4002, 4003, 4004, 4005, 4006, 4007, 50051, 1433 baska uygulamada olabilir. `.env` icindeki ilgili port degiskenini degistirin; servis adresi degiskenlerini de (`PROSPEKTUS_URL` vb.) birlikte guncelleyin. Port degisirse `registry/hizmetler.json` ile uyum icin ekibe haber verin. Docker icin PostgreSQL 5433, SQL Server 1433 kullanir.
 - **Gateway `JWT_SECRET en az 32 byte olmalidir` ile aciliyor:** `.env` olusturulmamis veya `JWT_SECRET` kisa.
 - **`./mvnw: Permission denied` (Linux/macOS):** `chmod +x gateway/mvnw`.

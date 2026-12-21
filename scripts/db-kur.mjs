@@ -1,12 +1,13 @@
 // e-İlaç veritabanını MS SQL Server üzerinde sıfırdan kurar (sqlcmd gerekir).
 //   npm run db:kur              -> 00..08 + 10 (TİTCK ilaç kataloğu şeması) + 11 (doz hatırlatıcı / raporlu takip)
 //                                  + 13 (randevu listesi ve hasta listesi) + 14 (demo barkod düzeltmesi)
-//                                  + 15 (randevu tablosu, kayıt ve iptal) scriptleri
-//                                  + (MSSQL_APP_PASSWORD doluysa) 90 + 09 ve 12 doğrulama
+//                                  + 15 (randevu tablosu, kayıt ve iptal)
+//                                  + 16 (yakın matrisi / 2026 aşı takvimi / ilaç tanıma) scriptleri
+//                                  + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12 ve 17 doğrulama
 //                                  DİKKAT: 00_veritabani.sql mevcut EIlacDB'yi siler.
-//   npm run db:guncelle         -> veritabanını silmeden 10, 11, 13, 14 ve 15 scriptlerini uygular (mevcut veri korunur)
+//   npm run db:guncelle         -> veritabanını silmeden 10, 11, 13, 14, 15 ve 16 scriptlerini uygular (mevcut veri korunur)
 //                                  + (MSSQL_APP_PASSWORD doluysa) 90
-//   npm run db:dogrula          -> yalnız 09_dogrulama.sql ve 12_dogrulama_doz_takip.sql
+//   npm run db:dogrula          -> yalnız 09_dogrulama.sql, 12_dogrulama_doz_takip.sql ve 17_dogrulama_yakin_asi.sql
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -48,7 +49,7 @@ function calistir(dosya, ekArgs = []) {
   }
 }
 
-const dogrulama = ['09_dogrulama.sql', '12_dogrulama_doz_takip.sql']
+const dogrulama = ['09_dogrulama.sql', '12_dogrulama_doz_takip.sql', '17_dogrulama_yakin_asi.sql']
 
 if (process.argv.includes('--yalniz-dogrula')) {
   for (const dosya of dogrulama) calistir(dosya)
@@ -58,7 +59,7 @@ if (process.argv.includes('--yalniz-dogrula')) {
 const guncelleme = process.argv.includes('--guncelle')
 const kurulum = fs
   .readdirSync(dbKlasor)
-  .filter((f) => (guncelleme ? /^(10|11|13|14|15)_.+\.sql$/ : /^(0[0-8]|1[01345])_.+\.sql$/).test(f))
+  .filter((f) => (guncelleme ? /^(1[013456])_.+\.sql$/ : /^(0[0-8]|1[013456])_.+\.sql$/).test(f))
   .sort()
 
 if (guncelleme) {

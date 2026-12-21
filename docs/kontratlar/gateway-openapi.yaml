@@ -6,7 +6,9 @@ info:
     İstemci (Vue) ↔ Gateway kontratı. "x-durum: HAZIR" uçlar Gateway'de çalışır;
     "x-durum: PLANNED" uçlar planlanan asamadadir; implementasyon ve route aktivasyonu tamamlandiginda kesinlesir.
     /api/takip/** route'u TakipServisi'ne (Osman) bağlıdır; raporlu ilaç, kontrol, doktor paneli ve bildirim uçları HAZIR,
-    aşı / vital / yakın uçları PLANNED (servis şimdilik 404 döner).
+    vital uçları PLANNED (servis şimdilik 404 döner). Daha önce takip altında planlanan aşı ve yakın uçları ayrı servislerde
+    HAZIR: /api/asi/** (AsiServisi) ve /api/yakin/** (YakinServisi). Prospektüs altındaki planned barkod ucunun yerini
+    /api/ilac-tanima/barkod/{barkod} (IlacTanimaServisi) almıştır.
     Tüm korumalı uçlar `Authorization: Bearer <JWT>` ister. Hatalar Spring Boot standart hata gövdesiyle (`Hata`) döner; 429'da `Retry-After` başlığı vardır.
     Yönlendirilen servis yanıt vermezse 504, servise bağlanılamazsa 503 döner (süre: application.yml `zaman-asimi-ms`).
 servers:
@@ -18,6 +20,12 @@ tags:
   - name: Doz
   - name: Prospektus
   - name: Takip
+  - name: Yakin
+    description: Yaşlı yakını onay ve yetki matrisi; yakının hastanın ilaç alımını görmesi ve ilaç eklemesi
+  - name: Asi
+    description: Çocuk aşı takvimi (Ulusal Çocukluk Dönemi Aşılama Takvimi 2026) ve ebeveyn takibi
+  - name: IlacTanima
+    description: Barkod / karekod / fotoğraftan ilaç tanıma ve resmi prospektüsün AI özeti
   - name: IlacRadar
   - name: DisApi
 paths:
@@ -305,17 +313,6 @@ paths:
                 soru: { type: string }
       responses:
         '200': { description: Cevap, content: { application/json: { schema: { type: object, properties: { cevap: { type: string } } } } } }
-  /api/prospektus/ilac/barkod/{barkod}:
-    get:
-      tags: [Prospektus]
-      x-durum: PLANNED
-      x-sql: dbo.Ilac, dbo.Prospektus
-      description: Kamera/karekod okuma ve manuel barkod girişi aynı ucu kullanır.
-      parameters:
-        - { name: barkod, in: path, required: true, schema: { type: string, pattern: '^[0-9]{8,14}$' } }
-      responses:
-        '200': { description: İlaç + prospektüs özeti, content: { application/json: { schema: { $ref: '#/components/schemas/Ilac' } } } }
-        '404': { $ref: '#/components/responses/Hata' }
   /api/prospektus/ilac/{ilacId}/muadiller:
     get:
       tags: [Prospektus]
@@ -450,14 +447,6 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { bildirimSayisi: { type: integer } } } } } }
         '403': { $ref: '#/components/responses/Hata' }
-  /api/takip/hasta/{hastaId}/asilar:
-    get:
-      tags: [Takip]
-      x-durum: PLANNED
-      description: Planned endpoint. Route ve servis implementasyonu tamamlandiginda aktiflesir.
-      x-sql: dbo.vw_AsiTakvimiDurum, dbo.sp_AsiTakvimiOlustur
-      parameters: [ { $ref: '#/components/parameters/HastaId' } ]
-      responses: { '200': { description: Aşı takvimi (PLANLANDI / UYGULANDI / GECIKTI / YAKLASIYOR) } }
   /api/takip/hasta/{hastaId}/vitaller:
     get:
       tags: [Takip]
@@ -484,15 +473,337 @@ paths:
                 deger: { type: number, example: 88 }
                 olcumZamani: { type: string, example: '2026-11-30T08:00:00' }
       responses: { '201': { description: Kaydedildi; kritikse durum=KRITIK } }
-  /api/takip/hasta/{hastaId}/yakinlar:
+  /api/yakin/saglik:
     get:
-      tags: [Takip]
-      x-durum: PLANNED
-      description: Planned endpoint. Route ve servis implementasyonu tamamlandiginda aktiflesir.
-      x-sql: dbo.HastaYakin, dbo.Hasta.OnayModu, dbo.fn_OnayYetkisiVarMi
-      summary: Yaşlı yakını ve onay yetki matrisi (HASTA / YAKIN / ORTAK / KRITIKTE_YAKIN).
+      tags: [Yakin]
+      x-durum: HAZIR
+      security: []
+      responses:
+        '200': { description: OK / hazir }
+        '503': { description: Veritabanina baglanilamadi (VERITABANI_YOK) }
+  /api/yakin/hastalarim:
+    get:
+      tags: [Yakin]
+      x-durum: HAZIR
+      summary: Token sahibinin kendisi ve yakını olduğu hastalar, bugünkü "içti mi" özetiyle
+      x-sql: dbo.fn_YakinYetkiMatrisi, dbo.vw_BugunkuDozlar, dbo.fn_TedaviUyumOrani
+      responses:
+        '200': { description: Liste, content: { application/json: { schema: { type: object, properties: { hastalar: { type: array, items: { $ref: '#/components/schemas/YakinHastaOzeti' } } } } } } }
+        '401': { $ref: '#/components/responses/Hata' }
+  /api/yakin/hasta/{hastaId}/durum:
+    get:
+      tags: [Yakin]
+      x-durum: HAZIR
+      summary: Hastanın bugünkü dozları (içti / geç içti / içmedi / gecikti), kim işaretledi, son N gün
+      description: Doz işaretleme bu servisten değil POST /api/doz/{dozId}/alindi ile yapılır; onaylayabilirMi alanı dbo.fn_OnayYetkisiVarMi sonucudur.
+      x-sql: dbo.vw_BugunkuDozlar, dbo.fn_HastaDozGecmisi, dbo.fn_OnayYetkisiVarMi, dbo.fn_HastaErisimVarMi
+      parameters:
+        - { $ref: '#/components/parameters/HastaId' }
+        - { name: gun, in: query, schema: { type: integer, minimum: 1, maximum: 30, default: 7 } }
+      responses:
+        '200': { description: Durum, content: { application/json: { schema: { $ref: '#/components/schemas/YakinDurum' } } } }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+  /api/yakin/hasta/{hastaId}/yakinlar:
+    get:
+      tags: [Yakin]
+      x-durum: HAZIR
+      summary: Yakınlar ve yetki matrisi (onay modu dahil)
+      x-sql: dbo.fn_YakinYetkiMatrisi, dbo.fn_YakinYonetimYetkisi, dbo.fn_IlacEklemeYetkisi
       parameters: [ { $ref: '#/components/parameters/HastaId' } ]
-      responses: { '200': { description: Yakınlar ve onay modu } }
+      responses:
+        '200': { description: Matris, content: { application/json: { schema: { $ref: '#/components/schemas/YakinMatrisi' } } } }
+        '403': { $ref: '#/components/responses/Hata' }
+    post:
+      tags: [Yakin]
+      x-durum: HAZIR
+      summary: Hasta (veya yönetici yakın / veli) yakın ekler
+      x-sql: dbo.sp_HastaYakinEkle
+      parameters: [ { $ref: '#/components/parameters/HastaId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eposta, iliski]
+              properties:
+                eposta: { type: string, example: mehmet@eilac.local, description: Yakının kayıtlı e-postası }
+                iliski: { type: string, enum: [ES, EBEVEYN, COCUK, KARDES, BAKICI, DIGER] }
+                onayYetkisi: { type: boolean, default: false, description: İlacı "içti" olarak işaretleyebilir (onay moduna göre) }
+                ilacEklemeYetkisi: { type: boolean, default: false }
+                yakinYonetimYetkisi: { type: boolean, default: false, description: 'Yakın ekler/çıkarır, onay modunu değiştirir (veli / vasi)' }
+                bildirimAlir: { type: boolean, default: true }
+      responses:
+        '201': { description: Eklendi, content: { application/json: { schema: { type: object, properties: { hastaYakinId: { type: integer }, mesaj: { type: string } } } } } }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+        '409': { $ref: '#/components/responses/Hata' }
+  /api/yakin/hasta/{hastaId}/yakinlar/{yakinKullaniciId}:
+    patch:
+      tags: [Yakin]
+      x-durum: HAZIR
+      x-sql: dbo.sp_HastaYakinGuncelle
+      parameters:
+        - { $ref: '#/components/parameters/HastaId' }
+        - { name: yakinKullaniciId, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                iliski: { type: string, enum: [ES, EBEVEYN, COCUK, KARDES, BAKICI, DIGER] }
+                onayYetkisi: { type: boolean }
+                ilacEklemeYetkisi: { type: boolean }
+                yakinYonetimYetkisi: { type: boolean }
+                bildirimAlir: { type: boolean }
+      responses:
+        '200': { description: Güncellendi }
+        '409': { description: Hesapsız hastanın son velisi veya onay modu kuralı (KURAL_IHLALI) }
+    delete:
+      tags: [Yakin]
+      x-durum: HAZIR
+      description: Yönetim yetkilisi çıkarır veya yakın kendini listeden çıkarır.
+      x-sql: dbo.sp_HastaYakinKaldir
+      parameters:
+        - { $ref: '#/components/parameters/HastaId' }
+        - { name: yakinKullaniciId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Çıkarıldı }
+        '409': { description: Hesapsız hastanın son velisi çıkarılamaz (KURAL_IHLALI) }
+  /api/yakin/hasta/{hastaId}/onay-modu:
+    put:
+      tags: [Yakin]
+      x-durum: HAZIR
+      summary: Dozu kim "içti" işaretler
+      description: HASTA yalnız hasta; YAKIN yalnız onay yetkili yakın; ORTAK ikisi; KRITIKTE_YAKIN hasta, 30 dk gecikmede yakın da. Hesapsız hasta yalnız YAKIN olabilir.
+      x-sql: dbo.sp_HastaOnayModuGuncelle
+      parameters: [ { $ref: '#/components/parameters/HastaId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [onayModu], properties: { onayModu: { type: string, enum: [HASTA, YAKIN, ORTAK, KRITIKTE_YAKIN] } } }
+      responses:
+        '200': { description: Güncellendi }
+        '409': { $ref: '#/components/responses/Hata' }
+  /api/yakin/hasta/{hastaId}/ilaclar:
+    get:
+      tags: [Yakin]
+      x-durum: HAZIR
+      summary: Etkin ilaçlar (doktor reçetesi ve hasta / yakın eklemeleri, kim eklediği ile)
+      parameters: [ { $ref: '#/components/parameters/HastaId' } ]
+      responses: { '200': { description: Liste } }
+    post:
+      tags: [Yakin]
+      x-durum: HAZIR
+      summary: Hasta veya ilaç ekleme yetkili yakın ilaç ekler; doz planı hemen üretilir
+      x-sql: dbo.sp_KendiIlacimiEkle, dbo.sp_DozPlaniOlustur
+      parameters: [ { $ref: '#/components/parameters/HastaId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gunlukDozSayisi, saatler, bitisTarihi, toplamAdet]
+              description: ilacId veya barkod (kameradan okunan) verilmelidir.
+              properties:
+                ilacId: { type: integer }
+                barkod: { type: string, pattern: '^[0-9]{8,14}$' }
+                dozMiktari: { type: number, default: 1, minimum: 0.01, maximum: 20 }
+                gunlukDozSayisi: { type: integer, minimum: 1, maximum: 8 }
+                saatler: { type: array, items: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }, example: ['09:00', '21:00'] }
+                baslangicTarihi: { type: string, format: date, description: Varsayılan bugün }
+                bitisTarihi: { type: string, format: date }
+                toplamAdet: { type: integer, minimum: 1 }
+                kritikStokAdet: { type: integer, default: 5 }
+                minDozAraligiDk: { type: integer, minimum: 30, maximum: 1440, description: Verilmezse saatlerden hesaplanır }
+                notlar: { type: string, maxLength: 500 }
+      responses:
+        '201': { description: Eklendi, content: { application/json: { schema: { type: object, properties: { receteId: { type: integer }, receteKalemId: { type: integer }, eklenenDoz: { type: integer }, mesaj: { type: string } } } } } }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+  /api/asi/saglik:
+    get:
+      tags: [Asi]
+      x-durum: HAZIR
+      security: []
+      responses: { '200': { description: OK / hazir }, '503': { description: VERITABANI_YOK } }
+  /api/asi/takvim:
+    get:
+      tags: [Asi]
+      x-durum: HAZIR
+      security: []
+      summary: Ulusal Çocukluk Dönemi Aşılama Takvimi 2026 ve erişkin aşı önerileri
+      responses: { '200': { description: 'Takvim (dönemler, aşılar, düz tablo, erişkin önerileri)' } }
+  /api/asi/cocuklarim:
+    get:
+      tags: [Asi]
+      x-durum: HAZIR
+      summary: Ebeveynin takip ettiği 18 yaş altı kişiler, aşı özeti ve uyarılarla
+      x-sql: dbo.sp_AsiTakvimiOlustur, dbo.vw_AsiTakvimiDetay
+      responses: { '200': { description: Liste } }
+  /api/asi/hasta/{hastaId}:
+    get:
+      tags: [Asi]
+      x-durum: HAZIR
+      summary: Çocuğun aşı takvimi dönemlere göre (YAPILDI / YAKLASIYOR / GECIKTI / PLANLANDI); 18+ için erişkin önerileri
+      x-sql: dbo.sp_AsiTakvimiOlustur, dbo.vw_AsiTakvimiDetay, dbo.fn_HastaErisimVarMi
+      parameters: [ { $ref: '#/components/parameters/HastaId' } ]
+      responses:
+        '200': { description: 'tur=COCUK (ozet, uyarilar, donemler) veya tur=ERISKIN (oneriler)' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+  /api/asi/hasta/{hastaId}/asi/{asiKaydiId}/uygulandi:
+    post:
+      tags: [Asi]
+      x-durum: HAZIR
+      x-sql: dbo.sp_AsiUygulandiIsaretle, dbo.fn_AsiYazmaYetkisi
+      parameters:
+        - { $ref: '#/components/parameters/HastaId' }
+        - { name: asiKaydiId, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uygulananTarih]
+              properties:
+                uygulananTarih: { type: string, format: date, description: Bugün veya öncesi; doğumdan önce olamaz }
+                kurum: { type: string, maxLength: 120, example: Kadıköy ASM }
+      responses:
+        '200': { description: Kaydedildi }
+        '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '409': { description: Zaten uygulandı (KURAL_IHLALI) }
+  /api/asi/hasta/{hastaId}/asi/{asiKaydiId}/geri-al:
+    post:
+      tags: [Asi]
+      x-durum: HAZIR
+      x-sql: dbo.sp_AsiGeriAl
+      parameters:
+        - { $ref: '#/components/parameters/HastaId' }
+        - { name: asiKaydiId, in: path, required: true, schema: { type: integer } }
+      responses: { '200': { description: PLANLANDI veya GECIKTI durumuna döndü } }
+  /api/asi/yonetim/bildirim-uret:
+    post:
+      tags: [Asi]
+      x-durum: HAZIR
+      summary: Aşı hatırlatmalarını hemen üret (ADMIN; servis ASI_ZAMANLAYICI_DK aralığında kendisi çalıştırır)
+      x-sql: dbo.sp_AsiBildirimleriUret
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { bildirimSayisi: { type: integer } } } } } }
+        '403': { $ref: '#/components/responses/Hata' }
+  /api/ilac-tanima/saglik:
+    get:
+      tags: [IlacTanima]
+      x-durum: HAZIR
+      security: []
+      responses: { '200': { description: 'OK; ai: hazir | kapali' }, '503': { description: VERITABANI_YOK } }
+  /api/ilac-tanima/kamera:
+    get:
+      tags: [IlacTanima]
+      x-durum: HAZIR
+      security: []
+      summary: Kamera ile ilaç tanıma ve sesli özet sayfası (HTML; giriş sayfanın içinde yapılır)
+      responses: { '200': { description: text/html } }
+  /api/ilac-tanima/barkod/{barkod}:
+    get:
+      tags: [IlacTanima]
+      x-durum: HAZIR
+      x-sql: dbo.Ilac, dbo.IlacTanimaLog
+      parameters:
+        - { name: barkod, in: path, required: true, schema: { type: string, pattern: '^[0-9]{8,14}$' } }
+      responses:
+        '200': { description: İlaç, content: { application/json: { schema: { $ref: '#/components/schemas/TanimaSonucu' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+  /api/ilac-tanima/oku:
+    post:
+      tags: [IlacTanima]
+      x-durum: HAZIR
+      summary: Kameranın okuduğu ham metin (düz barkod veya GS1 karekod)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [kod], properties: { kod: { type: string, maxLength: 200, example: '010869953609011521SERI00117281231' } } }
+      responses:
+        '200': { description: İlaç + seri no / SKT / parti + uyarılar, content: { application/json: { schema: { $ref: '#/components/schemas/TanimaSonucu' } } } }
+        '404': { $ref: '#/components/responses/Hata' }
+        '422': { description: İlaç kodu değil (TANINAMADI) }
+  /api/ilac-tanima/gorsel:
+    post:
+      tags: [IlacTanima]
+      x-durum: HAZIR
+      summary: Fotoğraftan tanıma (barkod rakamları / karekod yazısı / ilaç adı) - AI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gorsel]
+              properties:
+                gorsel: { type: string, description: 'data:image/jpeg;base64,... veya düz base64 (en çok 5 MB)' }
+                mimeType: { type: string, enum: [image/jpeg, image/png, image/webp, image/gif], description: Düz base64 için zorunlu }
+      responses:
+        '200': { description: 'eslesme: BARKOD | AD | ADAYLAR | YOK' }
+        '415': { description: DESTEKLENMEYEN_GORSEL }
+        '422': { description: Fotoğrafta ilaç yok (TANINAMADI) }
+        '502': { description: AI_HATASI }
+        '503': { description: AI_KAPALI }
+  /api/ilac-tanima/ara:
+    get:
+      tags: [IlacTanima]
+      x-durum: HAZIR
+      parameters:
+        - { name: ad, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 60 } }
+      responses: { '200': { description: En çok 10 ilaç } }
+  /api/ilac-tanima/ilac/{ilacId}/ozet:
+    get:
+      tags: [IlacTanima]
+      x-durum: HAZIR
+      summary: Resmi prospektüsün sade özeti + sesli okuma metni
+      description: |
+        Kaynak önceliği: dbo.ProspektusBelge (TİTCK KT/KÜB tam metni) > dbo.Prospektus (kayıtlı özet alanları).
+        AI yalnız kaynak metindeki bilgileri kullanır; çıktı JSON olarak doğrulanır, sesliMetin sabit kalıpla üretilir.
+        Önbellek anahtarı kaynak SHA-256 + model (dbo.ProspektusOzet). AI kapalı veya hatalıysa kayıtlı alanlar gösterilir.
+      x-sql: dbo.ProspektusBelge, dbo.Prospektus, dbo.ProspektusOzet
+      parameters:
+        - { name: ilacId, in: path, required: true, schema: { type: integer } }
+        - { name: yenile, in: query, schema: { type: boolean }, description: Yalnız ADMIN }
+      responses:
+        '200': { description: Özet, content: { application/json: { schema: { $ref: '#/components/schemas/ProspektusOzeti' } } } }
+        '404': { description: ILAC_BULUNAMADI veya PROSPEKTUS_YOK }
+        '503': { description: 'AI_KAPALI (yalnız tam metin var, AI kapalı)' }
+  /api/ilac-tanima/yonetim/ilac/{ilacId}/belge:
+    put:
+      tags: [IlacTanima]
+      x-durum: HAZIR
+      summary: Resmi KT / KÜB metnini yükle (ADMIN)
+      x-sql: dbo.sp_ProspektusBelgeKaydet
+      parameters: [ { name: ilacId, in: path, required: true, schema: { type: integer } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [metin]
+              properties:
+                belgeTuru: { type: string, enum: [KT, KUB], default: KT }
+                metin: { type: string, minLength: 50 }
+                kaynakUrl: { type: string, pattern: '^https://' }
+                belgeTarihi: { type: string, format: date }
+      responses:
+        '200': { description: Kaydedildi }
+        '403': { $ref: '#/components/responses/Hata' }
   /api/ilacradar/wsdl:
     get:
       tags: [IlacRadar]
@@ -656,6 +967,133 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Hata' }
   schemas:
+    YakinHastaOzeti:
+      type: object
+      properties:
+        hastaId: { type: integer }
+        adSoyad: { type: string }
+        yas: { type: integer }
+        onayModu: { type: string, enum: [HASTA, YAKIN, ORTAK, KRITIKTE_YAKIN] }
+        taraf: { type: string, enum: [HASTA, YAKIN] }
+        iliski: { type: string, nullable: true }
+        benimYetkilerim:
+          type: object
+          properties:
+            dozOnay: { type: string, enum: [EVET, HAYIR, GECIKMEDE] }
+            ilacEkler: { type: boolean }
+            yakinYonetir: { type: boolean }
+        uyumYuzdesi30Gun: { type: number, nullable: true }
+        bugun:
+          type: object
+          properties:
+            toplam: { type: integer }
+            icti: { type: integer }
+            gecIcti: { type: integer }
+            icmedi: { type: integer }
+            geciken: { type: integer }
+            bekleyen: { type: integer }
+            metin: { type: string, example: 'Bugün 4 dozdan 1 tanesi içildi, 1 doz gecikti, 1 doz kaçırıldı, 1 doz bekliyor.' }
+    YakinDurum:
+      type: object
+      properties:
+        hasta: { type: object }
+        bugun: { type: string, format: date }
+        ozet: { type: object }
+        uyarilar: { type: array, items: { type: object, properties: { kod: { type: string, enum: [DOZ_KACIRILDI, DOZ_GECIKTI] }, seviye: { type: string }, dozId: { type: integer }, mesaj: { type: string } } } }
+        dozlar:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Doz'
+              - type: object
+                properties:
+                  etiket: { type: object, properties: { kod: { type: string, enum: [ICTI, GEC_ICTI, ICMEDI, GECIKTI, BEKLIYOR, ATLANDI, IPTAL] }, metin: { type: string } } }
+                  isaretleyen: { type: object, nullable: true, properties: { kullaniciId: { type: integer }, adSoyad: { type: string }, kendisiMi: { type: boolean } } }
+                  onaylayabilirMi: { type: boolean }
+        gecmis: { type: array, items: { type: object } }
+        uyumYuzdesi30Gun: { type: number, nullable: true }
+    YakinMatrisi:
+      type: object
+      properties:
+        hastaId: { type: integer }
+        onayModu: { type: string }
+        onayModuAciklama: { type: string }
+        hesabiVarMi: { type: boolean }
+        benimYetkilerim: { type: object }
+        matris:
+          type: array
+          items:
+            type: object
+            properties:
+              taraf: { type: string, enum: [HASTA, YAKIN] }
+              kullaniciId: { type: integer }
+              iliski: { type: string, nullable: true }
+              adSoyad: { type: string }
+              eposta: { type: string, description: Yönetim yetkisi yoksa başkalarınınki maskeli }
+              dozOnay: { type: string, enum: [EVET, HAYIR, GECIKMEDE] }
+              gorur: { type: boolean }
+              ilacEkler: { type: boolean }
+              yakinYonetir: { type: boolean }
+              bildirimAlir: { type: boolean }
+    TanimaSonucu:
+      type: object
+      properties:
+        okunan:
+          type: object
+          properties:
+            tur: { type: string, enum: [BARKOD, KAREKOD] }
+            gtin: { type: string }
+            barkod: { type: string }
+            seriNo: { type: string }
+            partiNo: { type: string }
+            sonKullanmaTarihi: { type: string, format: date }
+            kontrolHanesiGecerli: { type: boolean }
+        ilac: { $ref: '#/components/schemas/TaninanIlac' }
+        uyarilar: { type: array, items: { type: object, properties: { kod: { type: string, enum: [SKT_GECMIS, SKT_YAKLASIYOR, KONTROL_HANESI] }, seviye: { type: string }, mesaj: { type: string } } } }
+        ozetYolu: { type: string, example: /api/ilac-tanima/ilac/4/ozet }
+    TaninanIlac:
+      type: object
+      properties:
+        ilacId: { type: integer }
+        barkod: { type: string }
+        ad: { type: string }
+        etkenMadde: { type: string }
+        atcKodu: { type: string, nullable: true }
+        form: { type: string }
+        doz: { type: string, nullable: true }
+        uretici: { type: string, nullable: true }
+        receteTuru: { type: string }
+        aktifMi: { type: boolean }
+        prospektusVar: { type: boolean }
+        resmiBelgeVar: { type: boolean }
+    ProspektusOzeti:
+      type: object
+      properties:
+        ilac: { $ref: '#/components/schemas/TaninanIlac' }
+        kaynak:
+          type: object
+          properties:
+            tur: { type: string, enum: [KT, KUB, PROSPEKTUS_OZETI] }
+            aciklama: { type: string }
+            url: { type: string, nullable: true }
+            tarih: { type: string, nullable: true }
+            kisaltildi: { type: boolean }
+            sha256: { type: string }
+        ozet:
+          type: object
+          properties:
+            neIcinKullanilir: { type: string, nullable: true }
+            nasilKullanilir: { type: string, nullable: true }
+            acTok: { type: string, enum: [AC, TOK, FARKETMEZ, BELIRTILMEMIS] }
+            onemliUyarilar: { type: array, items: { type: string } }
+            sikYanEtkiler: { type: array, items: { type: string } }
+            kimlerKullanmamali: { type: array, items: { type: string } }
+            hemenDoktoraBasvurun: { type: array, items: { type: string } }
+            etkilesimler: { type: array, items: { type: string } }
+            saklama: { type: string, nullable: true }
+        sesliMetin: { type: string, description: İstemci Web Speech API (tr-TR) ile okur }
+        uyari: { type: string }
+        uretim: { type: object, properties: { yontem: { type: string, enum: [AI, KURAL] }, model: { type: string, nullable: true }, onbellek: { type: boolean }, not: { type: string } } }
     Randevu:
       type: object
       properties:
@@ -669,14 +1107,14 @@ components:
         doktorId: { type: integer, nullable: true }
         doktorAdSoyad: { type: string, nullable: true }
         brans: { type: string, nullable: true }
-        kurum: { type: string, nullable: true, description: Randevuda hastane, kontrol tarihinde doktorun kurumu }
+        kurum: { type: string, nullable: true, description: 'Randevuda hastane, kontrol tarihinde doktorun kurumu' }
         tarih: { type: string, format: date, example: '2026-12-31' }
         saat: { type: string, nullable: true, example: '10:30' }
         kalanGun: { type: integer }
         durum: { type: string, enum: [PLANLANDI, YAKLASIYOR, GECTI, IPTAL, TAMAMLANDI] }
         raporluMu: { type: boolean, nullable: true }
         notlar: { type: string, nullable: true }
-        kaynak: { type: string, enum: [HASTA, YAKIN, DOKTOR, ADMIN, ORNEK, RECETE], description: Kaydı kimin girdiği. RECETE, reçetedeki kontrol tarihidir. }
+        kaynak: { type: string, enum: [HASTA, YAKIN, DOKTOR, ADMIN, ORNEK, RECETE], description: 'Kaydı kimin girdiği. RECETE, reçetedeki kontrol tarihidir.' }
         kaydedenKullaniciId: { type: integer, nullable: true }
         iptalEdilebilir: { type: boolean, description: Planlanmış ve tarihi geçmemiş randevu kayıtlarında true. Kullanıcının iptal yetkisi ayrıca denetlenir. }
     Hata:
@@ -687,7 +1125,7 @@ components:
         status: { type: integer }
         error: { type: string }
         requestId: { type: string }
-        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, SUNUCU_HATASI; Takip: GECERSIZ_ISTEK, KIMLIK_YOK, YETKI_YOK, HASTA_BULUNAMADI, RECETE_BULUNAMADI, BILDIRIM_BULUNAMADI, KURAL_IHLALI, VERITABANI_YOK, SUNUCU_HATASI). Doz uçları gRPC köprüsü üzerinden Spring standart gövdesiyle döner.' }
+        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, SUNUCU_HATASI; Takip: GECERSIZ_ISTEK, KIMLIK_YOK, YETKI_YOK, HASTA_BULUNAMADI, RECETE_BULUNAMADI, BILDIRIM_BULUNAMADI, KURAL_IHLALI, VERITABANI_YOK, SUNUCU_HATASI; Yakin: + YAKIN_BULUNAMADI, KULLANICI_BULUNAMADI, ILAC_BULUNAMADI, ZATEN_YAKIN; Asi: + ASI_BULUNAMADI; IlacTanima: GECERSIZ_BARKOD, ILAC_BULUNAMADI, PROSPEKTUS_YOK, DESTEKLENMEYEN_GORSEL, TANINAMADI, AI_HATASI, AI_KAPALI). Doz uçları gRPC köprüsü üzerinden Spring standart gövdesiyle döner.' }
         mesaj: { type: string }
     GirisIstek:
       type: object

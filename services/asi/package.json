@@ -1,0 +1,13 @@
+{
+  "name": "@eilac/asi",
+  "private": true,
+  "type": "module",
+  "description": "Cocuk Asi Takvimi ve Takip Servisi (HTTP/JSON, gateway yolu /api/asi/**)",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "mssql": "^12.8.4"
+  }
+}
