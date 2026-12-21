@@ -37,7 +37,7 @@ INSERT INTO dbo.EtkenMadde (Ad, AtcKodu) VALUES
  (N'Metformin', 'A10BA02'), (N'Ramipril', 'C09AA05'), (N'Parasetamol', 'N02BE01'), (N'Amoksisilin', 'J01CA04');
 
 INSERT INTO dbo.Ilac (Barkod, Ad, EtkenMaddeId, Form, Doz, Uretici, ReceteTuru) VALUES
- ('8699536090115', N'Glifor 1000 mg',      1, 'TABLET', N'1000 mg', N'Bilim İlaç', 'NORMAL'),
+ ('8699569090717', N'Glifor 1000 mg',      1, 'TABLET', N'1000 mg', N'Bilim İlaç', 'NORMAL'),
  ('8699525095015', N'Glukofen 1000 mg',    1, 'TABLET', N'1000 mg', N'Merck',      'NORMAL'),
  ('8699540090019', N'Delix 5 mg',          2, 'TABLET', N'5 mg',    N'Sanofi',     'NORMAL'),
  ('8699514010103', N'Parol 500 mg',        3, 'TABLET', N'500 mg',  N'Atabay',     'RECETESIZ'),

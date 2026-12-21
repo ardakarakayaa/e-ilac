@@ -81,7 +81,7 @@ Yanit (ozet): `<eczaneler><eczane><eczaneKodu>ECZ-34-001</eczaneKodu><ad>Moda Ec
 Ayirt (`hastaId` zorunlu, `adet` istege bagli; ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` durumunda yazilir, en fazla 60 dk):
 
 ```xml
-<Ayirt xmlns="http://eilac.local/ilacradar"><barkod>8699536090115</barkod><eczaneKodu>ECZ-06-001</eczaneKodu><adet>1</adet><hastaId>1</hastaId></Ayirt>
+<Ayirt xmlns="http://eilac.local/ilacradar"><barkod>8699569090717</barkod><eczaneKodu>ECZ-06-001</eczaneKodu><adet>1</adet><hastaId>1</hastaId></Ayirt>
 ```
 
 AyirtmaDurum ve AyirtmaIptal (`ayirtmaKodu` ve sahibi `hastaId`; baska hastanin ayirtmasi `AYIRTMA_BULUNAMADI` doner):
@@ -103,10 +103,10 @@ Hata ornegi (HTTP 500, SOAP 1.1 geregi): `<soap:Fault><faultcode>soap:Client</fa
 
 ```bash
 curl "http://127.0.0.1:4003/stok?barkod=8699525095015&il=Istanbul"
-curl "http://127.0.0.1:4003/stok?barkod=8699536090115&il=Istanbul&ilce=Kadikoy"   # stok yok -> talep kaydi
+curl "http://127.0.0.1:4003/stok?barkod=8699569090717&il=Istanbul&ilce=Kadikoy"   # stok yok -> talep kaydi
 curl "http://127.0.0.1:4003/muadil?barkod=8699514010103&il=Ankara"
 curl -X POST http://127.0.0.1:4003/ayirt -H "Content-Type: application/json" \
-  -d '{"barkod":"8699536090115","eczaneKodu":"ECZ-06-001","adet":1,"hastaId":1}'
+  -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","adet":1,"hastaId":1}'
 curl "http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D?hastaId=1"
 curl -X POST http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D/iptal -H "Content-Type: application/json" -d '{"hastaId":1}'
 curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
@@ -115,7 +115,7 @@ curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
 `POST /ayirt` basarida `201` doner:
 
 ```json
-{"ayirtmaKodu":"AYR-1A2B3C4D","durum":"BEKLIYOR","eczaneKodu":"ECZ-06-001","barkod":"8699536090115","adet":1,
+{"ayirtmaKodu":"AYR-1A2B3C4D","durum":"BEKLIYOR","eczaneKodu":"ECZ-06-001","barkod":"8699569090717","adet":1,
  "baslangicZamani":"2026-12-06T12:59:03Z","bitisZamani":"2026-12-06T13:59:03Z","sureDakika":60}
 ```
 
