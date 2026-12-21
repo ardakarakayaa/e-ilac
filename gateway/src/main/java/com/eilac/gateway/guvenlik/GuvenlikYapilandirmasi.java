@@ -48,7 +48,7 @@ public class GuvenlikYapilandirmasi {
                 .authorizeExchange(a -> a
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
                         .pathMatchers(acikYollar.toArray(String[]::new)).permitAll()
-                        .pathMatchers("/api/doz/uyarilar/**", "/actuator/**").hasRole("ADMIN")
+                        .pathMatchers("/api/doz/uyarilar/**", "/api/takip/yonetim/**", "/actuator/**").hasRole("ADMIN")
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(jwtDonusturucu())))
                 .build();

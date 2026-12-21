@@ -1,6 +1,7 @@
 // e-İlaç veritabanını MS SQL Server üzerinde sıfırdan kurar (sqlcmd gerekir).
-//   npm run db:kur              -> 00..08 + 10 (TİTCK ilaç kataloğu şeması) scriptleri + (MSSQL_APP_PASSWORD doluysa) 90 + 09 doğrulama
-//   npm run db:dogrula          -> yalnız 09_dogrulama.sql
+//   npm run db:kur              -> 00..08 + 10 (TİTCK ilaç kataloğu şeması) + 11 (doz hatırlatıcı / raporlu takip) scriptleri
+//                                  + (MSSQL_APP_PASSWORD doluysa) 90 + 09 ve 12 doğrulama
+//   npm run db:dogrula          -> yalnız 09_dogrulama.sql ve 12_dogrulama_doz_takip.sql
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -42,17 +43,19 @@ function calistir(dosya, ekArgs = []) {
   }
 }
 
+const dogrulama = ['09_dogrulama.sql', '12_dogrulama_doz_takip.sql']
+
 if (process.argv.includes('--yalniz-dogrula')) {
-  calistir('09_dogrulama.sql')
+  for (const dosya of dogrulama) calistir(dosya)
   process.exit(0)
 }
 
 const kurulum = fs
   .readdirSync(dbKlasor)
-  .filter((f) => /^(0[0-8]|10)_.+\.sql$/.test(f))
+  .filter((f) => /^(0[0-8]|1[01])_.+\.sql$/.test(f))
   .sort()
 
 for (const dosya of kurulum) calistir(dosya)
 if (env.MSSQL_APP_PASSWORD) calistir('90_uygulama_login.sql', ['-v', `UYGULAMA_SIFRE=${env.MSSQL_APP_PASSWORD}`])
-calistir('09_dogrulama.sql')
+for (const dosya of dogrulama) calistir(dosya)
 console.log('\nEIlacDB kuruldu ve doğrulandı.')

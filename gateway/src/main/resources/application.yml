@@ -38,6 +38,7 @@ eilac:
   # Yeni servis = yeni kayıt. HTTP/SOAP kayıtları otomatik route olur; GRPC için köprü controller'ı gerekir.
   # registry/hizmetler.json ile tutarlı tutun.
   servisler:
+    # Akıllı doz hatırlatıcı ve geç doz kaydırma. REST->gRPC köprüsü: doz/DozController.java
     doz:
       sahip: Osman
       protokol: GRPC
@@ -64,6 +65,17 @@ eilac:
       herkese-acik:
         - /api/ilacradar/wsdl
         - /api/ilacradar/saglik
+    # Raporlu ilaç ve doktor takibi + bildirim kutusu (HTTP/JSON). /api/takip/yonetim/** ADMIN ister (GuvenlikYapilandirmasi).
+    # Aşı, vital ve yakın uçları (/api/takip/hasta/{id}/asilar|vitaller|yakinlar) henüz PLANNED; servis 404 döner.
+    takip:
+      sahip: Osman
+      protokol: HTTP
+      uri: ${TAKIP_URL:http://127.0.0.1:4004}
+      yol: /api/takip/**
+      onek-kirp: 2
+      zaman-asimi-ms: 5000
+      herkese-acik:
+        - /api/takip/saglik
     # Hazır dış API (ücretsiz, anahtarsız): ilaç etiket/prospektüs verisi. JWT dışarı iletilmez.
     openfda:
       sahip: Ortak (Sıla - prospektüs)

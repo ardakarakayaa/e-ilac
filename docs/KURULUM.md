@@ -34,7 +34,10 @@ cp .env.example .env
 | `CORS_IZINLI_ORIGINLER` | Frontend adresi (varsayilan `http://localhost:5173`) |
 | `RATE_LIMIT_DAKIKA_BASINA` | Istemci basina dakikalik istek siniri |
 | `DOZ_GRPC_ADRES`, `PROSPEKTUS_URL`, `ILACRADAR_URL`, `OPENFDA_URL` | Gateway'in servis adresleri (`registry/hizmetler.json` ile ayni) |
-| `DOZ_GRPC_PORT`, `PROSPEKTUS_PORT`, `RADAR_PORT` | Servislerin dinledigi portlar |
+| `DOZ_GRPC_PORT`, `PROSPEKTUS_PORT`, `RADAR_PORT`, `TAKIP_PORT` | Servislerin dinledigi portlar |
+| `TAKIP_URL` | Gateway'in takip servisi adresi |
+| `DOZ_ZAMANLAYICI_SN`, `DOZ_HATIRLATMA_ONCE_DK`, `DOZ_TOLERANS_DK`, `DOZ_UYARI_ARALIGI_DK`, `DOZ_MAX_UYARI` | Akilli doz hatirlatici ayarlari (bkz. `services/doz/README.md`) |
+| `TAKIP_ZAMANLAYICI_DK` | Rapor/kontrol bildirim turu araligi (dakika) |
 
 Varsayilan instance kullaniyorsaniz (`.env.example` named instance `MSSQLSERVER01` varsayar):
 - `MSSQL_SERVER=localhost` yazin.
@@ -68,8 +71,8 @@ Yerel kurulumda TCP/IP protokolu varsayilan olarak **kapali** olabilir (yalniz S
 Kurulum ve dogrulama:
 
 ```bash
-npm run db:kur        # database/00..08 + 10 (10_titck_ilac_katalogu.sql) + (MSSQL_APP_PASSWORD doluysa) 90 + 09 dogrulama
-npm run db:dogrula    # yalniz 09_dogrulama.sql
+npm run db:kur        # database/00..08 + 10 + 11 (doz hatirlatici / raporlu takip) + (MSSQL_APP_PASSWORD doluysa) 90 + 09 ve 12 dogrulama
+npm run db:dogrula    # yalniz 09_dogrulama.sql ve 12_dogrulama_doz_takip.sql
 ```
 
 ## 4) Gateway'i Calistirma
@@ -92,13 +95,14 @@ Kontrol: `GET http://localhost:8080/api/health` (herkese acik). Testler: `cd gat
 | Doz (gRPC) | 50051 (`DOZ_GRPC_PORT`) | `cd services/doz && npm start` |
 | Prospektus (HTTP) | 4002 (`PROSPEKTUS_PORT`) | `cd services/prospektus && npm start` |
 | IlacRadar (SOAP) | 4003 (`RADAR_PORT`) | `cd services/ilac-radar && npm start` |
+| Takip (HTTP) | 4004 (`TAKIP_PORT`) | `cd services/takip && npm start` |
 | Frontend (Vite) | 5173 (Vite varsayilani, `CORS_IZINLI_ORIGINLER` ile ayni) | planned: su an yalniz `frontend/package.json` var, kaynak kod yok |
 
 Not: `services/ilac-radar` `.env` dosyasini okumaz (dotenv kullanmaz); `RADAR_PORT` degerini ortam degiskeni olarak verin. Node servislerinin bagimliliklari icin ilgili klasorde once `npm install` gerekir. `services/gateway/` eski Node gecis artefaktidir, kullanilmaz (bkz. `docs/README_ARCHITECTURE.md`).
 
 ## 6) Eski PostgreSQL Blogu (GECICI)
 
-`.env.example` icindeki `DATABASE_URL` ve `PG*` degiskenleri geciciridir. `services/doz`, `services/prospektus` ve `services/gateway` (eski Node) hala `pg` ile baglanir. Ilgili servis sahipleri MS SQL'e gecince blok kaldirilacaktir. Bu servisleri DB ile denemek gerekirse:
+`.env.example` icindeki `DATABASE_URL` ve `PG*` degiskenleri geciciridir. `services/prospektus` ve `services/gateway` (eski Node) hala `pg` ile baglanir. `services/doz` ve `services/takip` MS SQL kullanir (uygulama login'i `eilac_app`; IlacRadar ile ayni `MSSQL_*` degiskenleri ve kok `.env`). Ilgili servis sahipleri MS SQL'e gecince blok kaldirilacaktir. Bu servisleri DB ile denemek gerekirse:
 
 ```bash
 docker compose --profile legacy-postgres up -d postgres
@@ -115,6 +119,6 @@ Yeni kod MS SQL uzerine yazilir; PostgreSQL'e bagimlilik eklemeyin.
 - **`eilac_app` login olusmuyor / giris yapilamiyor:** SQL Server "Mixed Mode" (SQL Server and Windows Authentication) acik olmali; degistirdikten sonra servisi yeniden baslatin. `MSSQL_APP_PASSWORD` dolu degilse login olusturulmaz.
 - **`sqlcmd calistirilamadi`:** SQL Server komut satiri araclarini kurun ve PATH'e ekleyin (`winget install Microsoft.Sqlcmd`).
 - **Konsolda Turkce karakterler `�` gorunuyor** (ornegin `db:dogrula` ciktisinda `�stanbul`): Windows konsolunun kod sayfasi kaynaklidir, veri bozuk degildir. `db:kur` ciktisi ve veritabani icindeki veri dogrudur.
-- **Port cakismasi:** 8080, 4002, 4003, 50051, 1433 baska uygulamada olabilir. `.env` icindeki ilgili port degiskenini degistirin; servis adresi degiskenlerini de (`PROSPEKTUS_URL` vb.) birlikte guncelleyin. Port degisirse `registry/hizmetler.json` ile uyum icin ekibe haber verin. Docker icin PostgreSQL 5433, SQL Server 1433 kullanir.
+- **Port cakismasi:** 8080, 4002, 4003, 4004, 50051, 1433 baska uygulamada olabilir. `.env` icindeki ilgili port degiskenini degistirin; servis adresi degiskenlerini de (`PROSPEKTUS_URL` vb.) birlikte guncelleyin. Port degisirse `registry/hizmetler.json` ile uyum icin ekibe haber verin. Docker icin PostgreSQL 5433, SQL Server 1433 kullanir.
 - **Gateway `JWT_SECRET en az 32 byte olmalidir` ile aciliyor:** `.env` olusturulmamis veya `JWT_SECRET` kisa.
 - **`./mvnw: Permission denied` (Linux/macOS):** `chmod +x gateway/mvnw`.
