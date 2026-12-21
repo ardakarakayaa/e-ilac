@@ -58,7 +58,8 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
   it('ilac, eczane ve muadil dbo tablolarindan/fn_MuadilIlaclar dan gelir', async () => {
     const ilac = await depo.ilacBul(GLIFOR)
     assert.equal(ilac.etkenMadde, 'Metformin')
-    assert.deepEqual((await depo.muadilleriBul(ilac.ilacId)).map((m) => m.barkod), [GLUKOFEN])
+    // TİTCK kataloğu yüklüyken aynı etken maddeli başka ürünler de muadil listesine girer.
+    assert.ok((await depo.muadilleriBul(ilac.ilacId)).some((m) => m.barkod === GLUKOFEN))
     const eczane = await depo.eczaneBul('ECZ-34-001')
     assert.equal(eczane.nobetciMi, true)
     assert.equal(eczane.guvenSkoru, 4.8)
@@ -142,7 +143,7 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     const harita = await getir(`/talep-haritasi?il=Istanbul&ilce=${ilce}`)
     assert.equal(harita.govde.talepler.length, 1)
     assert.equal(harita.govde.talepler[0].karsilanmayanSayisi, 1)
-    assert.equal(harita.govde.talepler[0].ilacAd, 'Glifor 1000 mg')
+    assert.match(harita.govde.talepler[0].ilacAd, /^GLIFOR 1000 MG/i)
     // stoklu arama talep yazmaz
     await getir(`/stok?barkod=${GLUKOFEN}&il=Istanbul&ilce=${ilce}`)
     assert.equal((await getir(`/talep-haritasi?il=Istanbul&ilce=${ilce}`)).govde.talepler[0].talepSayisi, 1)
