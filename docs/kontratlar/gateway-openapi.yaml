@@ -41,6 +41,141 @@ paths:
       responses:
         '200': { description: Token sahibi, content: { application/json: { schema: { $ref: '#/components/schemas/Kullanici' } } } }
         '401': { $ref: '#/components/responses/Hata' }
+  /api/auth/hastalar:
+    get:
+      tags: [Kimlik]
+      x-durum: HAZIR
+      x-sql: dbo.fn_KullaniciHastalari, dbo.fn_HastaErisimVarMi
+      description: |
+        Giriş yapan kullanıcının erişebildiği hastalar. Web ve mobil istemci, doz ve takip uçlarında
+        kullanılacak `hastaId` değerini bu listeden alır. `iliski`: KENDISI, YAKIN, DOKTOR, ADMIN.
+      responses:
+        '200':
+          description: Erişilebilir hastalar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kullaniciId: { type: integer }
+                  hastalar:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        hastaId: { type: integer }
+                        ad: { type: string }
+                        soyad: { type: string }
+                        adSoyad: { type: string }
+                        yas: { type: integer }
+                        onayModu: { type: string }
+                        iliski: { type: string, enum: [KENDISI, YAKIN, DOKTOR, ADMIN] }
+        '401': { $ref: '#/components/responses/Hata' }
+        '503': { description: Veritabanına bağlanılamadı }
+  /api/randevular:
+    get:
+      tags: [Takip]
+      x-durum: HAZIR
+      x-sql: dbo.vw_Randevular, dbo.Randevu, dbo.Recete.KontrolTarihi, dbo.fn_HastaErisimVarMi
+      description: |
+        Randevu listesi. `dbo.vw_Randevular` iki kaynağı birlikte döner:
+        - `tur = RANDEVU`: `dbo.Randevu` tablosundaki randevular. Randevu MHRS'de alınır ve `POST /api/randevular` ile kaydedilir.
+        - `tur = KONTROL`: reçetedeki kontrol tarihi (`dbo.Recete.KontrolTarihi`). `PUT /api/takip/recete/{receteId}/kontrol` ile girilir.
+        Web ve mobil istemci aynı ucu kullanır. `hastaId` verilmezse kullanıcının erişebildiği tüm hastaların randevuları döner.
+        Yanıttaki `mhrsUrl`, "MHRS'de randevu al" düğmesinin açacağı adrestir.
+        Durum: PLANLANDI, YAKLASIYOR (7 gün ve altı), GECTI; randevu kayıtlarında ayrıca IPTAL ve TAMAMLANDI.
+        Kontrol satırlarında `randevuId` ve `saat` null, `kaynak` RECETE olur.
+      parameters:
+        - name: hastaId
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Randevu listesi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  hastaId: { type: integer, nullable: true }
+                  mhrsUrl: { type: string, example: 'https://www.mhrs.gov.tr/' }
+                  randevular:
+                    type: array
+                    items: { $ref: '#/components/schemas/Randevu' }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+        '503': { description: Veritabanına bağlanılamadı }
+    post:
+      tags: [Takip]
+      x-durum: HAZIR
+      x-sql: dbo.sp_RandevuEkle, dbo.fn_RandevuYazmaKaynagi, dbo.Randevu
+      description: |
+        MHRS'de alınan randevuyu `dbo.Randevu` tablosuna kaydeder. Kaydeden kullanıcı JWT'den alınır.
+        Yetki ve `kaynak` değeri:
+        - Hasta kendi randevusunu kaydeder (`HASTA`).
+        - Onay yetkili yakın, bağlı olduğu hastanın randevusunu kaydeder (`YAKIN`).
+        - Hastaya reçete yazmış doktor kaydedebilir (`DOKTOR`).
+        - Yönetici tüm hastalar için kaydedebilir (`ADMIN`).
+        Onay yetkisi olmayan yakın ve hastayla ilişkisi olmayan kullanıcı 403 alır.
+        Tarih bugün ile 1 yıl sonrası arasında olmalıdır. Aynı hastanın aynı tarih ve saatte ikinci bir planlanmış randevusu 409 döner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hastaId, tarih, saat, hastane, brans]
+              properties:
+                hastaId: { type: integer, example: 1 }
+                tarih: { type: string, format: date, example: '2027-01-05' }
+                saat: { type: string, example: '09:15' }
+                hastane: { type: string, maxLength: 120, example: Kadıköy Devlet Hastanesi }
+                brans: { type: string, maxLength: 80, example: İç Hastalıkları }
+                doktorId: { type: integer, nullable: true, example: 1, description: Sistemde kayıtlı doktor }
+                doktorAdSoyad: { type: string, nullable: true, maxLength: 130, description: Sistemde kayıtlı olmayan doktorun adı. doktorId verilirse doktor kaydındaki ad kullanılır. }
+                receteId: { type: integer, nullable: true, description: Randevu bir reçeteyle ilgiliyse. Reçete aynı hastaya ait olmalıdır. }
+                notlar: { type: string, nullable: true, maxLength: 500 }
+      responses:
+        '201':
+          description: Kaydedilen randevu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Randevu' }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata', description: Hasta, doktor veya reçete bulunamadı }
+        '409': { $ref: '#/components/responses/Hata', description: Aynı tarih ve saatte planlanmış randevu var }
+        '503': { description: Veritabanına bağlanılamadı }
+  /api/randevular/{randevuId}/iptal:
+    post:
+      tags: [Takip]
+      x-durum: HAZIR
+      x-sql: dbo.sp_RandevuIptal, dbo.fn_RandevuYazmaKaynagi, dbo.Randevu
+      description: |
+        `dbo.Randevu` tablosundaki planlanmış randevuyu iptal eder; kayıt silinmez, durumu IPTAL olur.
+        Yetki, randevu kaydetme yetkisiyle aynıdır. Reçetedeki kontrol tarihi bu uçla iptal edilmez.
+        Zaten iptal edilmiş, tamamlanmış veya geçmiş randevu 409 döner.
+      parameters:
+        - name: randevuId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: İptal edilen randevu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Randevu' }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+        '409': { $ref: '#/components/responses/Hata' }
+        '503': { description: Veritabanına bağlanılamadı }
   /api/servisler:
     get:
       tags: [Kimlik]
@@ -355,7 +490,7 @@ paths:
       x-durum: PLANNED
       description: Planned endpoint. Route ve servis implementasyonu tamamlandiginda aktiflesir.
       x-sql: dbo.HastaYakin, dbo.Hasta.OnayModu, dbo.fn_OnayYetkisiVarMi
-      description: Yaşlı yakını ve onay yetki matrisi (HASTA / YAKIN / ORTAK / KRITIKTE_YAKIN).
+      summary: Yaşlı yakını ve onay yetki matrisi (HASTA / YAKIN / ORTAK / KRITIKTE_YAKIN).
       parameters: [ { $ref: '#/components/parameters/HastaId' } ]
       responses: { '200': { description: Yakınlar ve onay modu } }
   /api/ilacradar/wsdl:
@@ -521,6 +656,29 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Hata' }
   schemas:
+    Randevu:
+      type: object
+      properties:
+        randevuId: { type: integer, nullable: true, description: dbo.Randevu kimliği. Kontrol tarihinde null. İptal ucunda bu değer kullanılır. }
+        randevuAnahtari: { type: string, example: RANDEVU-1 }
+        tur: { type: string, enum: [RANDEVU, KONTROL] }
+        receteId: { type: integer, nullable: true }
+        receteNo: { type: string, nullable: true }
+        hastaId: { type: integer }
+        hastaAdSoyad: { type: string }
+        doktorId: { type: integer, nullable: true }
+        doktorAdSoyad: { type: string, nullable: true }
+        brans: { type: string, nullable: true }
+        kurum: { type: string, nullable: true, description: Randevuda hastane, kontrol tarihinde doktorun kurumu }
+        tarih: { type: string, format: date, example: '2026-12-31' }
+        saat: { type: string, nullable: true, example: '10:30' }
+        kalanGun: { type: integer }
+        durum: { type: string, enum: [PLANLANDI, YAKLASIYOR, GECTI, IPTAL, TAMAMLANDI] }
+        raporluMu: { type: boolean, nullable: true }
+        notlar: { type: string, nullable: true }
+        kaynak: { type: string, enum: [HASTA, YAKIN, DOKTOR, ADMIN, ORNEK, RECETE], description: Kaydı kimin girdiği. RECETE, reçetedeki kontrol tarihidir. }
+        kaydedenKullaniciId: { type: integer, nullable: true }
+        iptalEdilebilir: { type: boolean, description: Planlanmış ve tarihi geçmemiş randevu kayıtlarında true. Kullanıcının iptal yetkisi ayrıca denetlenir. }
     Hata:
       type: object
       properties:

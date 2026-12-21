@@ -6,7 +6,7 @@ Bu dokuman, platformun 6 katmanli SOA yapisini, API Gateway sorumluluklarini, ve
 
 | Katman | Teknoloji | Klasor |
 |---|---|---|
-| Sunum | Vue.js + Tailwind | `frontend/` |
+| Sunum | Web: Vue.js + Tailwind; mobil uygulama aynı Gateway REST API'sini kullanır | `frontend/` |
 | API Gateway | Java 17+, Spring Boot, Spring Cloud Gateway, JWT | `gateway/` |
 | Is Servisleri | gRPC ve HTTP servisleri | `services/doz`, `services/prospektus`, `services/takip` |
 | Dis Servis Entegrasyonu | SOAP/WSDL | `services/ilac-radar` |
@@ -29,6 +29,10 @@ Gateway temel gorevleri:
 - `GET /api/health` (acik)
 - `POST /api/auth/giris` (acik)
 - `GET /api/auth/ben` (JWT)
+- `GET /api/auth/hastalar` (JWT): kullanıcının erişebildiği hastalar ve `hastaId` değerleri
+- `GET /api/randevular?hastaId=` (JWT): randevular ve kontrol tarihleri (`dbo.vw_Randevular`: `dbo.Randevu` + `dbo.Recete.KontrolTarihi`); yanıtta MHRS adresi `mhrsUrl`
+- `POST /api/randevular` (JWT): MHRS'de alınan randevuyu kaydeder (`dbo.sp_RandevuEkle`)
+- `POST /api/randevular/{randevuId}/iptal` (JWT): randevuyu iptal eder (`dbo.sp_RandevuIptal`)
 - `GET /api/servisler` (JWT)
 - `GET /api/doz/saglik` (JWT)
 - `POST /api/doz/{dozId}/alindi` (JWT)
@@ -55,12 +59,21 @@ MSSQL scriptleri sirasiyla uygulanir:
 - `08_ornek_veri.sql`
 - `10_titck_ilac_katalogu.sql`
 - `11_doz_rapor_takip.sql` (doz hatirlatma/erteleme, raporlu ilac ve doktor takibi)
+- `13_randevu_ve_hasta_listesi.sql` (kontrol randevulari gorunumu ve kullanicinin hastalari)
+- `14_demo_barkod_duzeltme.sql` (eski demo barkodunun TITCK kaydiyla cakismasini giderir)
+- `15_randevu_tablosu.sql` (randevu tablosu, kayit ve iptal yordamlari, birlesik randevu gorunumu)
 - `09_dogrulama.sql`, `12_dogrulama_doz_takip.sql`
 
 Kurulum:
 ```bash
 npm run db:kur
 npm run db:dogrula
+```
+
+Mevcut veritabanini silmeden yeni scriptleri uygulamak icin (TITCK ilac katalogu korunur):
+
+```bash
+npm run db:guncelle
 ```
 
 ## 4) Kontrat ve Yol Tutarliligi
