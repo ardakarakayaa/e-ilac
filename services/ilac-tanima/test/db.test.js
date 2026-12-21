@@ -23,7 +23,9 @@ describe('IlacTanimaServisi + EIlacDB', { skip: atla }, () => {
   test('Glifor barkodu ve karekodun GTIN-14 hâli aynı ilacı bulur', async () => {
     const a = await depo.barkodla('8699569090717', '8699569090717')
     const b = await depo.barkodla('8699569090717', '08699569090717')
-    assert.equal(a.ad, 'Glifor 1000 mg')
+    // TİTCK kataloğu aktarıldıysa ad büyük harfle ve ambalaj bilgisiyle gelir.
+    assert.match(a.ad, /^glifor 1000 mg/i)
+    assert.equal(a.barkod, '8699569090717')
     assert.equal(b.ilacId, a.ilacId)
   })
 

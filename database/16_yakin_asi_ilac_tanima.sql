@@ -229,6 +229,7 @@ BEGIN
         THROW 50106, N'İlişki ES, EBEVEYN, COCUK, KARDES, BAKICI veya DIGER olmalıdır.', 1;
 
     BEGIN TRANSACTION;
+    BEGIN TRY
         UPDATE dbo.HastaYakin
         SET Iliski                   = ISNULL(@Iliski, Iliski),
             OnayYetkisiVarMi         = ISNULL(@OnayYetkisi, OnayYetkisiVarMi),
@@ -243,7 +244,13 @@ BEGIN
             THROW 50107, N'Hesabı olmayan hastanın en az bir yönetici yakını (veli / vasi) kalmalıdır.', 1;
         DECLARE @Mod VARCHAR(15) = (SELECT OnayModu FROM dbo.Hasta WHERE HastaId = @HastaId);
         EXEC dbo.sp_OnayModuTutarliligiKontrol @HastaId = @HastaId, @OnayModu = @Mod;
-    COMMIT TRANSACTION;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        -- XACT_ABORT açıkken ret hatası işlemi commit edilemez bırakır; değişikliği ve açık işlemi geri al.
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
 END;
 GO
 
@@ -266,6 +273,7 @@ BEGIN
         THROW 50105, N'Yakın bulunamadı.', 1;
 
     BEGIN TRANSACTION;
+    BEGIN TRY
         DELETE FROM dbo.HastaYakin WHERE HastaId = @HastaId AND YakinKullaniciId = @YakinKullaniciId;
 
         IF NOT EXISTS (SELECT 1 FROM dbo.Hasta WHERE HastaId = @HastaId AND KullaniciId IS NOT NULL)
@@ -273,7 +281,13 @@ BEGIN
             THROW 50107, N'Hesabı olmayan hastanın son yönetici yakını (veli / vasi) çıkarılamaz.', 1;
         DECLARE @Mod VARCHAR(15) = (SELECT OnayModu FROM dbo.Hasta WHERE HastaId = @HastaId);
         EXEC dbo.sp_OnayModuTutarliligiKontrol @HastaId = @HastaId, @OnayModu = @Mod;
-    COMMIT TRANSACTION;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        -- XACT_ABORT açıkken ret hatası işlemi commit edilemez bırakır; silinen yakını ve açık işlemi geri al.
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
 END;
 GO
 
@@ -477,9 +491,40 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM dbo.AsiKaydi a WHERE a.HastaId = @HastaId AND a.AsiTanimId = t.AsiTanimId);
     SET @EklenenSayisi = @@ROWCOUNT;
 
+    /* Önerilen ayı 2026 takviminde değişen ve henüz uygulanmamış kayıtların planlanan tarihini
+       doğum tarihi + önerilen aya hizala. Uygulanmış kayıtların tarihi değiştirilmez. */
+    UPDATE a
+    SET PlanlananTarih = DATEADD(MONTH, t.OnerilenAy, @Dogum),
+        Durum = CASE
+                  WHEN a.Durum = 'ATLANDI' THEN a.Durum
+                  WHEN DATEADD(MONTH, t.OnerilenAy, @Dogum) < CAST(SYSDATETIME() AS DATE) THEN 'GECIKTI'
+                  ELSE 'PLANLANDI'
+                END
+    FROM dbo.AsiKaydi a
+    JOIN dbo.AsiTanim t ON t.AsiTanimId = a.AsiTanimId
+    WHERE a.HastaId = @HastaId
+      AND t.AktifMi = 1
+      AND a.Durum IN ('PLANLANDI', 'GECIKTI', 'ATLANDI')
+      AND a.PlanlananTarih <> DATEADD(MONTH, t.OnerilenAy, @Dogum);
+
     UPDATE dbo.AsiKaydi SET Durum = 'GECIKTI'
     WHERE HastaId = @HastaId AND Durum = 'PLANLANDI' AND PlanlananTarih < CAST(SYSDATETIME() AS DATE);
 END;
+GO
+
+/* Mevcut hastaların takvimini 2026 tanımları ve planlanan tarihlerle güncelle. */
+DECLARE @HastaId INT, @Eklenen INT;
+DECLARE hasta_imleci CURSOR LOCAL FAST_FORWARD FOR
+    SELECT DISTINCT HastaId FROM dbo.AsiKaydi;
+OPEN hasta_imleci;
+FETCH NEXT FROM hasta_imleci INTO @HastaId;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    EXEC dbo.sp_AsiTakvimiOlustur @HastaId = @HastaId, @EklenenSayisi = @Eklenen OUTPUT;
+    FETCH NEXT FROM hasta_imleci INTO @HastaId;
+END;
+CLOSE hasta_imleci;
+DEALLOCATE hasta_imleci;
 GO
 
 /* Aşı takvim görünümü: doz etiketi ve kalan gün eklenir (vw_AsiTakvimiDurum'un genişletilmiş hâli). */
