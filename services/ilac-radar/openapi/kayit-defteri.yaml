@@ -1,0 +1,107 @@
+openapi: 3.0.3
+info:
+  title: e-Ilac servis kayit defteri (eczane stok servisleri)
+  version: 1.0.0
+  description: |
+    UDDI benzeri hafif kayit defteri. Eczane stok servisleri kendini yayinlar ve belirli aralikla canlilik
+    bildirir; sure dolan kayit listeden duser. Broker (IlacRadar) il'e gore eczane servislerini bulur.
+    Kayitlar bellekte tutulur (bilerek durumlu; bkz. docs/ILACRADAR.md). Yalniz yerel agda calistirilir, kimlik dogrulamasi yoktur.
+    Hata govdesi docs/SERVIS_REHBERI.md bicimindedir. X-Correlation-Id istege ve yanita aktarilir.
+servers:
+  - url: http://127.0.0.1:4100
+paths:
+  /yayinla:
+    post:
+      summary: Eczane servisini yayinlar (varsa yeniler)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Kayit' }
+      responses:
+        '201': { description: Yeni kayit, content: { application/json: { schema: { $ref: '#/components/schemas/Kayit' } } } }
+        '200': { description: Var olan kayit yenilendi, content: { application/json: { schema: { $ref: '#/components/schemas/Kayit' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '413': { $ref: '#/components/responses/Hata' }
+        '503': { $ref: '#/components/responses/Hata' }
+  /canlilik:
+    post:
+      summary: Canlilik bildirir; kaydin suresini uzatir
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eczaneKodu]
+              properties:
+                eczaneKodu: { type: string, pattern: '^ECZ-\d{2}-\d{3}$' }
+      responses:
+        '204': { description: Sure uzatildi }
+        '404': { description: Kayit yok veya suresi doldu; servis yeniden yayinlamalidir, content: { application/json: { schema: { $ref: '#/components/schemas/HataGovdesi' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+  /kaldir:
+    post:
+      summary: Kaydi hemen dusurur (servis kapanirken); kayit yoksa da 204 doner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eczaneKodu]
+              properties:
+                eczaneKodu: { type: string, pattern: '^ECZ-\d{2}-\d{3}$' }
+      responses:
+        '204': { description: Kayit yok artik }
+        '400': { $ref: '#/components/responses/Hata' }
+  /bul:
+    get:
+      summary: Sure dolmamis eczane servislerini bulur
+      description: il karsilastirmasi buyuk-kucuk harf ve Turkce karakterden bagimsizdir (Izmir = İzmir). en az biri verilmelidir.
+      parameters:
+        - { name: il, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: eczaneKodu, in: query, schema: { type: string, pattern: '^ECZ-\d{2}-\d{3}$' } }
+      responses:
+        '200':
+          description: Bulunan servisler (eczaneKodu'na gore sirali; bos olabilir)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  eczaneler:
+                    type: array
+                    items: { $ref: '#/components/schemas/Kayit' }
+        '400': { $ref: '#/components/responses/Hata' }
+  /saglik:
+    get:
+      summary: Saglik ucu
+      responses:
+        '200': { description: Hazir }
+components:
+  schemas:
+    Kayit:
+      type: object
+      required: [eczaneKodu, il, ilce, adres]
+      properties:
+        eczaneKodu: { type: string, pattern: '^ECZ-\d{2}-\d{3}$' }
+        il: { type: string, maxLength: 40 }
+        ilce: { type: string, maxLength: 60 }
+        adres: { type: string, description: Eczane SOAP uc noktasi (http/https, kullanici bilgisi icermez), maxLength: 200 }
+    HataGovdesi:
+      type: object
+      properties:
+        timestamp: { type: string }
+        path: { type: string }
+        status: { type: integer }
+        error: { type: string }
+        kod: { type: string }
+        mesaj: { type: string }
+        requestId: { type: string }
+  responses:
+    Hata:
+      description: Hata
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/HataGovdesi' }

@@ -2,13 +2,14 @@
 
 Anlik eczane stogu, ayirtma ve muadil onerisi. SOAP 1.1 (contract-first) ve on yuz icin REST sunar. Mimari ve tasarim kararlari: [docs/ILACRADAR.md](../../docs/ILACRADAR.md).
 
-> **Durum:** Ilac, muadil, eczane, ayirtma ve talep verisi MS SQL Server'daki `EIlacDB`'den gelir (`src/veri/depo.js`). Eczane **stogu** veritabaninda tutulmaz: stok verisinin sahibi eczane servisidir, simdilik `data/stoklar.json` (ornek) ile simule edilir (bkz. docs/ILACRADAR.md).
+> **Durum:** Ilac, muadil, eczane, ayirtma ve talep verisi MS SQL Server'daki `EIlacDB`'den gelir (`src/veri/depo.js`). Eczane **stogu** veritabaninda tutulmaz: stok verisinin sahibi eczane servisidir, her eczane icin ayri bir SOAP stok servisi (`src/eczane/`) kendi stogunu sunar, kayit defterine (`src/kayit/`) yayinlanir ve IlacRadar (broker) onlari oradan bulur (`npm run dagitik`, bkz. "Dagitik calistirma" ve docs/ILACRADAR.md). Varsayilan stok kaynagi hala yerel ornek veridir (`data/stoklar.json`).
 
 ## Kontrat
 
+- Eczane stok servisi kontrati: [`wsdl/eczane-stok.wsdl`](wsdl/eczane-stok.wsdl); kayit defteri kontrati: [`openapi/kayit-defteri.yaml`](openapi/kayit-defteri.yaml).
 - WSDL: [`wsdl/ilacradar.wsdl`](wsdl/ilacradar.wsdl) (calisan servis: `GET /wsdl`). Kod bu kontrata uyar, once kontrat degisir.
 - Islemler: `StokSorgula`, `Ayirt`, `MuadilOner`, `AyirtmaDurum`, `AyirtmaIptal`. Hatalar `soap:Fault` olarak doner; `detail` icinde `IlacRadarHata{kod, mesaj}`.
-- Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `VERITABANI_YOK`, `SUNUCU_HATASI`.
+- Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `VERITABANI_YOK`, `ECZANE_ERISILEMEZ`, `SUNUCU_HATASI`.
 
 ## Calistirma
 
@@ -24,7 +25,7 @@ PowerShell:
 $env:RADAR_PORT=4003; node services/ilac-radar/src/index.js
 ```
 
-`RADAR_PORT` verilmezse 4003. Node 22+; ilk kurulumda `cd services/ilac-radar && npm ci`.
+`RADAR_PORT` verilmezse 4003. Servis varsayilan olarak yalniz `127.0.0.1` uzerinde dinler (gateway ayni makinede); baska bir adreste dinletmek icin `RADAR_HOST` verilir (ornek: `0.0.0.0`). Servis kimligi gateway'in ekledigi basliklardan okudugu icin dogrudan agdan erisilebilir birakilmamalidir. Node 22+; ilk kurulumda `cd services/ilac-radar && npm ci`.
 
 ### Veritabani baglantisi
 
@@ -44,6 +45,29 @@ Surucu TCP kullanir: SQL Server'da **TCP/IP protokolu acik** olmalidir (SQL Serv
 `cd services/ilac-radar && npm test` (node:test).
 - `soap`, `rest`, `talep`, `kimlik` testleri **veritabani gerektirmez** (`test/sahte-depo.js`, bellek ici); CI'da bunlar calisir.
 - `db.test.js` gercek EIlacDB'ye baglanir; veritabani yoksa/ulasilamazsa **atlanir** (`RADAR_DB_TEST=0` ile zorla atlanir). `rol_uygulama` DELETE yetkisi olmadigi icin test verisi silinmez: ayirtmalar test sonunda `IPTAL`'e cekilir, talepler benzersiz `TestIlce-...` adiyla kalir (yalniz gelistirme veritabani icin). Kimlik testleri Mehmet'in `IlacEklemeYetkisiVarMi` bayragini gecici kapatir ve `finally` ile geri acar.
+
+## Dagitik calistirma
+
+Her eczane ayri bir SOAP stok servisidir; kendini kayit defterine yayinlar, IlacRadar (broker) eczaneleri oradan bulur ve SOAP ile anlik stok sorar. Mimari, hata davranisi ve registry'nin neden durumlu oldugu: docs/ILACRADAR.md bolum 7.
+
+Hepsi birlikte (kayit defteri 4100, eczaneler 4101-4103, broker 4003; hepsi `127.0.0.1`):
+
+```bash
+cd services/ilac-radar && npm run dagitik
+```
+
+PowerShell'de de ayni komut (`cd services/ilac-radar; npm run dagitik`). Broker veritabanina baglandigi icin `.env` ve EIlacDB gerekir. Ctrl+C hepsini kapatir.
+
+| Degisken | Servis | Aciklama |
+|---|---|---|
+| `RADAR_STOK_KAYNAGI` | broker | `yerel` (varsayilan, `data/stoklar.json`) veya `uzak` (eczane servisleri) |
+| `REGISTRY_URL` | broker, eczane | Kayit defteri adresi (varsayilan `http://127.0.0.1:4100`) |
+| `ECZANE_ZAMAN_ASIMI_MS` | broker | Eczane/kayit defteri cagrisi zaman asimi (varsayilan 2000) |
+| `KAYIT_PORT`, `KAYIT_HOST`, `KAYIT_OMUR_SN` | kayit defteri | Port (4100), dinleme adresi (127.0.0.1), kaydin canlilik omru (15 sn) |
+| `ECZANE_KODU`, `ECZANE_PORT`, `ECZANE_IL`, `ECZANE_ILCE` | eczane | Zorunlu. Il/ilce `dbo.Eczane`'deki yazimla ayni olmalidir (ornek: `İstanbul`, `Kadıköy`) |
+| `ECZANE_HOST`, `ECZANE_ADRES`, `CANLILIK_ARALIGI_SN`, `ECZANE_STOK_DOSYASI` | eczane | Dinleme adresi, yayinlanan SOAP adresi, canlilik araligi (5 sn), stok dosyasi |
+
+Tek tek: `node src/kayit/index.js`, `ECZANE_KODU=ECZ-34-001 ECZANE_PORT=4101 ECZANE_IL=İstanbul ECZANE_ILCE=Kadıköy node src/eczane/index.js`, `RADAR_STOK_KAYNAGI=uzak node src/index.js` (PowerShell: `$env:ECZANE_KODU='ECZ-34-001'; ...`). Eczane servisi `/wsdl`, `/saglik`, `/soap` sunar.
 
 ## Uclar
 
@@ -133,7 +157,7 @@ curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
 
 `GET /ayirt/{kod}` yanitinda `kalanDakika` vardir; suresi dolan ayirtma `SURESI_DOLDU` olarak gorunur. `GET /talep-haritasi` yaniti: `{"talepler":[{"il","ilce","ilacId","ilacAd","etkenMadde","talepSayisi","karsilanmayanSayisi","sonTalepZamani"}]}`.
 
-Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `KIMLIK_YOK` -> 401, `YETKISIZ_ISLEM` -> 403, `*_BULUNAMADI` -> 404, `STOK_YOK` ve `AYIRTMA_DURUMU_UYGUN_DEGIL` -> 409, `SUNUCU_HATASI` -> 500, `VERITABANI_YOK` -> 503, yanlis metot -> 405.
+Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `KIMLIK_YOK` -> 401, `YETKISIZ_ISLEM` -> 403, `*_BULUNAMADI` -> 404, `STOK_YOK` ve `AYIRTMA_DURUMU_UYGUN_DEGIL` -> 409, `SUNUCU_HATASI` -> 500, `VERITABANI_YOK` ve `ECZANE_ERISILEMEZ` -> 503, yanlis metot -> 405.
 
 ## Klasor yapisi
 
@@ -145,7 +169,12 @@ Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`.
 | `src/is/` | Is kurallari ve ortak hata turleri |
 | `src/veri/depo.js` | **Tek** veri erisim modulu (MSSQL, parametreli sorgular) |
 | `src/veri/baglanti.js` | Baglanti havuzu ve parametreli sorgu yardimcisi |
-| `src/veri/stokKaynagi.js` | Eczane stogu kaynagi (eczane servisi simulasyonu) |
+| `src/veri/stokKaynagi.js` | Eczane stogu kaynagi: yerel ornek veri veya uzak eczane servisleri (broker) |
+| `src/veri/eczaneIstemci.js` | Eczane stok servisine SOAP istemcisi |
+| `src/eczane/` | Eczane stok servisi (`eczaneSunucu.js`) ve kayit defterine yayin/canlilik (`yayinlayici.js`) |
+| `src/kayit/` | Servis kayit defteri (registry) |
+| `src/dagitik.js` | Kayit defteri + 3 eczane + broker'i birlikte baslatir |
+| `wsdl/eczane-stok.wsdl`, `openapi/kayit-defteri.yaml` | Dagitik yapinin kontratlari |
 | `data/stoklar.json` | Ornek eczane stoklari (eczane kodu -> barkod -> adet) |
 | `test/` | node:test testleri; `sahte-depo.js` + `veri/` yalniz testlerde kullanilir |
 
@@ -156,4 +185,4 @@ Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`.
 
 ## Planned (henuz yok)
 
-Eczaci onayi (`ONAYLANDI` ve sonrasi, `TESLIM_EDILDI`), "gelince haber ver", eczane basina ayri SOAP servisi + registry/broker. (Talep haritasi REST olarak **Aktif**'tir; SOAP karsiligi bilerek yoktur.)
+Eczaci onayi (`ONAYLANDI` ve sonrasi, `TESLIM_EDILDI`), "gelince haber ver", broker'da uzaklik/nobet/guven ile eczane secimi. (Eczane basina SOAP servisi, registry ve broker **Aktif**'tir.) (Talep haritasi REST olarak **Aktif**'tir; SOAP karsiligi bilerek yoktur.)

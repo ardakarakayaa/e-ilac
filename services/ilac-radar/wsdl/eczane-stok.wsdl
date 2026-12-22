@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Eczane stok servisi SOAP 1.1 kontrati (document/literal).
+  Her eczane bu kontrati uygulayan ayri bir servis calistirir ve yalniz kendi stokunu sunar.
+  Servisler kendini kayit defterine (services/ilac-radar/openapi/kayit-defteri.yaml) yayinlar;
+  broker (IlacRadar) eczaneyi kayit defterinden bulur ve bu kontrat uzerinden baglanir.
+  Islem: StokSorgula(barkod) -> adet. Eczanede kaydi olmayan barkod icin adet 0 doner.
+  Hatalar soap:Fault olarak doner; detail icinde EczaneStokHata elemani bulunur.
+  Hata kodlari: GECERSIZ_ISTEK, GECERSIZ_BARKOD, SUNUCU_HATASI.
+  Barkod 8-14 haneli rakamlardan olusur (dbo.Ilac CK_Ilac_Barkod); eczaneKodu ECZ-xx-xxx bicimindedir.
+-->
+<definitions name="EczaneStok"
+  targetNamespace="http://eilac.local/eczanestok"
+  xmlns="http://schemas.xmlsoap.org/wsdl/"
+  xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+  xmlns:tns="http://eilac.local/eczanestok"
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <types>
+    <xsd:schema targetNamespace="http://eilac.local/eczanestok" elementFormDefault="qualified">
+      <xsd:element name="StokSorgula">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="barkod" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <!-- adet: eczanenin bildirdigi fiziksel stok (aktif ayirtmalar dusulmemistir; bunu broker hesaplar). -->
+      <xsd:element name="StokSorgulaResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="eczaneKodu" type="xsd:string"/>
+            <xsd:element name="barkod" type="xsd:string"/>
+            <xsd:element name="adet" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="EczaneStokHata">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="kod" type="xsd:string"/>
+            <xsd:element name="mesaj" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </types>
+
+  <message name="StokSorgulaRequest"><part name="parameters" element="tns:StokSorgula"/></message>
+  <message name="StokSorgulaResponse"><part name="parameters" element="tns:StokSorgulaResponse"/></message>
+  <message name="EczaneStokHataMesaji"><part name="detail" element="tns:EczaneStokHata"/></message>
+
+  <portType name="EczaneStokPort">
+    <operation name="StokSorgula">
+      <input message="tns:StokSorgulaRequest"/>
+      <output message="tns:StokSorgulaResponse"/>
+      <fault name="EczaneStokHata" message="tns:EczaneStokHataMesaji"/>
+    </operation>
+  </portType>
+
+  <binding name="EczaneStokBinding" type="tns:EczaneStokPort">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="StokSorgula">
+      <soap:operation soapAction="StokSorgula"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="EczaneStokHata"><soap:fault name="EczaneStokHata" use="literal"/></fault>
+    </operation>
+  </binding>
+
+  <!-- Gercek adres eczane basina farklidir ve kayit defterine yayinlanir; bu adres ornektir. -->
+  <service name="EczaneStokServisi">
+    <port name="EczaneStokPort" binding="tns:EczaneStokBinding">
+      <soap:address location="http://127.0.0.1:4101/soap"/>
+    </port>
+  </service>
+</definitions>
