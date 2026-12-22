@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import { GLIFOR, GLUKOFEN, PAROL, soapCagir, sunucuBaslat } from './yardimci.js'
+import { sahteDepoOlustur } from './sahte-depo.js'
+import { yerelKaynak } from '../src/veri/stokKaynagi.js'
 
 describe('Karsilanamayan talep ve talep haritasi', () => {
   let s
@@ -56,5 +58,57 @@ describe('Karsilanamayan talep ve talep haritasi', () => {
   it('gecersiz il (cok uzun) ve ilce 400 doner', async () => {
     assert.equal((await getir(`/talep-haritasi?il=${'a'.repeat(41)}`)).durum, 400)
     assert.equal((await getir(`/stok?barkod=${GLIFOR}&il=Istanbul&ilce=${'a'.repeat(61)}`)).durum, 400)
+  })
+})
+
+// Ulasilamayan eczane: stok kaynagi o eczanenin anahtarini hic dondurmez (uzak kaynakla ayni sozlesme).
+describe('Talep kurali: ulasilamayan eczane varken talep kaydedilmez', () => {
+  const kaynakOlustur = (ulasilamayanlar) => ({
+    ...yerelKaynak,
+    async stoklar(barkodlar, eczaneKodlari, secenek) {
+      const sonuc = await yerelKaynak.stoklar(barkodlar, eczaneKodlari, secenek)
+      for (const b of barkodlar) for (const k of ulasilamayanlar) delete sonuc[b][k]
+      return sonuc
+    },
+  })
+  let s
+  afterEach(() => s.kapat())
+  const ara = async (barkod = GLIFOR) => {
+    const yanit = await fetch(`${s.taban}/stok?barkod=${barkod}&il=Manisa&ilce=Yunusemre`)
+    return { durum: yanit.status, govde: await yanit.json() }
+  }
+
+  it('tum eczanelere ulasildi, stok yok: talep kaydedilir (Glifor Manisa\'da yok)', async () => {
+    s = await sunucuBaslat(sahteDepoOlustur({ kaynak: kaynakOlustur([]) }))
+    const { govde } = await ara()
+    assert.equal(govde.eczaneler.length, 6)
+    assert.equal(s.depo.talepSayisi(), 1)
+  })
+
+  it('bir eczane ulasilamaz, digerlerinde stok yok: talep kaydedilmez, arama yine de 200 doner', async () => {
+    s = await sunucuBaslat(sahteDepoOlustur({ kaynak: kaynakOlustur(['ECZ-45-002']) }))
+    const { durum, govde } = await ara()
+    assert.equal(durum, 200)
+    assert.equal(govde.eczaneler.length, 5) // ulasilamayan eczane sonuctan duser
+    assert.equal(s.depo.talepSayisi(), 0)
+  })
+
+  it('SOAP StokSorgula da ulasilamayan eczane varken talep kaydetmez', async () => {
+    s = await sunucuBaslat(sahteDepoOlustur({ kaynak: kaynakOlustur(['ECZ-45-006']) }))
+    await soapCagir(s.taban, 'StokSorgula', { barkod: GLIFOR, il: 'Manisa', ilce: 'Yunusemre' })
+    assert.equal(s.depo.talepSayisi(), 0)
+  })
+
+  it('hicbir eczaneye ulasilamazsa da talep kaydedilmez', async () => {
+    s = await sunucuBaslat(sahteDepoOlustur({ kaynak: kaynakOlustur(['ECZ-45-001', 'ECZ-45-002', 'ECZ-45-003', 'ECZ-45-004', 'ECZ-45-005', 'ECZ-45-006']) }))
+    const { govde } = await ara()
+    assert.deepEqual(govde.eczaneler, [])
+    assert.equal(s.depo.talepSayisi(), 0)
+  })
+
+  it('ulasilamayan eczane olsa bile stoklu eczane varsa talep zaten kaydedilmez', async () => {
+    s = await sunucuBaslat(sahteDepoOlustur({ kaynak: kaynakOlustur(['ECZ-45-002']) }))
+    await ara(PAROL) // Parol Manisa'da stokta
+    assert.equal(s.depo.talepSayisi(), 0)
   })
 })

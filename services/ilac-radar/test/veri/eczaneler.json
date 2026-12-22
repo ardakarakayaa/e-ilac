@@ -1,5 +1,11 @@
 [
   { "eczaneKodu": "ECZ-34-001", "ad": "Moda Eczanesi", "il": "İstanbul", "ilce": "Kadıköy", "enlem": 40.9869, "boylam": 29.0256, "nobetciMi": true, "guvenSkoru": 4.8 },
   { "eczaneKodu": "ECZ-06-001", "ad": "Kızılay Eczanesi", "il": "Ankara", "ilce": "Çankaya", "enlem": 39.9208, "boylam": 32.8541, "nobetciMi": false, "guvenSkoru": 4.5 },
-  { "eczaneKodu": "ECZ-35-001", "ad": "Karşıyaka Eczanesi", "il": "İzmir", "ilce": "Karşıyaka", "enlem": 38.4557, "boylam": 27.1109, "nobetciMi": false, "guvenSkoru": null }
+  { "eczaneKodu": "ECZ-35-001", "ad": "Karşıyaka Eczanesi", "il": "İzmir", "ilce": "Karşıyaka", "enlem": 38.4557, "boylam": 27.1109, "nobetciMi": false, "guvenSkoru": null },
+  { "eczaneKodu": "ECZ-45-001", "ad": "Şehzadeler Eczanesi", "il": "Manisa", "ilce": "Şehzadeler", "enlem": 38.6191, "boylam": 27.4289, "nobetciMi": true, "guvenSkoru": 4.7 },
+  { "eczaneKodu": "ECZ-45-002", "ad": "Yunusemre Eczanesi", "il": "Manisa", "ilce": "Yunusemre", "enlem": 38.6125, "boylam": 27.4053, "nobetciMi": false, "guvenSkoru": 4.4 },
+  { "eczaneKodu": "ECZ-45-003", "ad": "Akhisar Eczanesi", "il": "Manisa", "ilce": "Akhisar", "enlem": 38.9186, "boylam": 27.8402, "nobetciMi": false, "guvenSkoru": 4.2 },
+  { "eczaneKodu": "ECZ-45-004", "ad": "Turgutlu Eczanesi", "il": "Manisa", "ilce": "Turgutlu", "enlem": 38.4956, "boylam": 27.6997, "nobetciMi": true, "guvenSkoru": 4.6 },
+  { "eczaneKodu": "ECZ-45-005", "ad": "Salihli Eczanesi", "il": "Manisa", "ilce": "Salihli", "enlem": 38.4826, "boylam": 28.1392, "nobetciMi": false, "guvenSkoru": null },
+  { "eczaneKodu": "ECZ-45-006", "ad": "Soma Eczanesi", "il": "Manisa", "ilce": "Soma", "enlem": 39.1855, "boylam": 27.6094, "nobetciMi": false, "guvenSkoru": 4.1 }
 ]

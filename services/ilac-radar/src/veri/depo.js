@@ -5,7 +5,7 @@
 //   ilac            -> dbo.Ilac, dbo.EtkenMadde
 //   muadil          -> dbo.fn_MuadilIlaclar (kural veritabaninda; kodda tekrarlanmaz)
 //   eczane          -> dbo.Eczane (eczaneKodu = IlacRadarRefId)
-//   ayirtma         -> dbo.IlacAyirtma
+//   ayirtma         -> dbo.IlacAyirtma; eczaci yetkisi dbo.fn_EczaciEczaneYetkisi, teslimde dbo.sp_IlacStokHareketKaydet
 //   talep           -> dbo.IlacTalep, dbo.vw_KarsilanmayanTalepHaritasi
 //   stok            -> eczane servisinin verisi (veri/stokKaynagi.js); veritabaninda tutulmaz.
 //                      Kullanilabilir stok = eczane stogu - aktif ayirtmalarin adedi.
@@ -242,6 +242,70 @@ export async function ayirtmaIptalEt(ayirtmaKodu, hastaId) {
     await sorgu(`UPDATE dbo.IlacAyirtma SET Durum = 'IPTAL' WHERE AyirtmaKodu = @kod`, { kod: [sql.VarChar(20), ayirtmaKodu] }, tx)
     return { durum: 'IPTAL', iptalEdildi: true }
   })
+}
+
+// Eczaci tarafi gecis (onayla / reddet / teslim et). Tek transaction: sure dolumu, kilitli okuma, yetki,
+// durum denetimi, yazma. Yetki karari dbo.fn_EczaciEczaneYetkisi(kullanici, ayirtmanin eczanesi)'dedir (pasif kayit yetki vermez).
+// Gecis kurallari (oncekiDurumlar, yeniDurum) is katmanindan gelir. Teslimde ayirtma bir recete kalemine bagliysa
+// hastanin stok defterine ALIM hareketi dbo.sp_IlacStokHareketKaydet ile yazilir (kural procedure'dedir; procedure
+// ayirtmayi TESLIM_EDILDI yapar). Donus:
+//   { sonuc: 'YOK' } | { sonuc: 'YETKISIZ' } | { sonuc: 'DURUM', durum } | { sonuc: 'TAMAM', durum, stokHareketiYazildi }
+export async function ayirtmaEczaciGecisi({ ayirtmaKodu, kullaniciId, oncekiDurumlar, yeniDurum }) {
+  return islemIcinde(async (tx) => {
+    await suresiDolanlariKapat(tx)
+    const [a] = await sorgu(
+      `SELECT AyirtmaId AS ayirtmaId, EczaneId AS eczaneId, Durum AS durum, Adet AS adet, ReceteKalemId AS receteKalemId
+       FROM dbo.IlacAyirtma WITH (UPDLOCK, ROWLOCK) WHERE AyirtmaKodu = @kod`,
+      { kod: [sql.VarChar(20), ayirtmaKodu] },
+      tx,
+    )
+    if (!a) return { sonuc: 'YOK' }
+    const [yetki] = await sorgu(
+      `SELECT dbo.fn_EczaciEczaneYetkisi(@kullanici, @eczane) AS izin`,
+      { kullanici: [sql.Int, kullaniciId], eczane: [sql.Int, a.eczaneId] },
+      tx,
+    )
+    if (!yetki.izin) return { sonuc: 'YETKISIZ' }
+    if (!oncekiDurumlar.includes(a.durum)) return { sonuc: 'DURUM', durum: a.durum }
+    const stokHareketli = yeniDurum === 'TESLIM_EDILDI' && a.receteKalemId !== null
+    if (stokHareketli) {
+      await sorgu(
+        `EXEC dbo.sp_IlacStokHareketKaydet @ReceteKalemId = @kalem, @HareketTipi = 'ALIM', @Miktar = @miktar,
+              @EczaneId = @eczane, @AyirtmaId = @ayirtma`,
+        {
+          kalem: [sql.Int, a.receteKalemId],
+          miktar: [sql.Decimal(7, 2), a.adet],
+          eczane: [sql.Int, a.eczaneId],
+          ayirtma: [sql.Int, a.ayirtmaId],
+        },
+        tx,
+      )
+    } else {
+      await sorgu(`UPDATE dbo.IlacAyirtma SET Durum = @yeni WHERE AyirtmaId = @ayirtma`, {
+        yeni: [sql.VarChar(15), yeniDurum],
+        ayirtma: [sql.Int, a.ayirtmaId],
+      }, tx)
+    }
+    const [son] = await sorgu(`SELECT Durum AS durum FROM dbo.IlacAyirtma WHERE AyirtmaId = @ayirtma`, { ayirtma: [sql.Int, a.ayirtmaId] }, tx)
+    if (son.durum !== yeniDurum) throw new Error(`Ayirtma durumu ${yeniDurum} olmadi (${son.durum}).`)
+    return { sonuc: 'TAMAM', durum: son.durum, stokHareketiYazildi: stokHareketli }
+  })
+}
+
+// Eczacinin yetkili oldugu eczanelerin acik ayirtmalari (dbo.fn_EczaciEczaneYetkisi = 1), bitisine gore artan.
+export async function eczaneAyirtmalari(kullaniciId) {
+  const satirlar = await sorgu(
+    `SELECT a.AyirtmaKodu AS ayirtmaKodu, a.Durum AS durum, e.IlacRadarRefId AS eczaneKodu, i.Barkod AS barkod, i.Ad AS ilacAd,
+            a.Adet AS adet, a.HastaId AS hastaId, ${ISO('a.BaslangicZamani')} AS baslangicZamani, ${ISO('a.BitisZamani')} AS bitisZamani,
+            DATEDIFF(MINUTE, SYSDATETIME(), a.BitisZamani) AS kalanDakika
+     FROM dbo.IlacAyirtma a
+     JOIN dbo.Eczane e ON e.EczaneId = a.EczaneId
+     JOIN dbo.Ilac i ON i.IlacId = a.IlacId
+     WHERE ${AKTIF_AYIRTMA} AND dbo.fn_EczaciEczaneYetkisi(@kullanici, a.EczaneId) = 1
+     ORDER BY a.BitisZamani, a.AyirtmaKodu`,
+    { kullanici: [sql.Int, kullaniciId] },
+  )
+  return satirlar.map((s) => ({ ...s, adet: Number(s.adet), hastaId: Number(s.hastaId), kalanDakika: Math.max(0, Number(s.kalanDakika)) }))
 }
 
 // Karsilanamayan talep kaydi. Il/ilce, eczane katalogunda eslesiyorsa katalogdaki yazimiyla saklanir

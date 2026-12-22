@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   IlacRadar SOAP 1.1 kontrati (document/literal).
-  Islemler: StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal.
+  Islemler: StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal (hasta/yakin tarafi);
+  AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari (eczaci tarafi).
   Hatalar soap:Fault olarak doner; detail icinde IlacRadarHata elemani bulunur.
   Hata kodlari: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI,
   STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, KIMLIK_YOK, YETKISIZ_ISLEM, VERITABANI_YOK, ECZANE_ERISILEMEZ, SUNUCU_HATASI.
@@ -19,6 +20,21 @@
       (dbo.fn_IlacEklemeYetkisi), AyirtmaDurum icin hastayi gorebilen yakin (dbo.fn_HastaErisimVarMi).
       Aksi halde soap:Fault YETKISIZ_ISLEM (HTTP 403 karsiligi).
   StokSorgula ve MuadilOner kimlik istemez.
+
+  Eczaci islemleri (AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari):
+    - Kimlik gerekir (X-Kullanici-Id); yoksa KIMLIK_YOK (HTTP 401 karsiligi).
+    - X-Kullanici-Rol basligi ECZACI olmalidir; degilse YETKISIZ_ISLEM (HTTP 403 karsiligi).
+    - Asil yetki karari veritabanindadir: dbo.fn_EczaciEczaneYetkisi(kullaniciId, ayirtmanin eczaneId'si) = 1 olmalidir
+      (kullanici ECZACI rolunde ve o eczanede dbo.EczaneCalisan.AktifMi = 1). Pasif (gecmis) kayit yetki vermez.
+      Aksi halde YETKISIZ_ISLEM. Ayirtma yoksa AYIRTMA_BULUNAMADI.
+    - Durum gecisleri yalniz su sirayla yapilir; baska durumdan istenirse AYIRTMA_DURUMU_UYGUN_DEGIL (HTTP 409 karsiligi):
+        AyirtmaOnayla : BEKLIYOR -> ONAYLANDI
+        AyirtmaReddet : BEKLIYOR veya ONAYLANDI -> IPTAL
+        AyirtmaTeslimEt : ONAYLANDI -> TESLIM_EDILDI
+      Suresi dolmus ayirtma SURESI_DOLDU sayilir; onaylanamaz, reddedilemez ve teslim edilemez.
+    - AyirtmaTeslimEt: ayirtma bir recete kalemine bagliysa hastanin stok defterine ALIM hareketi yazilir
+      (dbo.sp_IlacStokHareketKaydet); stokHareketiYazildi true olur. Bagli degilse yalniz durum degisir.
+      Durum degisimi ve stok hareketi tek transaction'dadir.
 -->
 <definitions name="IlacRadar"
   targetNamespace="http://eilac.local/ilacradar"
@@ -200,6 +216,93 @@
         </xsd:complexType>
       </xsd:element>
 
+      <!-- Eczaci islemleri: AyirtmaOnayla / AyirtmaReddet / AyirtmaTeslimEt. Kurallar dosya basindaki
+           "Eczaci islemleri" bolumundedir. Yanitta ayirtmanin yeni durumu doner. -->
+      <xsd:element name="AyirtmaOnayla">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ayirtmaKodu" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="AyirtmaOnaylaResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ayirtmaKodu" type="xsd:string"/>
+            <xsd:element name="durum" type="tns:AyirtmaDurumu"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="AyirtmaReddet">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ayirtmaKodu" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="AyirtmaReddetResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ayirtmaKodu" type="xsd:string"/>
+            <xsd:element name="durum" type="tns:AyirtmaDurumu"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <!-- stokHareketiYazildi: ayirtma bir recete kalemine bagliysa ve ALIM hareketi yazildiysa true. -->
+      <xsd:element name="AyirtmaTeslimEt">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ayirtmaKodu" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="AyirtmaTeslimEtResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ayirtmaKodu" type="xsd:string"/>
+            <xsd:element name="durum" type="tns:AyirtmaDurumu"/>
+            <xsd:element name="stokHareketiYazildi" type="xsd:boolean"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <!-- EczaneAyirtmalari: eczacinin yetkili oldugu (aktif calistigi) eczanenin BEKLIYOR/ONAYLANDI ve suresi
+           dolmamis ayirtmalari, bitisZamani'na gore artan sirada. Yetkili eczane yoksa liste bos doner.
+           hastaId yalniz teslimde kimlik dogrulamak icindir. -->
+      <xsd:complexType name="EczaneAyirtma">
+        <xsd:sequence>
+          <xsd:element name="ayirtmaKodu" type="xsd:string"/>
+          <xsd:element name="durum" type="tns:AyirtmaDurumu"/>
+          <xsd:element name="eczaneKodu" type="xsd:string"/>
+          <xsd:element name="barkod" type="xsd:string"/>
+          <xsd:element name="ilacAd" type="xsd:string"/>
+          <xsd:element name="adet" type="xsd:int"/>
+          <xsd:element name="hastaId" type="xsd:int"/>
+          <xsd:element name="baslangicZamani" type="xsd:dateTime"/>
+          <xsd:element name="bitisZamani" type="xsd:dateTime"/>
+          <xsd:element name="kalanDakika" type="xsd:int"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:complexType name="EczaneAyirtmaListesi">
+        <xsd:sequence>
+          <xsd:element name="ayirtma" type="tns:EczaneAyirtma" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:element name="EczaneAyirtmalari">
+        <xsd:complexType>
+          <xsd:sequence/>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="EczaneAyirtmalariResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ayirtmalar" type="tns:EczaneAyirtmaListesi"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
       <!-- soap:Fault detail icerigi -->
       <xsd:element name="IlacRadarHata">
         <xsd:complexType>
@@ -222,6 +325,14 @@
   <message name="AyirtmaDurumResponse"><part name="parameters" element="tns:AyirtmaDurumResponse"/></message>
   <message name="AyirtmaIptalRequest"><part name="parameters" element="tns:AyirtmaIptal"/></message>
   <message name="AyirtmaIptalResponse"><part name="parameters" element="tns:AyirtmaIptalResponse"/></message>
+  <message name="AyirtmaOnaylaRequest"><part name="parameters" element="tns:AyirtmaOnayla"/></message>
+  <message name="AyirtmaOnaylaResponse"><part name="parameters" element="tns:AyirtmaOnaylaResponse"/></message>
+  <message name="AyirtmaReddetRequest"><part name="parameters" element="tns:AyirtmaReddet"/></message>
+  <message name="AyirtmaReddetResponse"><part name="parameters" element="tns:AyirtmaReddetResponse"/></message>
+  <message name="AyirtmaTeslimEtRequest"><part name="parameters" element="tns:AyirtmaTeslimEt"/></message>
+  <message name="AyirtmaTeslimEtResponse"><part name="parameters" element="tns:AyirtmaTeslimEtResponse"/></message>
+  <message name="EczaneAyirtmalariRequest"><part name="parameters" element="tns:EczaneAyirtmalari"/></message>
+  <message name="EczaneAyirtmalariResponse"><part name="parameters" element="tns:EczaneAyirtmalariResponse"/></message>
   <message name="IlacRadarHataMesaji"><part name="detail" element="tns:IlacRadarHata"/></message>
 
   <portType name="IlacRadarPort">
@@ -248,6 +359,26 @@
     <operation name="AyirtmaIptal">
       <input message="tns:AyirtmaIptalRequest"/>
       <output message="tns:AyirtmaIptalResponse"/>
+      <fault name="IlacRadarHata" message="tns:IlacRadarHataMesaji"/>
+    </operation>
+    <operation name="AyirtmaOnayla">
+      <input message="tns:AyirtmaOnaylaRequest"/>
+      <output message="tns:AyirtmaOnaylaResponse"/>
+      <fault name="IlacRadarHata" message="tns:IlacRadarHataMesaji"/>
+    </operation>
+    <operation name="AyirtmaReddet">
+      <input message="tns:AyirtmaReddetRequest"/>
+      <output message="tns:AyirtmaReddetResponse"/>
+      <fault name="IlacRadarHata" message="tns:IlacRadarHataMesaji"/>
+    </operation>
+    <operation name="AyirtmaTeslimEt">
+      <input message="tns:AyirtmaTeslimEtRequest"/>
+      <output message="tns:AyirtmaTeslimEtResponse"/>
+      <fault name="IlacRadarHata" message="tns:IlacRadarHataMesaji"/>
+    </operation>
+    <operation name="EczaneAyirtmalari">
+      <input message="tns:EczaneAyirtmalariRequest"/>
+      <output message="tns:EczaneAyirtmalariResponse"/>
       <fault name="IlacRadarHata" message="tns:IlacRadarHataMesaji"/>
     </operation>
   </portType>
@@ -280,6 +411,30 @@
     </operation>
     <operation name="AyirtmaIptal">
       <soap:operation soapAction="AyirtmaIptal"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="IlacRadarHata"><soap:fault name="IlacRadarHata" use="literal"/></fault>
+    </operation>
+    <operation name="AyirtmaOnayla">
+      <soap:operation soapAction="AyirtmaOnayla"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="IlacRadarHata"><soap:fault name="IlacRadarHata" use="literal"/></fault>
+    </operation>
+    <operation name="AyirtmaReddet">
+      <soap:operation soapAction="AyirtmaReddet"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="IlacRadarHata"><soap:fault name="IlacRadarHata" use="literal"/></fault>
+    </operation>
+    <operation name="AyirtmaTeslimEt">
+      <soap:operation soapAction="AyirtmaTeslimEt"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="IlacRadarHata"><soap:fault name="IlacRadarHata" use="literal"/></fault>
+    </operation>
+    <operation name="EczaneAyirtmalari">
+      <soap:operation soapAction="EczaneAyirtmalari"/>
       <input><soap:body use="literal"/></input>
       <output><soap:body use="literal"/></output>
       <fault name="IlacRadarHata"><soap:fault name="IlacRadarHata" use="literal"/></fault>
