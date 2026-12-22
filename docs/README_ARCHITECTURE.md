@@ -66,6 +66,7 @@ MSSQL scriptleri sirasiyla uygulanir:
 - `14_demo_barkod_duzeltme.sql` (eski demo barkodunun TITCK kaydiyla cakismasini giderir)
 - `15_randevu_tablosu.sql` (randevu tablosu, kayit ve iptal yordamlari, birlesik randevu gorunumu)
 - `16_yakin_asi_ilac_tanima.sql` (yasli yakini onay matrisi, 2026 cocuk asi takvimi, ilac tanima / AI prospektus ozeti)
+- `18_ilacradar_eczane.sql` (eczaci-eczane baglantisi, Manisa eczaneleri, `dbo.fn_EczaciEczaneYetkisi`)
 - `09_dogrulama.sql`, `12_dogrulama_doz_takip.sql`, `17_dogrulama_yakin_asi.sql`
 
 Kurulum:
