@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
-import { CALPOL, GLIFOR, GLUKOFEN, PAROL, sunucuBaslat } from './yardimci.js'
+import { CALPOL, GLIFOR, GLUKOFEN, PAROL, AYSE, sunucuBaslat } from './yardimci.js'
 
 describe('REST', () => {
   let s
@@ -8,7 +8,8 @@ describe('REST', () => {
   afterEach(() => s.kapat())
 
   const getir = async (yol, ayar) => {
-    const yanit = await fetch(`${s.taban}${yol}`, ayar)
+    // Varsayilan kimlik: Ayse (gateway'in ekledigi X-Kullanici-Id). Kimlik testleri kimlik.test.js'de.
+    const yanit = await fetch(`${s.taban}${yol}`, { ...ayar, headers: { 'X-Kullanici-Id': String(AYSE), ...ayar?.headers } })
     return { durum: yanit.status, baslik: yanit.headers, govde: await yanit.json() }
   }
   const ayirtGonder = (govde) => getir('/ayirt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(govde) })
@@ -48,7 +49,7 @@ describe('REST', () => {
   })
 
   it('POST /ayirt 201 ile BEKLIYOR ayirtma doner', async () => {
-    const { durum, govde } = await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-35-001', hastaId: 2 })
+    const { durum, govde } = await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-35-001', hastaId: 1 })
     assert.equal(durum, 201)
     assert.equal(govde.durum, 'BEKLIYOR')
     assert.equal(govde.adet, 1)
@@ -63,13 +64,12 @@ describe('REST', () => {
     assert.equal(bozuk.govde.kod, 'GECERSIZ_ISTEK')
   })
 
-  it('POST /ayirt hastaId yoksa 400, bilinmeyen hasta 404 doner', async () => {
-    const eksik = await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001' })
-    assert.equal(eksik.durum, 400)
-    assert.equal(eksik.govde.kod, 'GECERSIZ_ISTEK')
-    const hasta = await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 99 })
-    assert.equal(hasta.durum, 404)
-    assert.equal(hasta.govde.kod, 'HASTA_BULUNAMADI')
+  it('POST /ayirt hastaId yoksa kullanicinin kendi hastasi adina acilir; gecersiz hastaId 400', async () => {
+    const kendi = await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001' })
+    assert.equal(kendi.durum, 201)
+    const bozuk = await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 'x' })
+    assert.equal(bozuk.durum, 400)
+    assert.equal(bozuk.govde.kod, 'GECERSIZ_ISTEK')
   })
 
   it('GET /ayirt/{kod} durumu doner; POST /ayirt/{kod}/iptal iptal eder', async () => {
@@ -77,11 +77,11 @@ describe('REST', () => {
     const durum = await getir(`/ayirt/${acilan.ayirtmaKodu}?hastaId=1`)
     assert.equal(durum.durum, 200)
     assert.equal(durum.govde.durum, 'BEKLIYOR')
-    assert.equal((await getir(`/ayirt/${acilan.ayirtmaKodu}?hastaId=2`)).durum, 404)
-    assert.equal((await getir(`/ayirt/${acilan.ayirtmaKodu}`)).durum, 400) // hastaId yok
+    assert.equal((await getir(`/ayirt/${acilan.ayirtmaKodu}?hastaId=2`)).durum, 403) // baska hasta, yakin degil
+    assert.equal((await getir(`/ayirt/${acilan.ayirtmaKodu}`)).durum, 200) // hastaId yok: kendi hastasi
 
     const iptalIstegi = (hastaId) => getir(`/ayirt/${acilan.ayirtmaKodu}/iptal`, { method: 'POST', body: JSON.stringify({ hastaId }) })
-    assert.equal((await iptalIstegi(2)).durum, 404)
+    assert.equal((await iptalIstegi(2)).durum, 403)
     const iptal = await iptalIstegi(1)
     assert.equal(iptal.durum, 200)
     assert.equal(iptal.govde.durum, 'IPTAL')

@@ -44,16 +44,16 @@ Durumlar (`dbo.IlacAyirtma.Durum`): `BEKLIYOR -> ONAYLANDI -> TESLIM_EDILDI` ya 
 | Adim | Durum |
 |---|---|
 | Hasta `StokSorgula` ile eczaneleri gorur, yoksa `MuadilOner` ile ayni etken maddeli ilacin stokunu arar | **Aktif** |
-| `Ayirt`: `hastaId` zorunlu; tek transaction'da stok kontrol edilir (kilitli), ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` olarak yazilir, bitis = baslangic + 60 dk (veritabani saati) | **Aktif** |
+| `Ayirt`: hasta oturumdaki kullanicidan turetilir (bkz. 5); tek transaction'da stok kontrol edilir (kilitli), ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` olarak yazilir, bitis = baslangic + 60 dk (veritabani saati) | **Aktif** |
 | `AyirtmaDurum`: durum ve kalan dakika; suresi dolmussa `SURESI_DOLDU` | **Aktif** |
 | `AyirtmaIptal`: yalniz `BEKLIYOR`/`ONAYLANDI` ayirtma `IPTAL` olur, stok serbest kalir | **Aktif** |
 | Sure dolumu (`SURESI_DOLDU`): ayirtma/durum/iptal isteklerinde toplu `UPDATE` ile | **Aktif** |
 | Eczaci ayirtmayi onaylar (`ONAYLANDI`) | **Planned** |
 | Teslim (`TESLIM_EDILDI`; bugun yalniz `sp_IlacStokHareketKaydet` ALIM hareketi yapar) | **Planned** (servis tarafinda) |
 
-Kullanilabilir stok = eczane stogu - aktif ayirtmalarin (`BEKLIYOR`/`ONAYLANDI`, suresi dolmamis) toplam adedi. Ayirtmalar ve stok kontrolu ayni transaction'da `UPDLOCK, HOLDLOCK` ile kilitlendigi icin es zamanli istekler stogu asamaz. Ayirtmalara yalniz sahibi (`hastaId`) erisir; baska hastanin ayirtmasi `AYIRTMA_BULUNAMADI` doner.
+Kullanilabilir stok = eczane stogu - aktif ayirtmalarin (`BEKLIYOR`/`ONAYLANDI`, suresi dolmamis) toplam adedi. Ayirtmalar ve stok kontrolu ayni transaction'da `UPDLOCK, HOLDLOCK` ile kilitlendigi icin es zamanli istekler stogu asamaz. Ayirtma islemleri oturumdaki kullanicinin kendi hastasi veya yetkili yakini oldugu hasta adina yapilir (bkz. 5); ayirtma cozumlenen hastaya ait degilse `AYIRTMA_BULUNAMADI` doner.
 
-Hata durumlari: gecersiz barkod/istek (400, `soap:Client`), ilac/eczane/hasta/ayirtma yok (404), yetersiz stok ve uygun olmayan durum (409), veritabani yok (503, `soap:Server`). Bkz. servis README'sindeki hata tablosu.
+Hata durumlari: gecersiz barkod/istek (400, `soap:Client`), kimlik yok (401), yetkisiz islem (403), ilac/eczane/hasta/ayirtma yok (404), yetersiz stok ve uygun olmayan durum (409), veritabani yok (503, `soap:Server`). Bkz. servis README'sindeki hata tablosu.
 
 ## 4) Veri kaynaklari, talep ve harita
 
@@ -69,13 +69,46 @@ Hata durumlari: gecersiz barkod/istek (400, `soap:Client`), ilac/eczane/hasta/ay
 
 **Karsilanamayan talep:** `StokSorgula` istegine istege bagli `ilce` verilmisse ve ildeki hicbir eczanede kullanilabilir stok yoksa `dbo.IlacTalep`'e `Durum='KARSILANAMADI'`, `KaynakServis='ILACRADAR'` satiri yazilir (`IlacTalep.Ilce` NOT NULL oldugu icin ilce verilmezse kayit yazilmaz; deger uydurulmaz). Il/ilce eczane katalogundaki yazimiyla saklanir (Istanbul / İstanbul tek satirda toplanir). Talep yazilamazsa arama basarili doner, hata loglanir. `MuadilOner` talep yazmaz.
 
-**Talep haritasi:** `GET /talep-haritasi?il=&ilce=` gorunumu okur (il verilmezse en fazla 500 satir, karsilanmayan sayisina gore azalan). Yalniz REST sunulur: harita on yuz icin bir okuma modelidir, SOAP kontratinda karsiligi yoktur (**Planned**, gerekirse eklenir).
+**Talep haritasi:** `GET /talep-haritasi?il=&ilce=` gorunumu okur (il verilmezse en fazla 500 satir, karsilanmayan sayisina gore azalan). Yalniz REST sunulur (**Aktif**): harita on yuz icin bir okuma modelidir, bu nedenle SOAP kontratinda karsiligi bilerek yoktur.
 
 Il/ilce karsilastirmasi `Latin1_General_100_CI_AI` collation'iyla yapilir: buyuk-kucuk harf ve Turkce karakter farki yok sayilir (`Istanbul` = `İstanbul`).
 
 Ornek veri `database/08_ornek_veri.sql` ile yuklenir: 6 ilac, 3 eczane (`ECZ-34-001` Istanbul, `ECZ-06-001` Ankara, `ECZ-35-001` Izmir). Stok adetleri uydurmadir.
 
-## 5) Gateway uzerinden kullanim
+## 5) Kimlik ve yetki
+
+Ayirtma hasta adina yapilan bir islemdir; bu yuzden hasta istemcinin gonderdigi `hastaId`'den degil, **oturum acmis kullanicidan** turetilir. `StokSorgula`, `MuadilOner`, talep haritasi, `/wsdl` ve `/saglik` kimlik istemez.
+
+**Kimlik kaynagi.** Gateway JWT'yi dogrular ve servise `X-Kullanici-Id` (JWT `sub` = `dbo.Kullanici.KullaniciId`) ile `X-Kullanici-Rol` basliklarini ekler; istemcinin gonderdigi ayni adli basliklari her zaman siler. Servis kullaniciyi yalniz `X-Kullanici-Id`'den okur (pozitif tam sayi degilse baslik yok sayilir). Rol basligi yalniz loglanir; yetki kararlari veritabani kurallarina dayanir. Kimlik SOAP mesajinda tasinmaz, ayni HTTP basligidir.
+
+> **Guven siniri:** IlacRadar yalniz gateway'in arkasinda calismalidir. Kimlik basliklarina gateway disindan gelen bir istekte guvenilemez: servis portuna (`RADAR_PORT`, varsayilan 4003) dogrudan erisebilen herkes `X-Kullanici-Id` basligini kendisi yazabilir. Bu port dis aga acilmamali, yalniz gateway'e acik olmalidir (yerel gelistirmede loopback).
+
+**Kurallar** (`Ayirt`, `AyirtmaDurum`, `AyirtmaIptal`; REST ve SOAP ayni):
+
+1. Baslik yok/gecersiz: `401 KIMLIK_YOK` (SOAP'ta `soap:Fault`).
+2. `hastaId` verilmediyse islem kullanicinin kendi hastasi (`dbo.Hasta.KullaniciId`) adina yapilir. Kullanici hasta degilse (ornegin doktor) `400 GECERSIZ_ISTEK`.
+3. `hastaId` kullanicinin kendi hastasiysa islem yapilir.
+4. `hastaId` baska bir hastaysa **yalniz o hastanin yakini** (`dbo.HastaYakin`, `YakinKullaniciId` = kullanici) yetkilidir; degilse `403 YETKISIZ_ISLEM`. `hastaId` bu nedenle yalniz yakin senaryosu icindir ve WSDL'de istege baglidir.
+5. Ayirtma, cozumlenen hastaya ait degilse `404 AYIRTMA_BULUNAMADI` doner (baska hastanin ayirtmasinin varligi sizdirilmaz).
+
+**Yakin yetkisi: iliski satiri degil, bayrak.** Yakin servisi (`services/yakin`) yetkileri `dbo.HastaYakin` bayraklariyla ve veritabani fonksiyonlariyla yonetir; IlacRadar ayni fonksiyonlari cagirir, kurali kodda tekrarlamaz:
+
+| Islem | Veritabani kurali | Kimler |
+|---|---|---|
+| `Ayirt`, `AyirtmaIptal` | `dbo.fn_IlacEklemeYetkisi` (`IlacEklemeYetkisiVarMi`) | hasta, ilac ekleme yetkili yakin, `ADMIN` |
+| `AyirtmaDurum` | `dbo.fn_HastaErisimVarMi` | hasta, her yakin, receteyi yazan doktor, `ADMIN` |
+
+Gerekce: ayirtma, hastanin adina eczaneden ilac ayirmaktir; bu, yakin servisindeki "hastaya ilac ekleme" yetkisinin (`ilacEkler`) en yakin karsiligidir. Dozu "icti" isaretleme (`OnayYetkisiVarMi`) ve yakin yonetimi (`YakinYonetimYetkisiVarMi`) ayirtmayla ilgisizdir. Durum sorgusu salt okuma oldugu icin hasta verisini gorebilen herkese aciktir. Yalniz iliski satiri olan ama ilac ekleme bayragi kapali bir yakin ayirtma acamaz/iptal edemez (`403`), durumunu gorebilir.
+
+| Durum | REST | SOAP (`soap:Fault`, HTTP 500) |
+|---|---|---|
+| Kimlik yok | `401 KIMLIK_YOK` | `KIMLIK_YOK` |
+| Baska hasta, yetkisiz | `403 YETKISIZ_ISLEM` | `YETKISIZ_ISLEM` |
+| Kullanici hasta degil, `hastaId` yok | `400 GECERSIZ_ISTEK` | `GECERSIZ_ISTEK` |
+
+SOAP 1.1 geregi `soap:Fault` HTTP 500 ile doner; ayirt edici deger `IlacRadarHata.kod` alanidir. Servis, veritabaninda `eilac_app` ile yalniz mevcut `SELECT`/`EXECUTE` yetkilerini kullanir; yeni yetki gerekmez.
+
+## 6) Gateway uzerinden kullanim
 
 On yuz ve diger istemciler IlacRadar'a dogrudan degil, gateway uzerinden (`/api/ilacradar/**`) baglanir. Gateway yolun ilk iki parcasini (`/api/ilacradar`) keser ve istegi servise iletir (`/api/ilacradar/stok` -> `/stok`); yanita `X-Servis: ilacradar` basligi eklenir. `X-Correlation-Id` istekten okunur (yoksa gateway uretir) ve servise aktarilir.
 
@@ -124,7 +157,7 @@ TOKEN=$(curl -s -X POST http://localhost:8090/api/auth/giris -H "Content-Type: a
   -d '{"eposta":"ayse@eilac.local","sifre":"<demo parola>"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
 ```
 
-Girisin yaniti `hastaId` icermez. Ayse'nin `hastaId` degeri `dbo.Hasta` tablosundan `1`'dir (`KullaniciId=2`); IlacRadar ayirtma uclari `hastaId`'yi istek govdesinde/sorgusunda ister (bkz. Gozlemler).
+Girisin yaniti `hastaId` icermez ve gerekmez: IlacRadar hastayi gateway'in ekledigi kimlikten kendisi bulur (bkz. 5). Ayse `KullaniciId=2`, `HastaId=1`; Elif `KullaniciId=5`, `HastaId=2`; Mehmet (`KullaniciId=3`) Ayse'nin yakinidir. Yakin olarak islem icin `hastaId` verilir.
 
 ### Ornek istekler ve beklenen yanitlar
 
@@ -169,11 +202,11 @@ curl -s -H "$H" "$G/api/ilacradar/talep-haritasi?il=Istanbul"
 {"talepler":[{"il":"...","ilce":"...","ilacId":1,"ilacAd":"Glifor 1000 mg","etkenMadde":"Metformin","talepSayisi":1,"karsilanmayanSayisi":1,"sonTalepZamani":"2026-12-22T12:23:46Z"}]}
 ```
 
-**Ayirt** (`201`): ayirtma `BEKLIYOR` durumunda, 60 dk gecerli; `hastaId` zorunludur.
+**Ayirt** (`201`): ayirtma `BEKLIYOR` durumunda, 60 dk gecerli. `hastaId` verilmezse kullanicinin kendi hastasi adina acilir; asagidaki ornek `hastaId` olmadan calisir.
 
 ```bash
 curl -s -H "$H" -X POST "$G/api/ilacradar/ayirt" -H "Content-Type: application/json" \
-  -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","adet":1,"hastaId":1}'
+  -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","adet":1}'
 ```
 
 ```json
@@ -184,13 +217,28 @@ curl -s -H "$H" -X POST "$G/api/ilacradar/ayirt" -H "Content-Type: application/j
 **Ayirtma durumu** (`200`) ve **iptal** (`200`); `{kod}` ayirtma kodudur:
 
 ```bash
-curl -s -H "$H" "$G/api/ilacradar/ayirt/AYR-63E3D094?hastaId=1"
+curl -s -H "$H" "$G/api/ilacradar/ayirt/AYR-63E3D094"
 # {"ayirtmaKodu":"AYR-63E3D094","durum":"BEKLIYOR",...,"kalanDakika":60}
-curl -s -H "$H" -X POST "$G/api/ilacradar/ayirt/AYR-63E3D094/iptal" -H "Content-Type: application/json" -d '{"hastaId":1}'
+curl -s -H "$H" -X POST "$G/api/ilacradar/ayirt/AYR-63E3D094/iptal" -H "Content-Type: application/json" -d '{}'
 # {"ayirtmaKodu":"AYR-63E3D094","durum":"IPTAL"}
 ```
 
-Iptal edilmis (veya suresi dolmus) ayirtma tekrar iptal edilirse `409` ve `kod: AYIRTMA_DURUMU_UYGUN_DEGIL` doner. Baska hastanin veya olmayan ayirtma `404` (`AYIRTMA_BULUNAMADI`) verir.
+Iptal edilmis (veya suresi dolmus) ayirtma tekrar iptal edilirse `409` ve `kod: AYIRTMA_DURUMU_UYGUN_DEGIL` doner. Olmayan veya baska hastaya ait ayirtma `404` (`AYIRTMA_BULUNAMADI`) verir.
+
+**Baska hasta adina** (`hastaId` verilirse). Yakin (Mehmet'in token'i, `$HY`) Ayse adina ayirir: `201`. Yakin olmayan (Ayse'nin token'i ile Elif'in `hastaId`'si) `403`:
+
+```bash
+curl -s -H "Authorization: Bearer $HY" -X POST "$G/api/ilacradar/ayirt" -H "Content-Type: application/json" \
+  -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","hastaId":1}'      # 201, yakin
+curl -s -H "$H" -X POST "$G/api/ilacradar/ayirt" -H "Content-Type: application/json" \
+  -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","hastaId":2}'      # 403
+```
+
+```json
+{"timestamp":"...","path":"/ayirt","status":403,"error":"Forbidden","kod":"YETKISIZ_ISLEM","mesaj":"Bu hasta adina islem yapma yetkiniz yok.","requestId":"..."}
+```
+
+Hasta olmayan bir kullanici `hastaId` vermezse `400` (`GECERSIZ_ISTEK`) alir.
 
 **SOAP** (ayni token, `Content-Type: text/xml`): `POST $G/api/ilacradar/soap`; govde ve islemler icin servis README'sine bakin.
 
@@ -203,18 +251,18 @@ Iptal edilmis (veya suresi dolmus) ayirtma tekrar iptal edilirse `409` ve `kod: 
 | `/api/ilacradar/stok`, `/muadil`, `/talep-haritasi`, `/ayirt`, `/ayirt/{kod}`, `/ayirt/{kod}/iptal`, `/soap` | `401` | `200`/`201` |
 | Bozuk/yanlis token | `401` | - |
 
-Hata yanitlari servisin JSON formatindadir (`kod`, `mesaj`, `requestId`): ornegin gecersiz barkod `400` (`GECERSIZ_BARKOD`), yetersiz stok `409` (`STOK_YOK`), olmayan hasta `404` (`HASTA_BULUNAMADI`).
+Hata yanitlari servisin JSON formatindadir (`kod`, `mesaj`, `requestId`): ornegin gecersiz barkod `400` (`GECERSIZ_BARKOD`), yetersiz stok `409` (`STOK_YOK`), baska hasta adina yetkisiz islem `403` (`YETKISIZ_ISLEM`). Olmayan hasta icin `404` (`HASTA_BULUNAMADI`) yalniz her hasta adina islem yapabilen `ADMIN`'e doner; digerleri `403` alir.
 
-### Gozlemler
+### Gozlem
 
-- `hastaId` su an istemci tarafindan verilir ve JWT'deki kullaniciya baglanmaz: gecerli bir token ile baska bir `hastaId` icin ayirtma acilabilir. Gateway'in `X-Kullanici-Id` basligindan `hastaId` turetme ve sahiplik denetimi **planned**'dir (ayirtma durum/iptal uclari ayirtmanin sahibi `hastaId`'yi zaten denetler).
+- Kimlik gateway basliklarindan okunur: istemci `X-Kullanici-Id` gonderse bile gateway bunu JWT'deki degerle degistirir (denendi: Ayse'nin token'i ve sahte `X-Kullanici-Id: 5` ile Elif adina ayirma `403` verdi). Servis portu dogrudan erisilebilirse bu koruma yoktur (bkz. 5, guven siniri).
 - Gateway yanitlarinda `X-Correlation-Id` basligi iki kez gorunur (gateway ve servis ayni degeri yazar); degeri aynidir.
 
-## 6) Planned: dagitik yapi ve ek kapsam
+## 7) Planned: dagitik yapi ve ek kapsam
 
-Hicbiri henuz yazilmadi:
+Asagidakiler henuz yazilmadi (ayirtma, iptal, sure dolumu, karsilanmayan talep ve talep haritasi **Aktif**, bkz. 3 ve 4):
 
 - **Eczane basina SOAP servis saglayici:** her eczane ayri bir servis olarak kendi stokunu sunar; registry'ye kendini yayinlar.
 - **Broker:** uygun eczaneleri registry'den bulur (mesafe, nobet, guven skoru) ve SOAP ile baglanir. Siralama kurali bugun `src/is/radar.js` icindeki `eczaneSirala` ile yerel olarak uygulanir.
-- **Eczaci onayli ayirtma:** `BEKLIYOR -> ONAYLANDI -> ...` gecisleri (bkz. 3).
-- **"Gelince haber ver"** (`dbo.StokHaberVer`) ve **karsilanmayan talep haritasi** (`dbo.IlacTalep`, `dbo.vw_KarsilanmayanTalepHaritasi`).
+- **Eczaci onayli ayirtma ve teslim:** `BEKLIYOR -> ONAYLANDI -> TESLIM_EDILDI` gecisleri (bkz. 3). Bugun yalniz `BEKLIYOR`, `IPTAL` ve `SURESI_DOLDU` durumlari uretilir.
+- **"Gelince haber ver"** (`dbo.StokHaberVer`): stok gelince hastaya bildirim.

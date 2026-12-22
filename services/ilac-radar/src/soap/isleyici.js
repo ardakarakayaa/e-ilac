@@ -37,13 +37,13 @@ const ISLEMLER = {
     return `<StokSorgulaResponse xmlns="${AD_ALANI}">${ilacXml(sonuc.ilac)}${eczaneListesiXml(sonuc.eczaneler)}</StokSorgulaResponse>`
   },
 
-  async Ayirt(radar, xml) {
+  async Ayirt(radar, xml, kimlik) {
     const s = await radar.ayirt({
       barkod: alan(xml, 'barkod'),
       eczaneKodu: alan(xml, 'eczaneKodu'),
       adet: sayi(alan(xml, 'adet')),
       hastaId: sayi(alan(xml, 'hastaId')),
-    })
+    }, kimlik)
     return (
       `<AyirtResponse xmlns="${AD_ALANI}">` +
       el('ayirtmaKodu', s.ayirtmaKodu) +
@@ -81,8 +81,8 @@ const ISLEMLER = {
     return `<MuadilOnerResponse xmlns="${AD_ALANI}">${ilacXml(sonuc.ilac)}<muadiller>${muadiller}</muadiller></MuadilOnerResponse>`
   },
 
-  async AyirtmaDurum(radar, xml) {
-    const s = await radar.ayirtmaDurum({ ayirtmaKodu: alan(xml, 'ayirtmaKodu'), hastaId: sayi(alan(xml, 'hastaId')) })
+  async AyirtmaDurum(radar, xml, kimlik) {
+    const s = await radar.ayirtmaDurum({ ayirtmaKodu: alan(xml, 'ayirtmaKodu'), hastaId: sayi(alan(xml, 'hastaId')) }, kimlik)
     return (
       `<AyirtmaDurumResponse xmlns="${AD_ALANI}">` +
       el('ayirtmaKodu', s.ayirtmaKodu) +
@@ -97,21 +97,21 @@ const ISLEMLER = {
     )
   },
 
-  async AyirtmaIptal(radar, xml) {
-    const s = await radar.ayirtmaIptal({ ayirtmaKodu: alan(xml, 'ayirtmaKodu'), hastaId: sayi(alan(xml, 'hastaId')) })
+  async AyirtmaIptal(radar, xml, kimlik) {
+    const s = await radar.ayirtmaIptal({ ayirtmaKodu: alan(xml, 'ayirtmaKodu'), hastaId: sayi(alan(xml, 'hastaId')) }, kimlik)
     return `<AyirtmaIptalResponse xmlns="${AD_ALANI}">${el('ayirtmaKodu', s.ayirtmaKodu)}${el('durum', s.durum)}</AyirtmaIptalResponse>`
   },
 }
 
 // Donus: async (govde, log) => { durum, xml }. SOAP 1.1 geregi soap:Fault HTTP 500 ile doner.
 export function soapOlustur(radar) {
-  return async function soapIsle(govde, log = () => {}) {
+  return async function soapIsle(govde, log = () => {}, kimlik = null) {
     try {
       const ad = islemAdi(govde)
       if (!Object.hasOwn(ISLEMLER, ad ?? '')) {
         throw new RadarHatasi('GECERSIZ_ISTEK', `Bilinmeyen veya eksik SOAP islemi: ${ad ?? '(yok)'}.`)
       }
-      return { durum: 200, xml: zarf(await ISLEMLER[ad](radar, govde)) }
+      return { durum: 200, xml: zarf(await ISLEMLER[ad](radar, govde, kimlik)) }
     } catch (e) {
       const hata = hataCevir(e)
       if (hata !== e) log('error', e)

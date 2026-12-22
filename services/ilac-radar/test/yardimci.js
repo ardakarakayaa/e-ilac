@@ -6,6 +6,15 @@ export const GLUKOFEN = '8699525095015'
 export const PAROL = '8699514010103'
 export const CALPOL = '8699522520015'
 export const AD_ALANI = 'http://eilac.local/ilacradar'
+// database/08_ornek_veri.sql kullanicilari (X-Kullanici-Id = dbo.Kullanici.KullaniciId)
+export const ADMIN = 1
+export const AYSE = 2 // Hasta 1
+export const MEHMET = 3 // Hasta 1'in yakini (ilac ekleme yetkili)
+export const DOKTOR = 4 // hasta degil
+export const ELIF = 5 // Hasta 2; Hasta 3'un yakini
+
+// Gateway'in ekledigi kimlik basligi. kimlik null ise baslik eklenmez.
+export const kimlikBasligi = (kimlik) => (kimlik === null ? {} : { 'X-Kullanici-Id': String(kimlik) })
 
 // Rastgele portta, sahte depoyla sunucu baslatir. Her cagri yeni (sifir) durumla baslar.
 export async function sunucuBaslat(depo = sahteDepoOlustur()) {
@@ -20,10 +29,10 @@ export function soapZarfi(islem, alanlar) {
   return `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${islem} xmlns="${AD_ALANI}">${icerik}</${islem}></soap:Body></soap:Envelope>`
 }
 
-export async function soapCagir(taban, islem, alanlar) {
+export async function soapCagir(taban, islem, alanlar, kimlik = AYSE) {
   const yanit = await fetch(`${taban}/soap`, {
     method: 'POST',
-    headers: { 'Content-Type': 'text/xml; charset=utf-8', SOAPAction: islem },
+    headers: { 'Content-Type': 'text/xml; charset=utf-8', SOAPAction: islem, ...kimlikBasligi(kimlik) },
     body: soapZarfi(islem, alanlar),
   })
   return { durum: yanit.status, xml: await yanit.text() }

@@ -3,6 +3,8 @@
 
 const TURLER = {
   GECERSIZ_ISTEK: { http: 400, faultKodu: 'soap:Client' },
+  KIMLIK_YOK: { http: 401, faultKodu: 'soap:Client' },
+  YETKISIZ_ISLEM: { http: 403, faultKodu: 'soap:Client' },
   GECERSIZ_BARKOD: { http: 400, faultKodu: 'soap:Client' },
   ILAC_BULUNAMADI: { http: 404, faultKodu: 'soap:Client' },
   ECZANE_BULUNAMADI: { http: 404, faultKodu: 'soap:Client' },
