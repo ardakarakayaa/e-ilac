@@ -204,7 +204,7 @@ Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`.
 | `src/veri/eczaneIstemci.js` | Eczane stok servisine SOAP istemcisi |
 | `src/eczane/` | Eczane stok servisi (`eczaneSunucu.js`) ve kayit defterine yayin/canlilik (`yayinlayici.js`) |
 | `src/kayit/` | Servis kayit defteri (registry) |
-| `src/dagitik.js` | Kayit defteri + 3 eczane + broker'i birlikte baslatir |
+| `src/dagitik.js` | Kayit defteri + 9 eczane (4101-4109; Manisa `ECZ-45-001..006` 4104-4109) + broker'i birlikte baslatir |
 | `wsdl/eczane-stok.wsdl`, `openapi/kayit-defteri.yaml` | Dagitik yapinin kontratlari |
 | `data/stoklar.json` | Ornek eczane stoklari (eczane kodu -> barkod -> adet) |
 | `test/` | node:test testleri; `sahte-depo.js` + `veri/` yalniz testlerde kullanilir |

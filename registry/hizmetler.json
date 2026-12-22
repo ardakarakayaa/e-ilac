@@ -40,6 +40,60 @@
       "saglik": "http://127.0.0.1:4103/saglik",
       "kontrat": "services/ilac-radar/wsdl/eczane-stok.wsdl",
       "kullanan": "IlacRadarStok"
+    },
+    {
+      "ad": "EczaneStokServisi-ECZ-45-001",
+      "protokol": "SOAP",
+      "adres": "http://127.0.0.1:4104/soap",
+      "wsdl": "http://127.0.0.1:4104/wsdl",
+      "saglik": "http://127.0.0.1:4104/saglik",
+      "kontrat": "services/ilac-radar/wsdl/eczane-stok.wsdl",
+      "kullanan": "IlacRadarStok"
+    },
+    {
+      "ad": "EczaneStokServisi-ECZ-45-002",
+      "protokol": "SOAP",
+      "adres": "http://127.0.0.1:4105/soap",
+      "wsdl": "http://127.0.0.1:4105/wsdl",
+      "saglik": "http://127.0.0.1:4105/saglik",
+      "kontrat": "services/ilac-radar/wsdl/eczane-stok.wsdl",
+      "kullanan": "IlacRadarStok"
+    },
+    {
+      "ad": "EczaneStokServisi-ECZ-45-003",
+      "protokol": "SOAP",
+      "adres": "http://127.0.0.1:4106/soap",
+      "wsdl": "http://127.0.0.1:4106/wsdl",
+      "saglik": "http://127.0.0.1:4106/saglik",
+      "kontrat": "services/ilac-radar/wsdl/eczane-stok.wsdl",
+      "kullanan": "IlacRadarStok"
+    },
+    {
+      "ad": "EczaneStokServisi-ECZ-45-004",
+      "protokol": "SOAP",
+      "adres": "http://127.0.0.1:4107/soap",
+      "wsdl": "http://127.0.0.1:4107/wsdl",
+      "saglik": "http://127.0.0.1:4107/saglik",
+      "kontrat": "services/ilac-radar/wsdl/eczane-stok.wsdl",
+      "kullanan": "IlacRadarStok"
+    },
+    {
+      "ad": "EczaneStokServisi-ECZ-45-005",
+      "protokol": "SOAP",
+      "adres": "http://127.0.0.1:4108/soap",
+      "wsdl": "http://127.0.0.1:4108/wsdl",
+      "saglik": "http://127.0.0.1:4108/saglik",
+      "kontrat": "services/ilac-radar/wsdl/eczane-stok.wsdl",
+      "kullanan": "IlacRadarStok"
+    },
+    {
+      "ad": "EczaneStokServisi-ECZ-45-006",
+      "protokol": "SOAP",
+      "adres": "http://127.0.0.1:4109/soap",
+      "wsdl": "http://127.0.0.1:4109/wsdl",
+      "saglik": "http://127.0.0.1:4109/saglik",
+      "kontrat": "services/ilac-radar/wsdl/eczane-stok.wsdl",
+      "kullanan": "IlacRadarStok"
     }
   ],
   "hizmetler": [

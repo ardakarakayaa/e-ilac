@@ -95,12 +95,18 @@ Hata kodlari: `GECERSIZ_ISTEK`/`GECERSIZ_BARKOD` 400, `KIMLIK_YOK` 401, `YETKI_Y
 
 | SOAP | REST | Not |
 |---|---|---|
-| `StokSorgula` | `GET /api/ilacradar/stok` | Istege bagli `ilce`; stok yoksa `dbo.IlacTalep` (KARSILANAMADI) |
+| `StokSorgula` | `GET /api/ilacradar/stok` | Istege bagli `ilce`; ildeki tum eczanelere ulasilmis ve stok yoksa `dbo.IlacTalep` (KARSILANAMADI). Ildeki eczanelerden biri bile ulasilamazsa talep kaydedilmez |
 | `Ayirt` | `POST /api/ilacradar/ayirt` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_IlacEklemeYetkisi`; kayit `dbo.IlacAyirtma` |
 | `MuadilOner` | `GET /api/ilacradar/muadil` | `dbo.fn_MuadilIlaclar` |
 | `AyirtmaDurum` | `GET /api/ilacradar/ayirt/{kod}?hastaId=` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_HastaErisimVarMi` |
 | `AyirtmaIptal` | `POST /api/ilacradar/ayirt/{kod}/iptal` | Yalniz BEKLIYOR/ONAYLANDI; hasta `X-Kullanici-Id` ile belirlenir; baska hasta icin `dbo.fn_IlacEklemeYetkisi` |
+| `EczaneAyirtmalari` | `GET /api/ilacradar/eczane/ayirtmalar` | ECZACI rolu; eczacinin aktif calistigi eczanedeki BEKLIYOR/ONAYLANDI ayirtmalar; `dbo.fn_EczaciEczaneYetkisi` |
+| `AyirtmaOnayla` | `POST /api/ilacradar/ayirt/{kod}/onayla` | ECZACI rolu; BEKLIYOR -> ONAYLANDI; yetki `dbo.fn_EczaciEczaneYetkisi` ile ayirtmanin eczanesindeki aktif eczacida |
+| `AyirtmaReddet` | `POST /api/ilacradar/ayirt/{kod}/reddet` | ECZACI rolu; BEKLIYOR veya ONAYLANDI -> IPTAL; yetki `dbo.fn_EczaciEczaneYetkisi` ile ayirtmanin eczanesindeki aktif eczacida |
+| `AyirtmaTeslimEt` | `POST /api/ilacradar/ayirt/{kod}/teslim` | ECZACI rolu; ONAYLANDI -> TESLIM_EDILDI; yetki `dbo.fn_EczaciEczaneYetkisi` ile ayirtmanin eczanesindeki aktif eczacida; recete kalemine bagliysa `dbo.sp_IlacStokHareketKaydet` ile ALIM |
 | — | `GET /api/ilacradar/talep-haritasi` | Yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi` |
+
+Eczaci islemlerinde `X-Kullanici-Rol` ECZACI degilse 403 `YETKISIZ_ISLEM` doner. Asil yetki karari `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayirtmanin EczaneId'si)` fonksiyonundadir. Pasif `EczaneCalisan` baglantisi yetki vermez. ADMIN dahil diger roller bu islemlerde yetkisizdir. Kimlik yoksa 401 `KIMLIK_YOK`, ayirtma yoksa 404 `AYIRTMA_BULUNAMADI`, durum gecisi uygun degilse 409 `AYIRTMA_DURUMU_UYGUN_DEGIL` doner. Gateway `/api/ilacradar/**` yolunu rol bazinda ayirmaz; eczaci yetkisi IlacRadar servisinde denetlenir. SOAP istegi ayni `/api/ilacradar/soap` yolundan geldigi icin gateway yolu tek basina eczaci islemini ayirt edemez.
 
 Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `KIMLIK_YOK` (401), `YETKISIZ_ISLEM` (403), `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `VERITABANI_YOK` (503), `ECZANE_ERISILEMEZ` (503), `SUNUCU_HATASI`.
 
@@ -111,7 +117,7 @@ Dagitik yapinin ic servisleri gateway uzerinden yayinlanmaz:
 | Servis | Adres | Kontrat |
 |---|---|---|
 | Eczane kayit defteri | `http://127.0.0.1:4100` | `services/ilac-radar/openapi/kayit-defteri.yaml` |
-| Eczane stok servisleri | `http://127.0.0.1:4101/soap` ... `http://127.0.0.1:4103/soap` | `services/ilac-radar/wsdl/eczane-stok.wsdl` |
+| Eczane stok servisleri | `http://127.0.0.1:4101/soap` ... `http://127.0.0.1:4109/soap` | `services/ilac-radar/wsdl/eczane-stok.wsdl` |
 
 ## Ortak Kurallar
 
