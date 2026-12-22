@@ -4,11 +4,13 @@
 // Not: rol_uygulama DELETE yetkisi yoktur, bu yuzden test verisi silinemez:
 //   - ayirtmalar test sonunda IPTAL'e cekilir,
 //   - talepler benzersiz ilce adiyla (TestIlce-...) kalir. Gelistirme veritabani icindir.
+// Kimlik testleri dbo.HastaYakin'da Mehmet'in ilac ekleme bayragini gecici olarak kapatir ve finally'de geri alir.
+// Kullanicilar database/08_ornek_veri.sql: Ayse(2)=Hasta 1, Elif(5)=Hasta 2, Mehmet(3)=Hasta 1'in yakini.
 import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
 import * as depo from '../src/veri/depo.js'
 import { kapat, sorgu, sql } from '../src/veri/baglanti.js'
-import { sunucuBaslat, GLIFOR, GLUKOFEN, PAROL, CALPOL } from './yardimci.js'
+import { sunucuBaslat, soapCagir, kimlikBasligi, ADMIN, AYSE, MEHMET, DOKTOR, ELIF, GLIFOR, GLUKOFEN, PAROL, CALPOL } from './yardimci.js'
 
 async function dbHazirMi() {
   if (process.env.RADAR_DB_TEST === '0') return false
@@ -37,16 +39,17 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     await kapat()
   })
 
-  const getir = async (yol, ayar) => {
-    const yanit = await fetch(`${s.taban}${yol}`, ayar)
+  // Gateway'in ekledigi kimlik basligi: varsayilan Ayse; kimlik=null baslik eklemez.
+  const getir = async (yol, ayar = {}, kimlik = AYSE) => {
+    const yanit = await fetch(`${s.taban}${yol}`, { ...ayar, headers: { ...kimlikBasligi(kimlik), ...ayar.headers } })
     return { durum: yanit.status, govde: await yanit.json() }
   }
-  const ayirt = async (govde) => {
-    const sonuc = await getir('/ayirt', { method: 'POST', body: JSON.stringify(govde) })
+  const ayirt = async (govde, kimlik = AYSE) => {
+    const sonuc = await getir('/ayirt', { method: 'POST', body: JSON.stringify(govde) }, kimlik)
     if (sonuc.durum === 201) acilanlar.push(sonuc.govde.ayirtmaKodu)
     return sonuc
   }
-  const iptal = (kod, hastaId) => getir(`/ayirt/${kod}/iptal`, { method: 'POST', body: JSON.stringify({ hastaId }) })
+  const iptal = (kod, hastaId, kimlik = AYSE) => getir(`/ayirt/${kod}/iptal`, { method: 'POST', body: JSON.stringify({ hastaId }) }, kimlik)
   const ankaraGlifor = async () => (await getir(`/stok?barkod=${GLIFOR}&il=Ankara`)).govde.eczaneler[0].adet
 
   it('/saglik veritabani baglantisini dogrular', async () => {
@@ -89,21 +92,21 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     const durumSonucu = await getir(`/ayirt/${govde.ayirtmaKodu}?hastaId=1`)
     assert.equal(durumSonucu.govde.durum, 'BEKLIYOR')
     assert.ok(durumSonucu.govde.kalanDakika >= 58)
-    assert.equal((await getir(`/ayirt/${govde.ayirtmaKodu}?hastaId=2`)).durum, 404)
+    assert.equal((await getir(`/ayirt/${govde.ayirtmaKodu}?hastaId=2`)).durum, 403) // Elif'in hastasi, Ayse yakin degil
 
-    assert.equal((await iptal(govde.ayirtmaKodu, 2)).durum, 404)
+    assert.equal((await iptal(govde.ayirtmaKodu, 2)).durum, 403)
     assert.equal((await iptal(govde.ayirtmaKodu, 1)).govde.durum, 'IPTAL')
     assert.equal((await iptal(govde.ayirtmaKodu, 1)).durum, 409)
     assert.equal(await ankaraGlifor(), onceki)
   })
 
-  it('yetersiz stok 409, bilinmeyen hasta 404, hastaId yok 400 doner', async () => {
+  it('yetersiz stok 409, bilinmeyen hasta (ADMIN ile) 404, gecersiz hastaId 400 doner', async () => {
     const onceki = await ankaraGlifor()
     assert.equal((await ayirt({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet: onceki + 1, hastaId: 1 })).durum, 409)
-    const hasta = await ayirt({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 999999 })
+    const hasta = await ayirt({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 999999 }, ADMIN)
     assert.equal(hasta.durum, 404)
     assert.equal(hasta.govde.kod, 'HASTA_BULUNAMADI')
-    assert.equal((await ayirt({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001' })).durum, 400)
+    assert.equal((await ayirt({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 0 })).durum, 400)
   })
 
   it('es zamanli iki ayirtma toplam stogu asamaz (kilitli kontrol)', async () => {
@@ -112,7 +115,7 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     const adet = stok - 1 // iki istek birden sigmaz
     const sonuclar = await Promise.all([
       ayirt({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet, hastaId: 1 }),
-      ayirt({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet, hastaId: 2 }),
+      ayirt({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet }),
     ])
     assert.deepEqual(sonuclar.map((r) => r.durum).sort(), [201, 409])
   })
@@ -150,12 +153,84 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
   })
 
   it('SOAP ayirt ve durum islemleri DB ile calisir', async () => {
-    const { soapCagir } = await import('./yardimci.js')
     const a = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 })
     const kod = a.xml.match(/<ayirtmaKodu>([^<]*)</)[1]
     acilanlar.push(kod)
     assert.equal(a.durum, 200)
     const d = await soapCagir(s.taban, 'AyirtmaIptal', { ayirtmaKodu: kod, hastaId: 1 })
     assert.match(d.xml, /<durum>IPTAL<\/durum>/)
+  })
+
+  describe('kimlik ve yetki', () => {
+    const govdeAyirt = (hastaId) => ({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', ...(hastaId === undefined ? {} : { hastaId }) })
+
+    it('kendi adina (hastaId verilmeden ve verilerek) ayirt, durum ve iptal calisir', async () => {
+      const bos = await ayirt(govdeAyirt())
+      assert.equal(bos.durum, 201)
+      const kod = bos.govde.ayirtmaKodu
+      assert.equal((await getir(`/ayirt/${kod}`)).govde.durum, 'BEKLIYOR')
+      assert.equal((await iptal(kod, 1)).govde.durum, 'IPTAL') // acik hastaId = kendi hastasi
+      const acik = await ayirt(govdeAyirt(1))
+      assert.equal(acik.durum, 201)
+      assert.equal((await iptal(acik.govde.ayirtmaKodu, undefined)).govde.durum, 'IPTAL')
+    })
+
+    it('baska hasta adina (Elif -> Hasta 1 ve Ayse -> Hasta 2) 403 YETKISIZ_ISLEM', async () => {
+      const elif = await ayirt(govdeAyirt(1), ELIF)
+      assert.equal(elif.durum, 403)
+      assert.equal(elif.govde.kod, 'YETKISIZ_ISLEM')
+      const ayse = await ayirt(govdeAyirt(2))
+      assert.equal(ayse.durum, 403)
+      assert.equal(ayse.govde.kod, 'YETKISIZ_ISLEM')
+      const soap = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 2 })
+      assert.match(soap.xml, /<kod>YETKISIZ_ISLEM<\/kod>/)
+    })
+
+    it('yakin (Mehmet) Ayse adina ayirir, gorur ve iptal eder; baska hasta icin 403', async () => {
+      const acilan = await ayirt(govdeAyirt(1), MEHMET)
+      assert.equal(acilan.durum, 201)
+      const kod = acilan.govde.ayirtmaKodu
+      assert.equal((await getir(`/ayirt/${kod}?hastaId=1`, {}, MEHMET)).govde.durum, 'BEKLIYOR')
+      assert.equal((await ayirt(govdeAyirt(2), MEHMET)).durum, 403)
+      assert.equal((await iptal(kod, 1, MEHMET)).govde.durum, 'IPTAL')
+    })
+
+    it('ilac ekleme bayragi olmayan yakin ayirt/iptal icin 403, durum sorgusunda izinli', async () => {
+      const bayrak = (deger) =>
+        sorgu(`UPDATE dbo.HastaYakin SET IlacEklemeYetkisiVarMi = @deger WHERE HastaId = 1 AND YakinKullaniciId = @yakin`, {
+          deger: [sql.Bit, deger],
+          yakin: [sql.Int, MEHMET],
+        })
+      const { govde: ayse } = await ayirt(govdeAyirt(1)) // Ayse kendi adina acar
+      await bayrak(false)
+      try {
+        const ayirtma = await ayirt(govdeAyirt(1), MEHMET)
+        assert.equal(ayirtma.durum, 403)
+        assert.equal(ayirtma.govde.kod, 'YETKISIZ_ISLEM')
+        assert.equal((await iptal(ayse.ayirtmaKodu, 1, MEHMET)).durum, 403)
+        assert.equal((await getir(`/ayirt/${ayse.ayirtmaKodu}?hastaId=1`, {}, MEHMET)).durum, 200) // gorme yetkisi iliskiyle gelir
+      } finally {
+        await bayrak(true)
+      }
+      assert.equal((await iptal(ayse.ayirtmaKodu, 1)).govde.durum, 'IPTAL')
+    })
+
+    it('hasta olmayan kullanici (doktor) hastaId vermezse 400; baslik yoksa 401 KIMLIK_YOK', async () => {
+      assert.equal((await ayirt(govdeAyirt(), DOKTOR)).durum, 400)
+      const basliksiz = await ayirt(govdeAyirt(1), null)
+      assert.equal(basliksiz.durum, 401)
+      assert.equal(basliksiz.govde.kod, 'KIMLIK_YOK')
+      assert.equal((await getir('/ayirt/AYR-XXXXXXXX?hastaId=1', {}, null)).durum, 401)
+      assert.equal((await iptal('AYR-XXXXXXXX', 1, null)).durum, 401)
+      const soap = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 }, null)
+      assert.match(soap.xml, /<kod>KIMLIK_YOK<\/kod>/)
+    })
+
+    it('stok, muadil, talep haritasi, wsdl ve saglik kimliksiz acik kalir', async () => {
+      for (const yol of [`/stok?barkod=${GLIFOR}&il=Ankara`, `/muadil?barkod=${PAROL}&il=Ankara`, '/talep-haritasi?il=Istanbul', '/saglik']) {
+        assert.equal((await getir(yol, {}, null)).durum, 200, yol)
+      }
+      assert.equal((await fetch(`${s.taban}/wsdl`)).status, 200)
+    })
   })
 })
