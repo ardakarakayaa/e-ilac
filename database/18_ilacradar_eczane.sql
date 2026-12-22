@@ -106,7 +106,35 @@ JOIN dbo.Eczane e ON e.IlacRadarRefId = v.IlacRadarRefId
 WHERE NOT EXISTS (SELECT 1 FROM dbo.EczaneCalisan c WHERE c.KullaniciId = k.KullaniciId);
 GO
 
+/* Eczacı, verilen eczane adına işlem yapabilir mi? (ayırtma onayı ve teslim)
+   1: kullanıcı aktif, rolü ECZACI ve bu eczanede AktifMi = 1 bağlantısı var.
+   0: diğer tüm durumlar.
+   Pasif bağlantı (eczacının ayrıldığı eczane) yetki vermez.
+   ADMIN dahil diğer roller 0 döner: eczane çalışanı yalnız ECZACI olabilir ve
+   onay, işlemin yapıldığı eczanenin aktif eczacısına aittir. */
+CREATE OR ALTER FUNCTION dbo.fn_EczaciEczaneYetkisi (@KullaniciId INT, @EczaneId INT)
+RETURNS BIT
+AS
+BEGIN
+    IF @KullaniciId IS NULL OR @EczaneId IS NULL RETURN 0;
+    IF ISNULL(dbo.fn_AktifRolKodu(@KullaniciId), '') <> 'ECZACI' RETURN 0;
+
+    IF EXISTS (
+        SELECT 1
+        FROM dbo.EczaneCalisan c
+        WHERE c.KullaniciId = @KullaniciId
+          AND c.EczaneId = @EczaneId
+          AND c.AktifMi = 1
+    )
+        RETURN 1;
+
+    RETURN 0;
+END;
+GO
+
 /* Doğrulama */
+IF OBJECT_ID(N'dbo.fn_EczaciEczaneYetkisi', N'FN') IS NULL
+    THROW 50099, N'DOĞRULAMA: dbo.fn_EczaciEczaneYetkisi fonksiyonu yok.', 1;
 IF OBJECT_ID(N'dbo.EczaneCalisan', N'U') IS NULL
     THROW 50099, N'DOĞRULAMA: dbo.EczaneCalisan tablosu yok.', 1;
 IF NOT EXISTS (
@@ -134,5 +162,32 @@ IF EXISTS (
 )
     THROW 50099, N'DOĞRULAMA: bir eczacının birden fazla aktif eczanesi var.', 1;
 
-PRINT N'18_ilacradar_eczane.sql uygulandı: EczaneCalisan, ECZACI kullanıcıları ve Manisa eczaneleri hazır.';
+DECLARE @Eczaci1 INT = (SELECT KullaniciId FROM dbo.Kullanici WHERE Eposta = 'eczaci@eilac.local');
+DECLARE @Eczaci2 INT = (SELECT KullaniciId FROM dbo.Kullanici WHERE Eposta = 'eczaci2@eilac.local');
+DECLARE @EczaneAktif INT = (SELECT EczaneId FROM dbo.Eczane WHERE IlacRadarRefId = 'ECZ-45-001');
+DECLARE @EczaneEski INT = (SELECT EczaneId FROM dbo.Eczane WHERE IlacRadarRefId = 'ECZ-45-002');
+DECLARE @EczaneDiger INT = (SELECT EczaneId FROM dbo.Eczane WHERE IlacRadarRefId = 'ECZ-45-003');
+DECLARE @Admin INT = (
+    SELECT TOP (1) k.KullaniciId
+    FROM dbo.Kullanici k
+    JOIN dbo.Rol r ON r.RolId = k.RolId
+    WHERE r.Kod = 'ADMIN' AND k.AktifMi = 1
+    ORDER BY k.KullaniciId
+);
+
+IF dbo.fn_EczaciEczaneYetkisi(@Eczaci1, @EczaneAktif) <> 1
+    THROW 50099, N'DOĞRULAMA: eczacı aktif çalıştığı eczanede yetkili olmalı.', 1;
+IF dbo.fn_EczaciEczaneYetkisi(@Eczaci2, @EczaneAktif) <> 1
+    THROW 50099, N'DOĞRULAMA: aynı eczanedeki ikinci eczacı yetkili olmalı.', 1;
+IF dbo.fn_EczaciEczaneYetkisi(@Eczaci1, @EczaneEski) <> 0
+    THROW 50099, N'DOĞRULAMA: pasif eczane bağlantısı yetki vermemeli.', 1;
+IF dbo.fn_EczaciEczaneYetkisi(@Eczaci1, @EczaneDiger) <> 0
+    THROW 50099, N'DOĞRULAMA: eczacı çalışmadığı eczanede yetkili olmamalı.', 1;
+IF @Admin IS NOT NULL AND dbo.fn_EczaciEczaneYetkisi(@Admin, @EczaneAktif) <> 0
+    THROW 50099, N'DOĞRULAMA: ADMIN eczacı yetkisi almamalı.', 1;
+IF dbo.fn_EczaciEczaneYetkisi(NULL, @EczaneAktif) <> 0
+   OR dbo.fn_EczaciEczaneYetkisi(@Eczaci1, NULL) <> 0
+    THROW 50099, N'DOĞRULAMA: boş kullanıcı veya eczane yetki vermemeli.', 1;
+
+PRINT N'18_ilacradar_eczane.sql uygulandı: EczaneCalisan, ECZACI kullanıcıları, Manisa eczaneleri ve fn_EczaciEczaneYetkisi hazır.';
 GO
