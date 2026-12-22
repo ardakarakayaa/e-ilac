@@ -1,4 +1,4 @@
-// Dagitik gelistirme ortamini baslatir: kayit defteri (4100), uc eczane stok servisi (4101-4103) ve
+// Dagitik gelistirme ortamini baslatir: kayit defteri (4100), dokuz eczane stok servisi (4101-4109) ve
 // broker olarak IlacRadar (4003, stok kaynagi: uzak). Hepsi 127.0.0.1'de dinler. Ctrl+C hepsini kapatir; eczane servislerinden biri kapanirsa digerleri calismaya devam eder.
 // il/ilce degerleri dbo.Eczane'deki yazimla birebir aynidir (database/08_ornek_veri.sql).
 import { spawn } from 'node:child_process'
@@ -11,6 +11,12 @@ const ECZANELER = [
   { kod: 'ECZ-34-001', port: 4101, il: 'İstanbul', ilce: 'Kadıköy' },
   { kod: 'ECZ-06-001', port: 4102, il: 'Ankara', ilce: 'Çankaya' },
   { kod: 'ECZ-35-001', port: 4103, il: 'İzmir', ilce: 'Karşıyaka' },
+  { kod: 'ECZ-45-001', port: 4104, il: 'Manisa', ilce: 'Şehzadeler' },
+  { kod: 'ECZ-45-002', port: 4105, il: 'Manisa', ilce: 'Yunusemre' },
+  { kod: 'ECZ-45-003', port: 4106, il: 'Manisa', ilce: 'Akhisar' },
+  { kod: 'ECZ-45-004', port: 4107, il: 'Manisa', ilce: 'Turgutlu' },
+  { kod: 'ECZ-45-005', port: 4108, il: 'Manisa', ilce: 'Salihli' },
+  { kod: 'ECZ-45-006', port: 4109, il: 'Manisa', ilce: 'Soma' },
 ]
 const kayitUrl = `http://127.0.0.1:${KAYIT_PORT}`
 
