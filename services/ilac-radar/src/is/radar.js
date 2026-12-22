@@ -31,7 +31,7 @@ function ilceDogrula(ilce) {
 
 function hastaIdDogrula(hastaId) {
   if (!Number.isInteger(hastaId) || hastaId < 1) {
-    throw new RadarHatasi('GECERSIZ_ISTEK', 'hastaId zorunludur ve pozitif bir tam sayi olmalidir.')
+    throw new RadarHatasi('GECERSIZ_ISTEK', 'hastaId pozitif bir tam sayi olmalidir.')
   }
 }
 
@@ -99,6 +99,32 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
   }
 
   // Hicbir eczanede kullanilabilir stok yoksa ve ilce verilmisse karsilanamayan talep kaydedilir.
+  // Islemin yapilacagi hastayi oturumdaki kullanicidan turetir.
+  //  - kimlik yoksa KIMLIK_YOK (401)
+  //  - istenenHastaId yoksa: kullanicinin kendi hastasi (hasta degilse GECERSIZ_ISTEK)
+  //  - kendi hastasi ise izinli; baska hasta ise `izin` kurali (veritabani UDF'si) gerekir, yoksa YETKISIZ_ISLEM (403)
+  // izin: 'ekle' = dbo.fn_IlacEklemeYetkisi (ayirt, iptal), 'gor' = dbo.fn_HastaErisimVarMi (durum).
+  async function hastaCozumle(kimlik, istenenHastaId, izin) {
+    if (!kimlik || !Number.isInteger(kimlik.kullaniciId) || kimlik.kullaniciId < 1) {
+      throw new RadarHatasi('KIMLIK_YOK', 'Kimlik bilgisi yok; istek gateway uzerinden, oturum acilarak gelmelidir.')
+    }
+    const kendi = await depo.hastaIdBul(kimlik.kullaniciId)
+    if (istenenHastaId === undefined || istenenHastaId === null) {
+      if (kendi === null) {
+        throw new RadarHatasi('GECERSIZ_ISTEK', 'Bu kullanici bir hasta degil; yakin olarak islem yapiyorsaniz hastaId verin.')
+      }
+      return kendi
+    }
+    hastaIdDogrula(istenenHastaId)
+    if (istenenHastaId === kendi) return istenenHastaId
+    const izinli =
+      izin === 'ekle'
+        ? await depo.ilacEklemeYetkisiVarMi(istenenHastaId, kimlik.kullaniciId)
+        : await depo.hastaErisimiVarMi(istenenHastaId, kimlik.kullaniciId)
+    if (!izinli) throw new RadarHatasi('YETKISIZ_ISLEM', 'Bu hasta adina islem yapma yetkiniz yok.')
+    return istenenHastaId
+  }
+
   async function stokSorgula({ barkod, il, ilce, enlem, boylam }) {
     const ilac = await ilacGetir(barkod)
     ilDogrula(il)
@@ -139,7 +165,7 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
   }
 
   // Ayirtma BEKLIYOR durumunda acilir; eczaci onayi (ONAYLANDI) planned. Sure en fazla 60 dk.
-  async function ayirt({ barkod, eczaneKodu, adet, hastaId }) {
+  async function ayirt({ barkod, eczaneKodu, adet, hastaId: istenenHastaId }, kimlik) {
     const ilac = await ilacGetir(barkod)
     if (typeof eczaneKodu !== 'string' || !ECZANE_KODU_DESENI.test(eczaneKodu)) {
       throw new RadarHatasi('GECERSIZ_ISTEK', 'eczaneKodu ECZ-xx-xxx bicimde olmalidir.')
@@ -148,7 +174,7 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     if (!Number.isInteger(adetDegeri) || adetDegeri < 1) {
       throw new RadarHatasi('GECERSIZ_ISTEK', 'adet 1 veya daha buyuk bir tam sayi olmalidir.')
     }
-    hastaIdDogrula(hastaId)
+    const hastaId = await hastaCozumle(kimlik, istenenHastaId, 'ekle')
     const eczane = await depo.eczaneBul(eczaneKodu)
     if (!eczane) throw new RadarHatasi('ECZANE_BULUNAMADI', `${eczaneKodu} kodlu eczane bulunamadi.`)
     const kayit = await depo.ayirtmaOlustur({
@@ -172,17 +198,17 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     }
   }
 
-  async function ayirtmaDurum({ ayirtmaKodu, hastaId }) {
+  async function ayirtmaDurum({ ayirtmaKodu, hastaId: istenenHastaId }, kimlik) {
     ayirtmaKoduDogrula(ayirtmaKodu)
-    hastaIdDogrula(hastaId)
+    const hastaId = await hastaCozumle(kimlik, istenenHastaId, 'gor')
     const kayit = await depo.ayirtmaGetir(ayirtmaKodu, hastaId)
     if (!kayit) throw new RadarHatasi('AYIRTMA_BULUNAMADI', `${ayirtmaKodu} kodlu ayirtma bulunamadi.`)
     return kayit
   }
 
-  async function ayirtmaIptal({ ayirtmaKodu, hastaId }) {
+  async function ayirtmaIptal({ ayirtmaKodu, hastaId: istenenHastaId }, kimlik) {
     ayirtmaKoduDogrula(ayirtmaKodu)
-    hastaIdDogrula(hastaId)
+    const hastaId = await hastaCozumle(kimlik, istenenHastaId, 'ekle')
     const sonuc = await depo.ayirtmaIptalEt(ayirtmaKodu, hastaId)
     if (!sonuc) throw new RadarHatasi('AYIRTMA_BULUNAMADI', `${ayirtmaKodu} kodlu ayirtma bulunamadi.`)
     if (!sonuc.iptalEdildi) {
