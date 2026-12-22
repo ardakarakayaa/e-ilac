@@ -2,10 +2,11 @@
 //   npm run db:kur              -> 00..08 + 10 (TİTCK ilaç kataloğu şeması) + 11 (doz hatırlatıcı / raporlu takip)
 //                                  + 13 (randevu listesi ve hasta listesi) + 14 (demo barkod düzeltmesi)
 //                                  + 15 (randevu tablosu, kayıt ve iptal)
-//                                  + 16 (yakın matrisi / 2026 aşı takvimi / ilaç tanıma) scriptleri
+//                                  + 16 (yakın matrisi / 2026 aşı takvimi / ilaç tanıma)
+//                                  + 18 (İlaçRadar eczacı-eczane bağlantısı ve Manisa eczaneleri) scriptleri
 //                                  + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12 ve 17 doğrulama
 //                                  DİKKAT: 00_veritabani.sql mevcut EIlacDB'yi siler.
-//   npm run db:guncelle         -> veritabanını silmeden 10, 11, 13, 14, 15 ve 16 scriptlerini uygular (mevcut veri korunur)
+//   npm run db:guncelle         -> veritabanını silmeden 10, 11, 13, 14, 15, 16 ve 18 scriptlerini uygular (mevcut veri korunur)
 //                                  + (MSSQL_APP_PASSWORD doluysa) 90
 //   npm run db:dogrula          -> yalnız 09_dogrulama.sql, 12_dogrulama_doz_takip.sql ve 17_dogrulama_yakin_asi.sql
 import fs from 'node:fs'
@@ -59,7 +60,7 @@ if (process.argv.includes('--yalniz-dogrula')) {
 const guncelleme = process.argv.includes('--guncelle')
 const kurulum = fs
   .readdirSync(dbKlasor)
-  .filter((f) => (guncelleme ? /^(1[013456])_.+\.sql$/ : /^(0[0-8]|1[013456])_.+\.sql$/).test(f))
+  .filter((f) => (guncelleme ? /^(1[0134568])_.+\.sql$/ : /^(0[0-8]|1[0134568])_.+\.sql$/).test(f))
   .sort()
 
 if (guncelleme) {
