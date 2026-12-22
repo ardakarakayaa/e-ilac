@@ -37,6 +37,17 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
       if (['BEKLIYOR', 'ONAYLANDI'].includes(a.durum) && a.bitis.getTime() < simdi()) a.durum = 'SURESI_DOLDU'
     }
   }
+  // dbo.EczaneCalisan (18_ilacradar_eczane.sql): eczaci@eilac.local (6) ECZ-45-001'de aktif, ECZ-45-002'de pasif (gecmis);
+  // eczaci2@eilac.local (7) ECZ-45-001'de aktif. Kullanici 6 ve 7 ECZACI rolundedir (dbo.fn_EczaciEczaneYetkisi).
+  const calisanlar = [
+    { kullaniciId: 6, eczaneKodu: 'ECZ-45-002', aktifMi: false },
+    { kullaniciId: 6, eczaneKodu: 'ECZ-45-001', aktifMi: true },
+    { kullaniciId: 7, eczaneKodu: 'ECZ-45-001', aktifMi: true },
+  ]
+  const eczaciRolunde = new Set([6, 7])
+  const eczaciYetkisi = (kullaniciId, eczaneKodu) =>
+    eczaciRolunde.has(kullaniciId) && calisanlar.some((c) => c.kullaniciId === kullaniciId && c.eczaneKodu === eczaneKodu && c.aktifMi)
+  const stokHareketleri = []
   const disaVer = (a) => ({
     ayirtmaKodu: a.ayirtmaKodu,
     durum: a.durum,
@@ -58,6 +69,11 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
       yakinlar = yakinlar.filter((y) => !(y.hastaId === hastaId && y.kullaniciId === kullaniciId))
       yakinlar.push({ hastaId, kullaniciId, ilacEkleme })
     },
+    ayirtmaReceteyeBagla(kod, receteKalemId) {
+      ayirtmalar.find((a) => a.ayirtmaKodu === kod).receteKalemId = receteKalemId
+    },
+    stokHareketleri: () => stokHareketleri.map((h) => ({ ...h })),
+    ayirtmaDurumuOku: (kod) => ayirtmalar.find((a) => a.ayirtmaKodu === kod)?.durum,
     saglikliYap(deger) {
       saglikli = deger
     },
@@ -140,6 +156,31 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
       if (!['BEKLIYOR', 'ONAYLANDI'].includes(a.durum)) return { durum: a.durum, iptalEdildi: false }
       a.durum = 'IPTAL'
       return { durum: 'IPTAL', iptalEdildi: true }
+    },
+    // dbo.IlacAyirtma + dbo.fn_EczaciEczaneYetkisi + dbo.sp_IlacStokHareketKaydet davranisi (src/veri/depo.js ile ayni sozlesme)
+    async ayirtmaEczaciGecisi({ ayirtmaKodu, kullaniciId, oncekiDurumlar, yeniDurum }) {
+      dolanlariKapat()
+      const a = ayirtmalar.find((x) => x.ayirtmaKodu === ayirtmaKodu)
+      if (!a) return { sonuc: 'YOK' }
+      if (!eczaciYetkisi(kullaniciId, a.eczaneKodu)) return { sonuc: 'YETKISIZ' }
+      if (!oncekiDurumlar.includes(a.durum)) return { sonuc: 'DURUM', durum: a.durum }
+      const stokHareketli = yeniDurum === 'TESLIM_EDILDI' && a.receteKalemId !== undefined
+      if (stokHareketli) {
+        stokHareketleri.push({ receteKalemId: a.receteKalemId, hareketTipi: 'ALIM', miktar: a.adet, eczaneKodu: a.eczaneKodu, ayirtmaKodu })
+      }
+      a.durum = yeniDurum
+      return { sonuc: 'TAMAM', durum: a.durum, stokHareketiYazildi: stokHareketli }
+    },
+    async eczaneAyirtmalari(kullaniciId) {
+      dolanlariKapat()
+      return ayirtmalar
+        .filter((a) => aktif(a) && eczaciYetkisi(kullaniciId, a.eczaneKodu))
+        .sort((x, y) => x.bitis - y.bitis)
+        .map((a) => ({
+          ...disaVer(a),
+          ilacAd: ilaclar.find((i) => i.barkod === a.barkod).ad,
+          hastaId: a.hastaId,
+        }))
     },
     async talepKaydet({ ilacId, il, ilce }) {
       if (hataFirlat) throw new Error('talep yazilamadi')
