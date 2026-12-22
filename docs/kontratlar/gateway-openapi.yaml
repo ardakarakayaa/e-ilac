@@ -831,14 +831,14 @@ paths:
       responses:
         '200': { description: SOAP cevabı }
         '500': { description: 'soap:Fault; detail içinde IlacRadarHata{kod, mesaj}' }
-        '503': { description: VERITABANI_YOK (soap:Server) }
+        '503': { description: 'VERITABANI_YOK veya ECZANE_ERISILEMEZ (soap:Server). ECZANE_ERISILEMEZ, dağıtık stok kaynağında (`RADAR_STOK_KAYNAGI=uzak`) kayıt defterine ulaşılamazsa ya da Ayirt işleminde hedef eczane servisine ulaşılamazsa döner.' }
   /api/ilacradar/stok:
     get:
       tags: [IlacRadar]
       x-durum: HAZIR
       x-soap: StokSorgula
       x-sql: dbo.Ilac, dbo.Eczane, dbo.IlacTalep
-      description: Kullanılabilir stok = eczane stoğu − aktif ayırtmalar. `ilce` verilmiş ve stok yoksa `dbo.IlacTalep`'e KARSILANAMADI kaydı yazılır.
+      description: Kullanılabilir stok = eczane stoğu − aktif ayırtmalar. `ilce` verilmiş ve stok yoksa `dbo.IlacTalep`'e KARSILANAMADI kaydı yazılır. Dağıtık stok kaynağında (`RADAR_STOK_KAYNAGI=uzak`) ulaşılamayan eczane sonuçta yer almaz. İldeki eczanelerin hiçbirine ulaşılamazsa karşılanamayan talep kaydedilmez. Kayıt defterine ulaşılamazsa 503 `ECZANE_ERISILEMEZ` döner.
       parameters:
         - { $ref: '#/components/parameters/Barkod' }
         - { $ref: '#/components/parameters/Il' }
@@ -849,13 +849,14 @@ paths:
         '200': { description: İlaç ve ildeki eczanelerin stoğu, content: { application/json: { schema: { $ref: '#/components/schemas/StokSonucu' } } } }
         '400': { $ref: '#/components/responses/Hata' }
         '404': { $ref: '#/components/responses/Hata' }
-        '503': { $ref: '#/components/responses/Hata' }
+        '503': { description: 'Veritabanına bağlanılamadı (`VERITABANI_YOK`) veya dağıtık stok kaynağında kayıt defterine ulaşılamadı (`ECZANE_ERISILEMEZ`)', content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
   /api/ilacradar/muadil:
     get:
       tags: [IlacRadar]
       x-durum: HAZIR
       x-soap: MuadilOner
       x-sql: dbo.fn_MuadilIlaclar, dbo.Eczane
+      description: Dağıtık stok kaynağında (`RADAR_STOK_KAYNAGI=uzak`) ulaşılamayan eczane sonuçta yer almaz. Kayıt defterine ulaşılamazsa 503 `ECZANE_ERISILEMEZ` döner.
       parameters:
         - { $ref: '#/components/parameters/Barkod' }
         - { $ref: '#/components/parameters/Il' }
@@ -865,14 +866,14 @@ paths:
         '200': { description: Aynı etken maddeli ilaçlar ve stoğu olan eczaneler, content: { application/json: { schema: { $ref: '#/components/schemas/MuadilSonucu' } } } }
         '400': { $ref: '#/components/responses/Hata' }
         '404': { $ref: '#/components/responses/Hata' }
-        '503': { $ref: '#/components/responses/Hata' }
+        '503': { description: 'Veritabanına bağlanılamadı (`VERITABANI_YOK`) veya dağıtık stok kaynağında kayıt defterine ulaşılamadı (`ECZANE_ERISILEMEZ`)', content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
   /api/ilacradar/ayirt:
     post:
       tags: [IlacRadar]
       x-durum: HAZIR
       x-soap: Ayirt
       x-sql: dbo.IlacAyirtma
-      description: Ayırtma `dbo.IlacAyirtma`'ya BEKLIYOR durumunda yazılır, en fazla 60 dakika geçerlidir. Hasta, gateway'in `X-Kullanici-Id` başlığındaki kullanıcıdan belirlenir. `hastaId` isteğe bağlıdır; verilmezse kullanıcının kendi hastası kullanılır. Başka bir hasta için ayırtma, `dbo.fn_IlacEklemeYetkisi` ile ilaç ekleme yetkisi olan yakına ve ADMIN'e açıktır.
+      description: Ayırtma `dbo.IlacAyirtma`'ya BEKLIYOR durumunda yazılır, en fazla 60 dakika geçerlidir. Hasta, gateway'in `X-Kullanici-Id` başlığındaki kullanıcıdan belirlenir. `hastaId` isteğe bağlıdır; verilmezse kullanıcının kendi hastası kullanılır. Başka bir hasta için ayırtma, `dbo.fn_IlacEklemeYetkisi` ile ilaç ekleme yetkisi olan yakına ve ADMIN'e açıktır. Dağıtık stok kaynağında hedef eczane servisine veya kayıt defterine ulaşılamazsa ayırtma açılmaz ve 503 `ECZANE_ERISILEMEZ` döner.
       requestBody:
         required: true
         content:
@@ -887,7 +888,7 @@ paths:
         '405': { $ref: '#/components/responses/Hata' }
         '409': { $ref: '#/components/responses/Hata' }
         '413': { $ref: '#/components/responses/Hata' }
-        '503': { $ref: '#/components/responses/Hata' }
+        '503': { description: 'Veritabanına bağlanılamadı (`VERITABANI_YOK`) veya dağıtık stok kaynağında hedef eczane servisine ya da kayıt defterine ulaşılamadı (`ECZANE_ERISILEMEZ`)', content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
   /api/ilacradar/ayirt/{kod}:
     get:
       tags: [IlacRadar]
@@ -1132,7 +1133,7 @@ components:
         status: { type: integer }
         error: { type: string }
         requestId: { type: string }
-        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, KIMLIK_YOK, YETKISIZ_ISLEM, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, SUNUCU_HATASI; Takip: GECERSIZ_ISTEK, KIMLIK_YOK, YETKI_YOK, HASTA_BULUNAMADI, RECETE_BULUNAMADI, BILDIRIM_BULUNAMADI, KURAL_IHLALI, VERITABANI_YOK, SUNUCU_HATASI; Yakin: + YAKIN_BULUNAMADI, KULLANICI_BULUNAMADI, ILAC_BULUNAMADI, ZATEN_YAKIN; Asi: + ASI_BULUNAMADI; IlacTanima: GECERSIZ_BARKOD, ILAC_BULUNAMADI, PROSPEKTUS_YOK, DESTEKLENMEYEN_GORSEL, TANINAMADI, AI_HATASI, AI_KAPALI). Doz uçları gRPC köprüsü üzerinden Spring standart gövdesiyle döner.' }
+        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, KIMLIK_YOK, YETKISIZ_ISLEM, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, ECZANE_ERISILEMEZ, SUNUCU_HATASI; Takip: GECERSIZ_ISTEK, KIMLIK_YOK, YETKI_YOK, HASTA_BULUNAMADI, RECETE_BULUNAMADI, BILDIRIM_BULUNAMADI, KURAL_IHLALI, VERITABANI_YOK, SUNUCU_HATASI; Yakin: + YAKIN_BULUNAMADI, KULLANICI_BULUNAMADI, ILAC_BULUNAMADI, ZATEN_YAKIN; Asi: + ASI_BULUNAMADI; IlacTanima: GECERSIZ_BARKOD, ILAC_BULUNAMADI, PROSPEKTUS_YOK, DESTEKLENMEYEN_GORSEL, TANINAMADI, AI_HATASI, AI_KAPALI). Doz uçları gRPC köprüsü üzerinden Spring standart gövdesiyle döner.' }
         mesaj: { type: string }
     GirisIstek:
       type: object
