@@ -1,5 +1,5 @@
 // Dagitik gelistirme ortamini baslatir: kayit defteri (4100), uc eczane stok servisi (4101-4103) ve
-// broker olarak IlacRadar (4003, stok kaynagi: uzak). Hepsi 127.0.0.1'de dinler. Ctrl+C hepsini kapatir.
+// broker olarak IlacRadar (4003, stok kaynagi: uzak). Hepsi 127.0.0.1'de dinler. Ctrl+C hepsini kapatir; eczane servislerinden biri kapanirsa digerleri calismaya devam eder.
 // il/ilce degerleri dbo.Eczane'deki yazimla birebir aynidir (database/08_ornek_veri.sql).
 import { spawn } from 'node:child_process'
 import path from 'node:path'
@@ -29,6 +29,8 @@ const calisanlar = surecler.map((s) => {
   const cocuk = spawn(process.execPath, [path.join(kok, s.dosya)], { env: { ...process.env, ...s.env }, stdio: 'inherit' })
   cocuk.on('exit', (kod, sinyal) => {
     if (kapaniyor) return
+    // Eczane servisinin kapanmasi senaryonun parcasidir (broker onu atlar); kayit defteri ve broker olmadan yigin calismaz.
+    if (s.ad.startsWith('eczane-')) return console.error(`${s.ad} kapandi (kod: ${kod ?? sinyal}); diger servisler calismaya devam ediyor.`)
     console.error(`${s.ad} beklenmedik sekilde kapandi (kod: ${kod ?? sinyal}); hepsi kapatiliyor.`)
     kapat(1)
   })
