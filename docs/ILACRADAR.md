@@ -256,7 +256,7 @@ Hata yanitlari servisin JSON formatindadir (`kod`, `mesaj`, `requestId`): ornegi
 ### Gozlem
 
 - Kimlik gateway basliklarindan okunur: istemci `X-Kullanici-Id` gonderse bile gateway bunu JWT'deki degerle degistirir (denendi: Ayse'nin token'i ve sahte `X-Kullanici-Id: 5` ile Elif adina ayirma `403` verdi). Servis portu dogrudan erisilebilirse bu koruma yoktur (bkz. 5, guven siniri).
-- Gateway yanitlarinda `X-Correlation-Id` basligi iki kez gorunur (gateway ve servis ayni degeri yazar); degeri aynidir.
+- Gateway yanitlarinda `X-Correlation-Id` bir kez doner. Servis ayni basligi yazsa da gateway, yanit gonderilmeden once basligi tek degere indirir.
 
 ## 7) Planned: dagitik yapi ve ek kapsam
 
