@@ -12,6 +12,9 @@ const oku = (ad) => JSON.parse(fs.readFileSync(path.join(klasor, ad), 'utf8'))
 const ilaclar = oku('ilaclar.json').map((i, n) => ({ ...i, ilacId: n + 1 }))
 const eczaneler = oku('eczaneler.json')
 const HASTALAR = new Set([1, 2, 3]) // 08_ornek_veri.sql: Ayse, Elif, Deniz
+// 08_ornek_veri.sql: dbo.Hasta.KullaniciId -> HastaId (Ayse=2, Elif=5; Deniz'in hesabi yok)
+const KULLANICI_HASTA = new Map([[2, 1], [5, 2]])
+const ADMIN_KULLANICI = 1
 
 const anahtar = (d) =>
   String(d).toLocaleLowerCase('tr-TR').replaceAll('ı', 'i').replaceAll('ş', 's').replaceAll('ğ', 'g').replaceAll('ü', 'u').replaceAll('ö', 'o').replaceAll('ç', 'c').trim()
@@ -23,6 +26,11 @@ export function sahteDepoOlustur() {
   let simdi = () => Date.now()
   let saglikli = true
   let hataFirlat = false
+  // dbo.HastaYakin: Mehmet(3) -> Hasta 1 (ilac ekleme yetkili), Elif(5) -> Hasta 3 (ilac ekleme yetkili)
+  let yakinlar = [
+    { hastaId: 1, kullaniciId: 3, ilacEkleme: true },
+    { hastaId: 3, kullaniciId: 5, ilacEkleme: true },
+  ]
   const aktif = (a) => ['BEKLIYOR', 'ONAYLANDI'].includes(a.durum) && a.bitis.getTime() >= simdi()
   const dolanlariKapat = () => {
     for (const a of ayirtmalar) {
@@ -46,6 +54,10 @@ export function sahteDepoOlustur() {
       const onceki = simdi
       simdi = () => onceki() + dakika * 60000
     },
+    yakinAyarla(hastaId, kullaniciId, ilacEkleme) {
+      yakinlar = yakinlar.filter((y) => !(y.hastaId === hastaId && y.kullaniciId === kullaniciId))
+      yakinlar.push({ hastaId, kullaniciId, ilacEkleme })
+    },
     saglikliYap(deger) {
       saglikli = deger
     },
@@ -53,6 +65,19 @@ export function sahteDepoOlustur() {
     async saglikKontrol() {
       if (!saglikli) throw new RadarHatasi('VERITABANI_YOK', 'Veritabanina baglanilamadi.')
       return true
+    },
+    async hastaIdBul(kullaniciId) {
+      return KULLANICI_HASTA.get(kullaniciId) ?? null
+    },
+    // dbo.fn_IlacEklemeYetkisi: hasta, ilac ekleme yetkili yakin, ADMIN
+    async ilacEklemeYetkisiVarMi(hastaId, kullaniciId) {
+      if (kullaniciId === ADMIN_KULLANICI || KULLANICI_HASTA.get(kullaniciId) === hastaId) return true
+      return yakinlar.some((y) => y.hastaId === hastaId && y.kullaniciId === kullaniciId && y.ilacEkleme)
+    },
+    // dbo.fn_HastaErisimVarMi: hasta, herhangi bir yakin, ADMIN
+    async hastaErisimiVarMi(hastaId, kullaniciId) {
+      if (kullaniciId === ADMIN_KULLANICI || KULLANICI_HASTA.get(kullaniciId) === hastaId) return true
+      return yakinlar.some((y) => y.hastaId === hastaId && y.kullaniciId === kullaniciId)
     },
     async ilacBul(barkod) {
       return ilaclar.find((i) => i.barkod === barkod) ?? null
