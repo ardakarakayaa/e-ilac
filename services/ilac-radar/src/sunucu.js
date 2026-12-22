@@ -13,6 +13,17 @@ const wsdl = fs.readFileSync(path.join(here, '..', 'wsdl', 'ilacradar.wsdl'), 'u
 
 const GOVDE_SINIRI = 64 * 1024
 const KORELASYON_DESENI = /^[\w.:-]{1,64}$/
+const KULLANICI_ID_DESENI = /^[1-9]\d{0,9}$/
+
+// Kimlik YALNIZ gateway'in ekledigi basliklardan okunur (gateway istemcinin gonderdigi ayni adli basliklari siler).
+// Bu servis dogrudan internete/istemciye acik calistirilmamalidir: gateway disindan gelen basliklara guvenilemez.
+// Gecersiz veya eksik X-Kullanici-Id -> null (kimlik gerektiren islemler KIMLIK_YOK / 401 doner).
+function kimlikOku(basliklar) {
+  const id = basliklar['x-kullanici-id']
+  if (typeof id !== 'string' || !KULLANICI_ID_DESENI.test(id)) return null
+  const rol = basliklar['x-kullanici-rol']
+  return { kullaniciId: Number(id), rol: typeof rol === 'string' ? rol.slice(0, 20) : null }
+}
 
 function jsonLog(seviye, alanlar) {
   console.log(JSON.stringify({ zaman: new Date().toISOString(), servis: 'ilacradar', seviye, ...alanlar }))
@@ -30,11 +41,12 @@ export function sunucuOlustur({ depo, log = jsonLog }) {
     const korelasyonId = typeof gelen === 'string' && KORELASYON_DESENI.test(gelen) ? gelen : randomUUID()
     const url = new URL(req.url, 'http://localhost')
     const yol = url.pathname
+    const kimlik = kimlikOku(req.headers)
 
     function yanitla(durum, tur, icerik, ekBaslik = {}) {
       res.writeHead(durum, { 'Content-Type': tur, 'X-Correlation-Id': korelasyonId, ...ekBaslik })
       res.end(icerik)
-      log('info', { korelasyonId, metot: req.method, yol, durum, sureMs: Date.now() - baslangic })
+      log('info', { korelasyonId, kullaniciId: kimlik?.kullaniciId ?? null, metot: req.method, yol, durum, sureMs: Date.now() - baslangic })
     }
     const jsonYanit = (durum, govde, ekBaslik) => yanitla(durum, 'application/json; charset=utf-8', JSON.stringify(govde), ekBaslik)
     const hataLogu = (seviye, e) => log(seviye, { korelasyonId, yol, hata: e?.message })
@@ -70,10 +82,10 @@ export function sunucuOlustur({ depo, log = jsonLog }) {
       const govdeMetni = Buffer.concat(parcalar).toString('utf8')
       try {
         if (req.method === 'POST' && yol === '/soap') {
-          const { durum, xml } = await soapIsle(govdeMetni, hataLogu)
+          const { durum, xml } = await soapIsle(govdeMetni, hataLogu, kimlik)
           return yanitla(durum, 'text/xml; charset=utf-8', xml)
         }
-        const sonuc = await restIsle({ metot: req.method, yol, sorgu: url.searchParams, govdeMetni, requestId: korelasyonId }, hataLogu)
+        const sonuc = await restIsle({ metot: req.method, yol, sorgu: url.searchParams, govdeMetni, requestId: korelasyonId, kimlik }, hataLogu)
         if (sonuc) return jsonYanit(sonuc.durum, sonuc.govde, sonuc.baslik)
         return jsonYanit(404, hataGovdesi(404, yol, 'GECERSIZ_ISTEK', 'Boyle bir uc yok.', korelasyonId))
       } catch (e) {

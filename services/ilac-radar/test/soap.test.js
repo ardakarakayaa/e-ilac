@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
-import { CALPOL, GLIFOR, GLUKOFEN, PAROL, sunucuBaslat, soapCagir, etiket } from './yardimci.js'
+import { ADMIN, CALPOL, GLIFOR, GLUKOFEN, PAROL, sunucuBaslat, soapCagir, etiket } from './yardimci.js'
 
 describe('SOAP', () => {
   let s
@@ -88,21 +88,22 @@ describe('SOAP', () => {
     assert.equal(etiket(xml, 'kod'), 'GECERSIZ_ISTEK')
   })
 
-  it('Ayirt hastaId olmadan GECERSIZ_ISTEK, bilinmeyen hastayla HASTA_BULUNAMADI doner', async () => {
-    const yok = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001' })
-    assert.equal(etiket(yok.xml, 'kod'), 'GECERSIZ_ISTEK')
-    const hasta = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 99 })
+  it('Ayirt hastaId olmadan kendi hastasi adina acilir; bilinmeyen hasta icin ADMIN HASTA_BULUNAMADI alir', async () => {
+    const kendi = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001' })
+    assert.equal(kendi.durum, 200)
+    assert.equal(etiket(kendi.xml, 'durum'), 'BEKLIYOR')
+    const hasta = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 99 }, ADMIN)
     assert.equal(etiket(hasta.xml, 'kod'), 'HASTA_BULUNAMADI')
   })
 
-  it('AyirtmaDurum ayirtmayi doner; baska hasta icin AYIRTMA_BULUNAMADI', async () => {
+  it('AyirtmaDurum ayirtmayi doner; baska hastanin ayirtmasi icin YAKIN/ADMIN ile bile baska hasta adina AYIRTMA_BULUNAMADI', async () => {
     const { xml } = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 })
     const ayirtmaKodu = etiket(xml, 'ayirtmaKodu')
     const durum = await soapCagir(s.taban, 'AyirtmaDurum', { ayirtmaKodu, hastaId: 1 })
     assert.equal(durum.durum, 200)
     assert.equal(etiket(durum.xml, 'durum'), 'BEKLIYOR')
     assert.ok(Number(etiket(durum.xml, 'kalanDakika')) >= 59)
-    const baska = await soapCagir(s.taban, 'AyirtmaDurum', { ayirtmaKodu, hastaId: 2 })
+    const baska = await soapCagir(s.taban, 'AyirtmaDurum', { ayirtmaKodu, hastaId: 2 }, ADMIN) // yetkili ama ayirtma Hasta 1'in
     assert.equal(etiket(baska.xml, 'kod'), 'AYIRTMA_BULUNAMADI')
     const yok = await soapCagir(s.taban, 'AyirtmaDurum', { ayirtmaKodu: 'AYR-YOK', hastaId: 1 })
     assert.equal(etiket(yok.xml, 'kod'), 'AYIRTMA_BULUNAMADI')
