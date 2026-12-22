@@ -98,7 +98,7 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     return ilac
   }
 
-  // Hicbir eczanede kullanilabilir stok yoksa ve ilce verilmisse karsilanamayan talep kaydedilir.
+  // Ildeki tum eczanelere ulasilmis, hicbirinde kullanilabilir stok yoksa ve ilce verilmisse karsilanamayan talep kaydedilir.
   // Islemin yapilacagi hastayi oturumdaki kullanicidan turetir.
   //  - kimlik yoksa KIMLIK_YOK (401)
   //  - istenenHastaId yoksa: kullanicinin kendi hastasi (hasta degilse GECERSIZ_ISTEK)
@@ -137,9 +137,10 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
       .filter((e) => stoklar[barkod][e.eczaneKodu] !== undefined)
       .map((e) => eczaneKaydi(e, stoklar[barkod][e.eczaneKodu], konum))
       .sort(eczaneSirala)
-    // Eczaneler var ama hicbirine ulasilamadiysa talep kaydedilmez: "stok yok" bilgisi gercek degildir.
-    const hepsiErisilemez = liste.length > 0 && eczaneler.length === 0
-    if (ilceDegeri && !hepsiErisilemez && !eczaneler.some((e) => e.adet > 0)) {
+    // Ildeki eczanelerden biri bile erisilemediyse talep kaydedilmez: erisilemeyen eczanenin stogu bilinmedigi icin
+    // "karsilanamadi" bilgisi kesin degildir.
+    const erisilemeyenVar = eczaneler.length < liste.length
+    if (ilceDegeri && !erisilemeyenVar && !eczaneler.some((e) => e.adet > 0)) {
       try {
         await depo.talepKaydet({ ilacId: ilac.ilacId, il, ilce: ilceDegeri })
       } catch (e) {
