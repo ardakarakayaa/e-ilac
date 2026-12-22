@@ -13,7 +13,13 @@
 import { randomBytes } from 'node:crypto'
 import { RadarHatasi } from '../is/hatalar.js'
 import { islemIcinde, sorgu, sql } from './baglanti.js'
-import { eczaneStogu } from './stokKaynagi.js'
+import { yerelKaynak } from './stokKaynagi.js'
+
+// Stok kaynagi (yerel veri veya uzak eczane servisleri); acilista index.js ayarlar.
+let kaynak = yerelKaynak
+export function stokKaynaginiAyarla(yeni) {
+  kaynak = yeni
+}
 
 // Il/ilce karsilastirmasi: buyuk-kucuk harf ve Turkce karakter farkini yok sayar (Istanbul = İstanbul).
 const KARSILASTIRMA = 'Latin1_General_100_CI_AI'
@@ -102,13 +108,16 @@ export async function eczaneleriListele(il) {
 
 // Donus: { [barkod]: { [eczaneKodu]: kullanilabilirAdet } }
 // Kullanilabilir = eczane stogu - aktif (suresi dolmamis BEKLIYOR/ONAYLANDI) ayirtmalar.
-export async function kullanilabilirStoklar(barkodlar, eczaneKodlari) {
+// Stok kaynagina ulasilamayan eczanenin anahtari sonucta yoktur (aramada atlanir).
+export async function kullanilabilirStoklar(barkodlar, eczaneKodlari, { il } = {}) {
   const sonuc = {}
   const adaylar = []
+  const eczaneStoklari = await kaynak.stoklar(barkodlar, eczaneKodlari, { il })
   for (const barkod of barkodlar) {
     sonuc[barkod] = {}
     for (const kod of eczaneKodlari) {
-      const stok = eczaneStogu(kod, barkod)
+      const stok = eczaneStoklari[barkod]?.[kod]
+      if (stok === undefined) continue
       sonuc[barkod][kod] = stok
       if (stok > 0) adaylar.push([barkod, kod])
     }
@@ -163,6 +172,9 @@ const YABANCI_ANAHTAR_HATASI = 547
 // Tek transaction: sure dolumu, stok kontrolu (kilitli), ekleme. Stok yetersizse null doner.
 // Sure bitisi DB saatiyle hesaplanir (CK_IlacAyirtma_Sure: en fazla 60 dk).
 export async function ayirtmaOlustur({ ilacId, barkod, eczaneKodu, adet, hastaId, sureDakika }) {
+  // Eczane stogu transaction'dan ONCE sorulur (uzak cagri kilit tutarken beklemesin); eczane servisine
+  // ulasilamazsa ECZANE_ERISILEMEZ firlar ve ayirtma acilmaz.
+  const eczaneStok = await kaynak.stok(eczaneKodu, barkod)
   for (let deneme = 0; deneme < 3; deneme += 1) {
     const kod = `AYR-${randomBytes(4).toString('hex').toUpperCase()}`
     try {
@@ -176,7 +188,7 @@ export async function ayirtmaOlustur({ ilacId, barkod, eczaneKodu, adet, hastaId
           { eczane: [sql.VarChar(40), eczaneKodu], ilac: [sql.Int, ilacId] },
           tx,
         )
-        if (eczaneStogu(eczaneKodu, barkod) - ayrilan < adet) return null
+        if (eczaneStok - ayrilan < adet) return null
         await sorgu(
           `INSERT INTO dbo.IlacAyirtma (AyirtmaKodu, HastaId, IlacId, EczaneId, Adet, BaslangicZamani, BitisZamani, Durum)
            SELECT @kod, @hasta, @ilac, e.EczaneId, @adet, SYSDATETIME(), DATEADD(MINUTE, @sure, SYSDATETIME()), 'BEKLIYOR'

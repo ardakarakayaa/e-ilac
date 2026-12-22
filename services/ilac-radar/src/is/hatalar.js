@@ -13,6 +13,7 @@ const TURLER = {
   AYIRTMA_BULUNAMADI: { http: 404, faultKodu: 'soap:Client' },
   AYIRTMA_DURUMU_UYGUN_DEGIL: { http: 409, faultKodu: 'soap:Client' },
   VERITABANI_YOK: { http: 503, faultKodu: 'soap:Server' },
+  ECZANE_ERISILEMEZ: { http: 503, faultKodu: 'soap:Server' },
   SUNUCU_HATASI: { http: 500, faultKodu: 'soap:Server' },
 }
 
