@@ -97,10 +97,10 @@ Kontrol: `GET http://localhost:8080/api/health` (herkese acik). Testler: `cd gat
 
 | Servis | Port | Baslatma |
 |---|---|---|
-| Gateway (Spring Boot) | 8080 (`GATEWAY_PORT`) | `cd gateway && ./mvnw spring-boot:run` |
+| Gateway (Spring Boot) | 8080 (`GATEWAY_PORT`; 8080 doluysa baska port verilebilir, ornegin `8090`) | `cd gateway && ./mvnw spring-boot:run` |
 | Doz (gRPC) | 50051 (`DOZ_GRPC_PORT`) | `cd services/doz && npm start` |
 | Prospektus (HTTP) | 4002 (`PROSPEKTUS_PORT`) | `cd services/prospektus && npm start` |
-| IlacRadar (SOAP) | 4003 (`RADAR_PORT`) | `cd services/ilac-radar && npm start` |
+| IlacRadar (SOAP ve REST) | 4003 (`RADAR_PORT`) | `cd services/ilac-radar && npm start` |
 | Takip (HTTP) | 4004 (`TAKIP_PORT`) | `cd services/takip && npm start` |
 | Yakin (HTTP) | 4005 (`YAKIN_PORT`) | `cd services/yakin && npm start` |
 | Asi (HTTP) | 4006 (`ASI_PORT`) | `cd services/asi && npm start` |

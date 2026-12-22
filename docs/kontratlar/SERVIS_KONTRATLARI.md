@@ -96,13 +96,13 @@ Hata kodlari: `GECERSIZ_ISTEK`/`GECERSIZ_BARKOD` 400, `KIMLIK_YOK` 401, `YETKI_Y
 | SOAP | REST | Not |
 |---|---|---|
 | `StokSorgula` | `GET /api/ilacradar/stok` | Istege bagli `ilce`; stok yoksa `dbo.IlacTalep` (KARSILANAMADI) |
-| `Ayirt` | `POST /api/ilacradar/ayirt` | `hastaId` zorunlu; kayit `dbo.IlacAyirtma` |
+| `Ayirt` | `POST /api/ilacradar/ayirt` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_IlacEklemeYetkisi`; kayit `dbo.IlacAyirtma` |
 | `MuadilOner` | `GET /api/ilacradar/muadil` | `dbo.fn_MuadilIlaclar` |
-| `AyirtmaDurum` | `GET /api/ilacradar/ayirt/{kod}?hastaId=` | Sahiplik `hastaId` ile |
-| `AyirtmaIptal` | `POST /api/ilacradar/ayirt/{kod}/iptal` | Yalniz BEKLIYOR/ONAYLANDI |
+| `AyirtmaDurum` | `GET /api/ilacradar/ayirt/{kod}?hastaId=` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_HastaErisimVarMi` |
+| `AyirtmaIptal` | `POST /api/ilacradar/ayirt/{kod}/iptal` | Yalniz BEKLIYOR/ONAYLANDI; hasta `X-Kullanici-Id` ile belirlenir; baska hasta icin `dbo.fn_IlacEklemeYetkisi` |
 | — | `GET /api/ilacradar/talep-haritasi` | Yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi` |
 
-Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `VERITABANI_YOK`, `SUNUCU_HATASI`.
+Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `KIMLIK_YOK` (401), `YETKISIZ_ISLEM` (403), `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `VERITABANI_YOK`, `SUNUCU_HATASI`.
 
 ## Ortak Kurallar
 

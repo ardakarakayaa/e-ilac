@@ -822,7 +822,7 @@ paths:
     post:
       tags: [IlacRadar]
       x-durum: HAZIR
-      description: SOAP 1.1 zarfı; işlemler StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal (bkz. services/ilac-radar/wsdl/ilacradar.wsdl).
+      description: SOAP 1.1 zarfı; işlemler StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal (bkz. services/ilac-radar/wsdl/ilacradar.wsdl). Ayirt, AyirtmaDurum ve AyirtmaIptal gateway'in `X-Kullanici-Id` başlığındaki kimliği kullanır. Kimlik yoksa fault kodu `KIMLIK_YOK`, yetkisiz işlemde `YETKISIZ_ISLEM` olur. `hastaId` isteğe bağlıdır; verilmezse kullanıcının kendi hastası kullanılır.
       parameters:
         - { name: SOAPAction, in: header, schema: { type: string, enum: [StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal] } }
       requestBody:
@@ -872,7 +872,7 @@ paths:
       x-durum: HAZIR
       x-soap: Ayirt
       x-sql: dbo.IlacAyirtma
-      description: Ayırtma `dbo.IlacAyirtma`'ya BEKLIYOR durumunda yazılır, en fazla 60 dakika geçerlidir. `hastaId` zorunludur.
+      description: Ayırtma `dbo.IlacAyirtma`'ya BEKLIYOR durumunda yazılır, en fazla 60 dakika geçerlidir. Hasta, gateway'in `X-Kullanici-Id` başlığındaki kullanıcıdan belirlenir. `hastaId` isteğe bağlıdır; verilmezse kullanıcının kendi hastası kullanılır. Başka bir hasta için ayırtma, `dbo.fn_IlacEklemeYetkisi` ile ilaç ekleme yetkisi olan yakına ve ADMIN'e açıktır.
       requestBody:
         required: true
         content:
@@ -881,6 +881,8 @@ paths:
       responses:
         '201': { description: Ayırtma açıldı, content: { application/json: { schema: { $ref: '#/components/schemas/AyirtCevap' } } } }
         '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
         '404': { $ref: '#/components/responses/Hata' }
         '405': { $ref: '#/components/responses/Hata' }
         '409': { $ref: '#/components/responses/Hata' }
@@ -892,13 +894,15 @@ paths:
       x-durum: HAZIR
       x-soap: AyirtmaDurum
       x-sql: dbo.IlacAyirtma
-      description: Ayırtma durumu ve kalan dakika. Süresi dolmuşsa SURESI_DOLDU. Yalnız sahibi (`hastaId`) görür.
+      description: Ayırtma durumu ve kalan dakika. Süresi dolmuşsa SURESI_DOLDU. Hasta, gateway'in `X-Kullanici-Id` başlığındaki kullanıcıdan belirlenir. `hastaId` isteğe bağlıdır ve yakın senaryosu içindir. Başka bir hastanın ayırtma durumu `dbo.fn_HastaErisimVarMi` ile erişimi olan kullanıcıya gösterilir. Ayırtma belirlenen hastaya ait değilse `AYIRTMA_BULUNAMADI` döner.
       parameters:
         - { name: kod, in: path, required: true, schema: { type: string, pattern: '^AYR-[A-Z0-9]{1,16}$' } }
-        - { name: hastaId, in: query, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: hastaId, in: query, required: false, schema: { type: integer, minimum: 1 }, description: İsteğe bağlı; yakın olarak başka hasta adına sorgularken verilir. }
       responses:
         '200': { description: Ayırtma durumu, content: { application/json: { schema: { $ref: '#/components/schemas/AyirtmaDurumCevap' } } } }
         '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
         '404': { $ref: '#/components/responses/Hata' }
         '503': { $ref: '#/components/responses/Hata' }
   /api/ilacradar/ayirt/{kod}/iptal:
@@ -907,17 +911,20 @@ paths:
       x-durum: HAZIR
       x-soap: AyirtmaIptal
       x-sql: dbo.IlacAyirtma
-      description: Yalnız BEKLIYOR veya ONAYLANDI ayırtma IPTAL olur. Yalnız sahibi iptal edebilir.
+      description: Yalnız BEKLIYOR veya ONAYLANDI ayırtma IPTAL olur. Hasta, gateway'in `X-Kullanici-Id` başlığındaki kullanıcıdan belirlenir. Başka bir hastanın ayırtmasını iptal etmek, `dbo.fn_IlacEklemeYetkisi` ile ilaç ekleme yetkisi olan yakına ve ADMIN'e açıktır.
       parameters:
         - { name: kod, in: path, required: true, schema: { type: string, pattern: '^AYR-[A-Z0-9]{1,16}$' } }
       requestBody:
         required: true
+        description: JSON nesnesi gönderilir. Kendi hastası için `{}` yeterlidir; yakın başka hasta adına işlem yapıyorsa `hastaId` verir.
         content:
           application/json:
             schema: { $ref: '#/components/schemas/AyirtmaIptalIstek' }
       responses:
         '200': { description: İptal edildi, content: { application/json: { schema: { $ref: '#/components/schemas/AyirtmaIptalCevap' } } } }
         '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
         '404': { $ref: '#/components/responses/Hata' }
         '409': { $ref: '#/components/responses/Hata' }
         '503': { $ref: '#/components/responses/Hata' }
@@ -1125,7 +1132,7 @@ components:
         status: { type: integer }
         error: { type: string }
         requestId: { type: string }
-        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, SUNUCU_HATASI; Takip: GECERSIZ_ISTEK, KIMLIK_YOK, YETKI_YOK, HASTA_BULUNAMADI, RECETE_BULUNAMADI, BILDIRIM_BULUNAMADI, KURAL_IHLALI, VERITABANI_YOK, SUNUCU_HATASI; Yakin: + YAKIN_BULUNAMADI, KULLANICI_BULUNAMADI, ILAC_BULUNAMADI, ZATEN_YAKIN; Asi: + ASI_BULUNAMADI; IlacTanima: GECERSIZ_BARKOD, ILAC_BULUNAMADI, PROSPEKTUS_YOK, DESTEKLENMEYEN_GORSEL, TANINAMADI, AI_HATASI, AI_KAPALI). Doz uçları gRPC köprüsü üzerinden Spring standart gövdesiyle döner.' }
+        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, KIMLIK_YOK, YETKISIZ_ISLEM, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, SUNUCU_HATASI; Takip: GECERSIZ_ISTEK, KIMLIK_YOK, YETKI_YOK, HASTA_BULUNAMADI, RECETE_BULUNAMADI, BILDIRIM_BULUNAMADI, KURAL_IHLALI, VERITABANI_YOK, SUNUCU_HATASI; Yakin: + YAKIN_BULUNAMADI, KULLANICI_BULUNAMADI, ILAC_BULUNAMADI, ZATEN_YAKIN; Asi: + ASI_BULUNAMADI; IlacTanima: GECERSIZ_BARKOD, ILAC_BULUNAMADI, PROSPEKTUS_YOK, DESTEKLENMEYEN_GORSEL, TANINAMADI, AI_HATASI, AI_KAPALI). Doz uçları gRPC köprüsü üzerinden Spring standart gövdesiyle döner.' }
         mesaj: { type: string }
     GirisIstek:
       type: object
@@ -1328,12 +1335,12 @@ components:
               eczaneler: { type: array, items: { $ref: '#/components/schemas/RadarEczane' } }
     AyirtIstek:
       type: object
-      required: [barkod, eczaneKodu, hastaId]
+      required: [barkod, eczaneKodu]
       properties:
         barkod: { type: string, pattern: '^[0-9]{8,14}$' }
         eczaneKodu: { type: string, pattern: '^ECZ-[0-9]{2}-[0-9]{3}$' }
         adet: { type: integer, minimum: 1, default: 1 }
-        hastaId: { type: integer, minimum: 1 }
+        hastaId: { type: integer, minimum: 1, description: İsteğe bağlı; yakın olarak başka hasta adına işlem yaparken verilir. Verilmezse oturumdaki kullanıcının kendi hastası kullanılır. }
     AyirtCevap:
       type: object
       properties:
@@ -1358,9 +1365,8 @@ components:
         kalanDakika: { type: integer, description: BEKLIYOR/ONAYLANDI değilse 0 }
     AyirtmaIptalIstek:
       type: object
-      required: [hastaId]
       properties:
-        hastaId: { type: integer, minimum: 1 }
+        hastaId: { type: integer, minimum: 1, description: İsteğe bağlı; yakın olarak başka hasta adına işlem yaparken verilir. Verilmezse oturumdaki kullanıcının kendi hastası kullanılır. }
     AyirtmaIptalCevap:
       type: object
       properties:
