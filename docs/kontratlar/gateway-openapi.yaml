@@ -822,9 +822,9 @@ paths:
     post:
       tags: [IlacRadar]
       x-durum: HAZIR
-      description: SOAP 1.1 zarfı; işlemler StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal (bkz. services/ilac-radar/wsdl/ilacradar.wsdl). Ayirt, AyirtmaDurum ve AyirtmaIptal gateway'in `X-Kullanici-Id` başlığındaki kimliği kullanır. Kimlik yoksa fault kodu `KIMLIK_YOK`, yetkisiz işlemde `YETKISIZ_ISLEM` olur. `hastaId` isteğe bağlıdır; verilmezse kullanıcının kendi hastası kullanılır.
+      description: SOAP 1.1 zarfı; işlemler StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal (hasta/yakın tarafı) ve AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari (eczacı tarafı) (bkz. services/ilac-radar/wsdl/ilacradar.wsdl). Ayirt, AyirtmaDurum ve AyirtmaIptal gateway'in `X-Kullanici-Id` başlığındaki kimliği kullanır. Kimlik yoksa fault kodu `KIMLIK_YOK`, yetkisiz işlemde `YETKISIZ_ISLEM` olur. `hastaId` isteğe bağlıdır; verilmezse kullanıcının kendi hastası kullanılır. Eczacı işlemlerinde `X-Kullanici-Rol` ECZACI olmalıdır. Asıl yetki kararı `dbo.fn_EczaciEczaneYetkisi` ile verilir; onay ve teslim ayırtmanın yapıldığı eczanenin aktif eczacısına aittir. ADMIN dahil diğer roller yetkisizdir.
       parameters:
-        - { name: SOAPAction, in: header, schema: { type: string, enum: [StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal] } }
+        - { name: SOAPAction, in: header, schema: { type: string, enum: [StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal, AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari] } }
       requestBody:
         content:
           text/xml: { schema: { type: string } }
@@ -838,7 +838,7 @@ paths:
       x-durum: HAZIR
       x-soap: StokSorgula
       x-sql: dbo.Ilac, dbo.Eczane, dbo.IlacTalep
-      description: Kullanılabilir stok = eczane stoğu − aktif ayırtmalar. `ilce` verilmiş ve stok yoksa `dbo.IlacTalep`'e KARSILANAMADI kaydı yazılır. Dağıtık stok kaynağında (`RADAR_STOK_KAYNAGI=uzak`) ulaşılamayan eczane sonuçta yer almaz. İldeki eczanelerin hiçbirine ulaşılamazsa karşılanamayan talep kaydedilmez. Kayıt defterine ulaşılamazsa 503 `ECZANE_ERISILEMEZ` döner.
+      description: Kullanılabilir stok = eczane stoğu − aktif ayırtmalar. `ilce` verilmiş ve stok yoksa `dbo.IlacTalep`'e KARSILANAMADI kaydı yazılır. Dağıtık stok kaynağında (`RADAR_STOK_KAYNAGI=uzak`) ulaşılamayan eczane sonuçta yer almaz. İldeki eczanelerden biri bile ulaşılamazsa karşılanamayan talep kaydedilmez. Kayıt defterine ulaşılamazsa 503 `ECZANE_ERISILEMEZ` döner.
       parameters:
         - { $ref: '#/components/parameters/Barkod' }
         - { $ref: '#/components/parameters/Il' }
@@ -929,6 +929,73 @@ paths:
         '404': { $ref: '#/components/responses/Hata' }
         '409': { $ref: '#/components/responses/Hata' }
         '503': { $ref: '#/components/responses/Hata' }
+  /api/ilacradar/eczane/ayirtmalar:
+    get:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-soap: EczaneAyirtmalari
+      x-sql: dbo.IlacAyirtma, dbo.fn_EczaciEczaneYetkisi
+      description: Eczacının aktif çalıştığı eczanedeki açık ayırtmalar (BEKLIYOR ve ONAYLANDI, süresi dolmamış), bitiş zamanına göre artan sırada. Kimlik gateway'in `X-Kullanici-Id` başlığından gelir. `X-Kullanici-Rol` ECZACI olmalıdır. Liste, `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayırtmanın EczaneId'si) = 1` olan ayırtmaları içerir. Yetkili eczane yoksa liste boş döner. ADMIN dahil ECZACI dışındaki roller 403 alır. Yanıttaki `hastaId`, teslimde kimlik doğrulamak içindir.
+      responses:
+        '200': { description: Eczacının eczanesindeki açık ayırtmalar, content: { application/json: { schema: { $ref: '#/components/schemas/EczaneAyirtmalariCevap' } } } }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '405': { $ref: '#/components/responses/Hata' }
+        '503': { description: Veritabanına bağlanılamadı (`VERITABANI_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+  /api/ilacradar/ayirt/{kod}/onayla:
+    post:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-soap: AyirtmaOnayla
+      x-sql: dbo.IlacAyirtma, dbo.fn_EczaciEczaneYetkisi
+      description: Eczacı, BEKLIYOR durumundaki ayırtmayı ONAYLANDI yapar. Kimlik gateway'in `X-Kullanici-Id` başlığından gelir. `X-Kullanici-Rol` ECZACI olmalıdır. Asıl karar `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayırtmanın EczaneId'si) = 1` olmasıdır. Kullanıcı aktif ve ECZACI rolünde olmalı, ayırtmanın eczanesinde `dbo.EczaneCalisan.AktifMi = 1` bağlantısı bulunmalıdır. Pasif bağlantı yetki vermez. ADMIN dahil diğer roller 403 `YETKISIZ_ISLEM` alır. Onay ayırtmanın yapıldığı eczanenin aktif eczacısına aittir. Ayırtma başka bir durumdaysa veya süresi dolmuşsa 409 `AYIRTMA_DURUMU_UYGUN_DEGIL` döner.
+      parameters:
+        - { name: kod, in: path, required: true, schema: { type: string, pattern: '^AYR-[A-Z0-9]{1,16}$' } }
+      responses:
+        '200': { description: Ayırtma onaylandı, content: { application/json: { schema: { $ref: '#/components/schemas/EczaciAyirtmaCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '404': { description: Ayırtma bulunamadı (`AYIRTMA_BULUNAMADI`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '405': { $ref: '#/components/responses/Hata' }
+        '409': { description: Ayırtma durumu bu işleme uygun değil (`AYIRTMA_DURUMU_UYGUN_DEGIL`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '503': { description: Veritabanına bağlanılamadı (`VERITABANI_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+  /api/ilacradar/ayirt/{kod}/reddet:
+    post:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-soap: AyirtmaReddet
+      x-sql: dbo.IlacAyirtma, dbo.fn_EczaciEczaneYetkisi
+      description: Eczacı, BEKLIYOR veya ONAYLANDI durumundaki ayırtmayı IPTAL yapar; ayrılan stok serbest kalır. Yetki kuralı onay işlemiyle aynıdır. `X-Kullanici-Rol` ECZACI olmalıdır ve `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayırtmanın EczaneId'si) = 1` olmalıdır. Red, ayırtmanın yapıldığı eczanenin aktif eczacısına aittir. Pasif bağlantı yetki vermez. ADMIN dahil diğer roller 403 `YETKISIZ_ISLEM` alır. Ayırtma başka bir durumdaysa veya süresi dolmuşsa 409 `AYIRTMA_DURUMU_UYGUN_DEGIL` döner.
+      parameters:
+        - { name: kod, in: path, required: true, schema: { type: string, pattern: '^AYR-[A-Z0-9]{1,16}$' } }
+      responses:
+        '200': { description: Ayırtma reddedildi, content: { application/json: { schema: { $ref: '#/components/schemas/EczaciAyirtmaCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '404': { description: Ayırtma bulunamadı (`AYIRTMA_BULUNAMADI`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '405': { $ref: '#/components/responses/Hata' }
+        '409': { description: Ayırtma durumu bu işleme uygun değil (`AYIRTMA_DURUMU_UYGUN_DEGIL`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '503': { description: Veritabanına bağlanılamadı (`VERITABANI_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+  /api/ilacradar/ayirt/{kod}/teslim:
+    post:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-soap: AyirtmaTeslimEt
+      x-sql: dbo.IlacAyirtma, dbo.fn_EczaciEczaneYetkisi, dbo.sp_IlacStokHareketKaydet
+      description: Eczacı, ONAYLANDI durumundaki ayırtmayı TESLIM_EDILDI yapar. Yetki kuralı onay işlemiyle aynıdır. `X-Kullanici-Rol` ECZACI olmalıdır ve `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayırtmanın EczaneId'si) = 1` olmalıdır. Teslim, ayırtmanın yapıldığı eczanenin aktif eczacısına aittir. Pasif bağlantı yetki vermez. ADMIN dahil diğer roller 403 `YETKISIZ_ISLEM` alır. Ayırtma ONAYLANDI durumunda değilse veya süresi dolmuşsa 409 `AYIRTMA_DURUMU_UYGUN_DEGIL` döner. Ayırtma bir `ReceteKalemId`'ye bağlıysa hastanın stok defterine `ALIM` hareketi `dbo.sp_IlacStokHareketKaydet` ile aynı transaction'da yazılır ve `stokHareketiYazildi` true olur. Bağlı değilse yalnız durum değişir ve `stokHareketiYazildi` false olur.
+      parameters:
+        - { name: kod, in: path, required: true, schema: { type: string, pattern: '^AYR-[A-Z0-9]{1,16}$' } }
+      responses:
+        '200': { description: Ayırtma teslim edildi, content: { application/json: { schema: { $ref: '#/components/schemas/AyirtmaTeslimCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '404': { description: Ayırtma bulunamadı (`AYIRTMA_BULUNAMADI`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '405': { $ref: '#/components/responses/Hata' }
+        '409': { description: Ayırtma durumu bu işleme uygun değil (`AYIRTMA_DURUMU_UYGUN_DEGIL`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '503': { description: Veritabanına bağlanılamadı (`VERITABANI_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
   /api/ilacradar/talep-haritasi:
     get:
       tags: [IlacRadar]
@@ -1373,6 +1440,35 @@ components:
       properties:
         ayirtmaKodu: { type: string }
         durum: { type: string, enum: [IPTAL] }
+    EczaciAyirtmaCevap:
+      type: object
+      properties:
+        ayirtmaKodu: { type: string, example: AYR-1A2B3C4D }
+        durum: { type: string, enum: [BEKLIYOR, ONAYLANDI, TESLIM_EDILDI, SURESI_DOLDU, IPTAL] }
+    AyirtmaTeslimCevap:
+      type: object
+      properties:
+        ayirtmaKodu: { type: string, example: AYR-1A2B3C4D }
+        durum: { type: string, enum: [TESLIM_EDILDI] }
+        stokHareketiYazildi: { type: boolean, description: Ayırtma bir reçete kalemine bağlıysa ve hastanın stok defterine ALIM hareketi yazıldıysa true. }
+    EczaneAyirtmalariCevap:
+      type: object
+      properties:
+        ayirtmalar:
+          type: array
+          items:
+            type: object
+            properties:
+              ayirtmaKodu: { type: string, example: AYR-1A2B3C4D }
+              durum: { type: string, enum: [BEKLIYOR, ONAYLANDI] }
+              eczaneKodu: { type: string, example: ECZ-45-001 }
+              barkod: { type: string }
+              ilacAd: { type: string }
+              adet: { type: integer }
+              hastaId: { type: integer, description: Teslimde kimlik doğrulamak içindir. }
+              baslangicZamani: { type: string, format: date-time }
+              bitisZamani: { type: string, format: date-time }
+              kalanDakika: { type: integer }
     TalepHaritasiCevap:
       type: object
       properties:

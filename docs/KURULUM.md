@@ -102,7 +102,7 @@ Kontrol: `GET http://localhost:8080/api/health` (herkese acik). Testler: `cd gat
 | Prospektus (HTTP) | 4002 (`PROSPEKTUS_PORT`) | `cd services/prospektus && npm start` |
 | IlacRadar (SOAP ve REST) | 4003 (`RADAR_PORT`) | `cd services/ilac-radar && npm start` |
 | IlacRadar eczane kayit defteri | 4100 (`KAYIT_PORT`) | Dagitik calistirmada `cd services/ilac-radar && npm run dagitik` |
-| IlacRadar eczane stok servisleri | 4101-4103 (`ECZANE_PORT`) | `npm run dagitik`: ECZ-34-001 4101, ECZ-06-001 4102, ECZ-35-001 4103 |
+| IlacRadar eczane stok servisleri | 4101-4109 (`ECZANE_PORT`) | `npm run dagitik`: ECZ-34-001 4101, ECZ-06-001 4102, ECZ-35-001 4103, Manisa ECZ-45-001..006 4104-4109 |
 | Takip (HTTP) | 4004 (`TAKIP_PORT`) | `cd services/takip && npm start` |
 | Yakin (HTTP) | 4005 (`YAKIN_PORT`) | `cd services/yakin && npm start` |
 | Asi (HTTP) | 4006 (`ASI_PORT`) | `cd services/asi && npm start` |
@@ -111,7 +111,7 @@ Kontrol: `GET http://localhost:8080/api/health` (herkese acik). Testler: `cd gat
 
 Not: `services/ilac-radar` `.env` dosyasini okumaz (dotenv kullanmaz); `RADAR_PORT` degerini ortam degiskeni olarak verin. IlacRadar varsayilan olarak yalniz `127.0.0.1` uzerinde dinler; baska bir adreste dinletmek icin `RADAR_HOST` verilir.
 
-`npm start` yerel stok verisini (`data/stoklar.json`) kullanir. Dagitik stok sorgusu icin `npm run dagitik`, kayit defterini (4100), uc eczane stok servisini (4101-4103) ve IlacRadar'i (4003, `RADAR_STOK_KAYNAGI=uzak`) birlikte baslatir. Bu komut da veritabanina baglanir. Gateway adresi degismez: `ILACRADAR_URL=http://127.0.0.1:4003`. Ayrintilar: `docs/ILACRADAR.md` bolum 7. Node servislerinin bagimliliklari icin ilgili klasorde once `npm install` gerekir. `services/gateway/` eski Node gecis artefaktidir, kullanilmaz (bkz. `docs/README_ARCHITECTURE.md`).
+`npm start` yerel stok verisini (`data/stoklar.json`) kullanir. Dagitik stok sorgusu icin `npm run dagitik`, kayit defterini (4100), dokuz eczane stok servisini (4101-4109; 4104-4109 Manisa `ECZ-45-001..006`) ve IlacRadar'i (4003, `RADAR_STOK_KAYNAGI=uzak`) birlikte baslatir. Bu komut da veritabanina baglanir. Gateway adresi degismez: `ILACRADAR_URL=http://127.0.0.1:4003`. Ayrintilar: `docs/ILACRADAR.md` bolum 7. Node servislerinin bagimliliklari icin ilgili klasorde once `npm install` gerekir. `services/gateway/` eski Node gecis artefaktidir, kullanilmaz (bkz. `docs/README_ARCHITECTURE.md`).
 
 ## 6) Eski PostgreSQL Blogu (GECICI)
 
@@ -132,6 +132,6 @@ Yeni kod MS SQL uzerine yazilir; PostgreSQL'e bagimlilik eklemeyin.
 - **`eilac_app` login olusmuyor / giris yapilamiyor:** SQL Server "Mixed Mode" (SQL Server and Windows Authentication) acik olmali; degistirdikten sonra servisi yeniden baslatin. `MSSQL_APP_PASSWORD` dolu degilse login olusturulmaz.
 - **`sqlcmd calistirilamadi`:** SQL Server komut satiri araclarini kurun ve PATH'e ekleyin (`winget install Microsoft.Sqlcmd`).
 - **Konsolda Turkce karakterler `�` gorunuyor** (ornegin `db:dogrula` ciktisinda `�stanbul`): Windows konsolunun kod sayfasi kaynaklidir, veri bozuk degildir. `db:kur` ciktisi ve veritabani icindeki veri dogrudur.
-- **Port cakismasi:** 8080, 4002, 4003, 4004, 4005, 4006, 4007, 4100, 4101, 4102, 4103, 50051, 1433 baska uygulamada olabilir. `.env` icindeki ilgili port degiskenini degistirin; servis adresi degiskenlerini de (`PROSPEKTUS_URL` vb.) birlikte guncelleyin. Port degisirse `registry/hizmetler.json` ile uyum icin ekibe haber verin. Docker icin PostgreSQL 5433, SQL Server 1433 kullanir.
+- **Port cakismasi:** 8080, 4002, 4003, 4004, 4005, 4006, 4007, 4100, 4101, 4102, 4103, 4104, 4105, 4106, 4107, 4108, 4109, 50051, 1433 baska uygulamada olabilir. `.env` icindeki ilgili port degiskenini degistirin; servis adresi degiskenlerini de (`PROSPEKTUS_URL` vb.) birlikte guncelleyin. Port degisirse `registry/hizmetler.json` ile uyum icin ekibe haber verin. Docker icin PostgreSQL 5433, SQL Server 1433 kullanir.
 - **Gateway `JWT_SECRET en az 32 byte olmalidir` ile aciliyor:** `.env` olusturulmamis veya `JWT_SECRET` kisa.
 - **`./mvnw: Permission denied` (Linux/macOS):** `chmod +x gateway/mvnw`.
