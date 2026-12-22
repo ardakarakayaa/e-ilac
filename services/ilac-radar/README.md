@@ -24,7 +24,7 @@ PowerShell:
 $env:RADAR_PORT=4003; node services/ilac-radar/src/index.js
 ```
 
-`RADAR_PORT` verilmezse 4003. Node 22+; ilk kurulumda `cd services/ilac-radar && npm ci`.
+`RADAR_PORT` verilmezse 4003. Servis varsayilan olarak yalniz `127.0.0.1` uzerinde dinler (gateway ayni makinede); baska bir adreste dinletmek icin `RADAR_HOST` verilir (ornek: `0.0.0.0`). Servis kimligi gateway'in ekledigi basliklardan okudugu icin dogrudan agdan erisilebilir birakilmamalidir. Node 22+; ilk kurulumda `cd services/ilac-radar && npm ci`.
 
 ### Veritabani baglantisi
 
