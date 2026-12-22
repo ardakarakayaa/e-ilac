@@ -5,6 +5,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { radarOlustur } from './is/radar.js'
+import { istekBaglami } from './ortak/baglam.js'
 import { hataGovdesi, restOlustur } from './rest/yonlendirici.js'
 import { soapOlustur } from './soap/isleyici.js'
 
@@ -25,7 +26,7 @@ function kimlikOku(basliklar) {
   return { kullaniciId: Number(id), rol: typeof rol === 'string' ? rol.slice(0, 20) : null }
 }
 
-function jsonLog(seviye, alanlar) {
+export function jsonLog(seviye, alanlar) {
   console.log(JSON.stringify({ zaman: new Date().toISOString(), servis: 'ilacradar', seviye, ...alanlar }))
 }
 
@@ -77,7 +78,7 @@ export function sunucuOlustur({ depo, log = jsonLog }) {
       }
       parcalar.push(parca)
     })
-    req.on('end', async () => {
+    req.on('end', () => istekBaglami.run({ korelasyonId }, async () => {
       if (asildi) return
       const govdeMetni = Buffer.concat(parcalar).toString('utf8')
       try {
@@ -92,6 +93,6 @@ export function sunucuOlustur({ depo, log = jsonLog }) {
         hataLogu('error', e)
         return jsonYanit(500, hataGovdesi(500, yol, 'SUNUCU_HATASI', 'Beklenmeyen bir hata olustu.', korelasyonId))
       }
-    })
+    }))
   })
 }
