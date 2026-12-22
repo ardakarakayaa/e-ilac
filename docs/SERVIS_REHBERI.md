@@ -52,6 +52,8 @@ Gateway, `yol` onekini `onek-kirp` kadar segment keserek servise iletir (`/api/p
 
 Not: `registry` IlacRadar adresi `/soap` ile biter; `ILACRADAR_URL` ise yalniz kok adrestir (`http://127.0.0.1:4003`).
 
+IlacRadar'in dagitik stok yapisindaki ic servisler `registry/hizmetler.json` icindeki `ic_hizmetler` listesindedir: kayit defteri `http://127.0.0.1:4100`, eczane stok servisleri `4101`, `4102` ve `4103`. Gateway bu servislere yonlendirme yapmaz. Birlikte baslatmak icin `cd services/ilac-radar && npm run dagitik`.
+
 ## 5) Korelasyon Kimligi ve Kimlik Basliklari
 
 Gateway kodundaki gercek basliklar:

@@ -102,7 +102,16 @@ Hata kodlari: `GECERSIZ_ISTEK`/`GECERSIZ_BARKOD` 400, `KIMLIK_YOK` 401, `YETKI_Y
 | `AyirtmaIptal` | `POST /api/ilacradar/ayirt/{kod}/iptal` | Yalniz BEKLIYOR/ONAYLANDI; hasta `X-Kullanici-Id` ile belirlenir; baska hasta icin `dbo.fn_IlacEklemeYetkisi` |
 | — | `GET /api/ilacradar/talep-haritasi` | Yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi` |
 
-Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `KIMLIK_YOK` (401), `YETKISIZ_ISLEM` (403), `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `VERITABANI_YOK`, `SUNUCU_HATASI`.
+Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `KIMLIK_YOK` (401), `YETKISIZ_ISLEM` (403), `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `VERITABANI_YOK` (503), `ECZANE_ERISILEMEZ` (503), `SUNUCU_HATASI`.
+
+`ECZANE_ERISILEMEZ`, dagitik stok kaynaginda (`RADAR_STOK_KAYNAGI=uzak`) kullanilir. Kayit defterine ulasilamazsa `StokSorgula`, `MuadilOner` ve `Ayirt` 503 doner. `Ayirt` isleminde hedef eczane servisine ulasilamazsa veya eczane kayit defterinde yoksa da 503 doner ve ayirtma acilmaz. Aramada ulasilamayan tek bir eczane hata uretmez; sonuctan cikarilir.
+
+Dagitik yapinin ic servisleri gateway uzerinden yayinlanmaz:
+
+| Servis | Adres | Kontrat |
+|---|---|---|
+| Eczane kayit defteri | `http://127.0.0.1:4100` | `services/ilac-radar/openapi/kayit-defteri.yaml` |
+| Eczane stok servisleri | `http://127.0.0.1:4101/soap` ... `http://127.0.0.1:4103/soap` | `services/ilac-radar/wsdl/eczane-stok.wsdl` |
 
 ## Ortak Kurallar
 

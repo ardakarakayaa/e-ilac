@@ -74,8 +74,8 @@ Yerel kurulumda TCP/IP protokolu varsayilan olarak **kapali** olabilir (yalniz S
 Kurulum ve dogrulama:
 
 ```bash
-npm run db:kur        # database/00..08 + 10 + 11 (doz hatirlatici / raporlu takip) + 13 (randevu ve hasta listesi) + 14 + 15 (randevu tablosu) + 16 (yakin / asi / ilac tanima) + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12 ve 17 dogrulama
-npm run db:guncelle   # mevcut EIlacDB'yi silmeden 10, 11, 13, 14, 15 ve 16 scriptlerini uygular; TITCK ilac katalogu korunur
+npm run db:kur        # database/00..08 + 10 + 11 (doz hatirlatici / raporlu takip) + 13 (randevu ve hasta listesi) + 14 + 15 (randevu tablosu) + 16 (yakin / asi / ilac tanima) + 18 (IlacRadar eczaci-eczane baglantisi ve Manisa eczaneleri) + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12 ve 17 dogrulama
+npm run db:guncelle   # mevcut EIlacDB'yi silmeden 10, 11, 13, 14, 15, 16 ve 18 scriptlerini uygular; TITCK ilac katalogu korunur
 npm run db:dogrula    # yalniz 09_dogrulama.sql, 12_dogrulama_doz_takip.sql ve 17_dogrulama_yakin_asi.sql
 ```
 
@@ -101,13 +101,17 @@ Kontrol: `GET http://localhost:8080/api/health` (herkese acik). Testler: `cd gat
 | Doz (gRPC) | 50051 (`DOZ_GRPC_PORT`) | `cd services/doz && npm start` |
 | Prospektus (HTTP) | 4002 (`PROSPEKTUS_PORT`) | `cd services/prospektus && npm start` |
 | IlacRadar (SOAP ve REST) | 4003 (`RADAR_PORT`) | `cd services/ilac-radar && npm start` |
+| IlacRadar eczane kayit defteri | 4100 (`KAYIT_PORT`) | Dagitik calistirmada `cd services/ilac-radar && npm run dagitik` |
+| IlacRadar eczane stok servisleri | 4101-4103 (`ECZANE_PORT`) | `npm run dagitik`: ECZ-34-001 4101, ECZ-06-001 4102, ECZ-35-001 4103 |
 | Takip (HTTP) | 4004 (`TAKIP_PORT`) | `cd services/takip && npm start` |
 | Yakin (HTTP) | 4005 (`YAKIN_PORT`) | `cd services/yakin && npm start` |
 | Asi (HTTP) | 4006 (`ASI_PORT`) | `cd services/asi && npm start` |
 | Ilac tanima (HTTP) | 4007 (`ILAC_TANIMA_PORT`) | `cd services/ilac-tanima && npm start` - kamera sayfasi: `http://localhost:8080/api/ilac-tanima/kamera` |
 | Frontend (Vite) | 5173 (Vite varsayilani, `CORS_IZINLI_ORIGINLER` ile ayni) | planned: su an yalniz `frontend/package.json` var, kaynak kod yok |
 
-Not: `services/ilac-radar` `.env` dosyasini okumaz (dotenv kullanmaz); `RADAR_PORT` degerini ortam degiskeni olarak verin. Node servislerinin bagimliliklari icin ilgili klasorde once `npm install` gerekir. `services/gateway/` eski Node gecis artefaktidir, kullanilmaz (bkz. `docs/README_ARCHITECTURE.md`).
+Not: `services/ilac-radar` `.env` dosyasini okumaz (dotenv kullanmaz); `RADAR_PORT` degerini ortam degiskeni olarak verin. IlacRadar varsayilan olarak yalniz `127.0.0.1` uzerinde dinler; baska bir adreste dinletmek icin `RADAR_HOST` verilir.
+
+`npm start` yerel stok verisini (`data/stoklar.json`) kullanir. Dagitik stok sorgusu icin `npm run dagitik`, kayit defterini (4100), uc eczane stok servisini (4101-4103) ve IlacRadar'i (4003, `RADAR_STOK_KAYNAGI=uzak`) birlikte baslatir. Bu komut da veritabanina baglanir. Gateway adresi degismez: `ILACRADAR_URL=http://127.0.0.1:4003`. Ayrintilar: `docs/ILACRADAR.md` bolum 7. Node servislerinin bagimliliklari icin ilgili klasorde once `npm install` gerekir. `services/gateway/` eski Node gecis artefaktidir, kullanilmaz (bkz. `docs/README_ARCHITECTURE.md`).
 
 ## 6) Eski PostgreSQL Blogu (GECICI)
 
@@ -128,6 +132,6 @@ Yeni kod MS SQL uzerine yazilir; PostgreSQL'e bagimlilik eklemeyin.
 - **`eilac_app` login olusmuyor / giris yapilamiyor:** SQL Server "Mixed Mode" (SQL Server and Windows Authentication) acik olmali; degistirdikten sonra servisi yeniden baslatin. `MSSQL_APP_PASSWORD` dolu degilse login olusturulmaz.
 - **`sqlcmd calistirilamadi`:** SQL Server komut satiri araclarini kurun ve PATH'e ekleyin (`winget install Microsoft.Sqlcmd`).
 - **Konsolda Turkce karakterler `�` gorunuyor** (ornegin `db:dogrula` ciktisinda `�stanbul`): Windows konsolunun kod sayfasi kaynaklidir, veri bozuk degildir. `db:kur` ciktisi ve veritabani icindeki veri dogrudur.
-- **Port cakismasi:** 8080, 4002, 4003, 4004, 4005, 4006, 4007, 50051, 1433 baska uygulamada olabilir. `.env` icindeki ilgili port degiskenini degistirin; servis adresi degiskenlerini de (`PROSPEKTUS_URL` vb.) birlikte guncelleyin. Port degisirse `registry/hizmetler.json` ile uyum icin ekibe haber verin. Docker icin PostgreSQL 5433, SQL Server 1433 kullanir.
+- **Port cakismasi:** 8080, 4002, 4003, 4004, 4005, 4006, 4007, 4100, 4101, 4102, 4103, 50051, 1433 baska uygulamada olabilir. `.env` icindeki ilgili port degiskenini degistirin; servis adresi degiskenlerini de (`PROSPEKTUS_URL` vb.) birlikte guncelleyin. Port degisirse `registry/hizmetler.json` ile uyum icin ekibe haber verin. Docker icin PostgreSQL 5433, SQL Server 1433 kullanir.
 - **Gateway `JWT_SECRET en az 32 byte olmalidir` ile aciliyor:** `.env` olusturulmamis veya `JWT_SECRET` kisa.
 - **`./mvnw: Permission denied` (Linux/macOS):** `chmod +x gateway/mvnw`.
