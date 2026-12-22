@@ -12,6 +12,9 @@ const oku = (ad) => JSON.parse(fs.readFileSync(path.join(klasor, ad), 'utf8'))
 const ilaclar = oku('ilaclar.json').map((i, n) => ({ ...i, ilacId: n + 1 }))
 const eczaneler = oku('eczaneler.json')
 const HASTALAR = new Set([1, 2, 3]) // 08_ornek_veri.sql: Ayse, Elif, Deniz
+// dbo.fn_HastaErisimVarMi ile uyumlu: kullanici -> erisebildigi hastalar.
+// 1 admin, 2 Ayse (hasta 1), 3 Mehmet (Ayse'nin yakini), 4 doktor Can (recete yazdigi hastalar), 5 Elif (hasta 2 ve oglu Deniz, hasta 3).
+const ERISIM = { 1: [1, 2, 3], 2: [1], 3: [1], 4: [1, 3], 5: [2, 3] }
 
 const anahtar = (d) =>
   String(d).toLocaleLowerCase('tr-TR').replaceAll('ı', 'i').replaceAll('ş', 's').replaceAll('ğ', 'g').replaceAll('ü', 'u').replaceAll('ö', 'o').replaceAll('ç', 'c').trim()
@@ -53,6 +56,9 @@ export function sahteDepoOlustur() {
     async saglikKontrol() {
       if (!saglikli) throw new RadarHatasi('VERITABANI_YOK', 'Veritabanina baglanilamadi.')
       return true
+    },
+    async hastaErisimi(hastaId, kullaniciId) {
+      return { erisim: (ERISIM[kullaniciId] ?? []).includes(hastaId), hastaVar: HASTALAR.has(hastaId) }
     },
     async ilacBul(barkod) {
       return ilaclar.find((i) => i.barkod === barkod) ?? null

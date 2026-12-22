@@ -70,10 +70,10 @@ export function sunucuOlustur({ depo, log = jsonLog }) {
       const govdeMetni = Buffer.concat(parcalar).toString('utf8')
       try {
         if (req.method === 'POST' && yol === '/soap') {
-          const { durum, xml } = await soapIsle(govdeMetni, hataLogu)
+          const { durum, xml } = await soapIsle(govdeMetni, hataLogu, req.headers)
           return yanitla(durum, 'text/xml; charset=utf-8', xml)
         }
-        const sonuc = await restIsle({ metot: req.method, yol, sorgu: url.searchParams, govdeMetni, requestId: korelasyonId }, hataLogu)
+        const sonuc = await restIsle({ metot: req.method, yol, sorgu: url.searchParams, govdeMetni, requestId: korelasyonId, basliklar: req.headers }, hataLogu)
         if (sonuc) return jsonYanit(sonuc.durum, sonuc.govde, sonuc.baslik)
         return jsonYanit(404, hataGovdesi(404, yol, 'GECERSIZ_ISTEK', 'Boyle bir uc yok.', korelasyonId))
       } catch (e) {

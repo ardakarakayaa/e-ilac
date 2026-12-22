@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
 import * as depo from '../src/veri/depo.js'
 import { kapat, sorgu, sql } from '../src/veri/baglanti.js'
-import { sunucuBaslat, GLIFOR, GLUKOFEN, PAROL, CALPOL } from './yardimci.js'
+import { sunucuBaslat, GLIFOR, GLUKOFEN, PAROL, CALPOL, kimlikBasligi, soapCagir } from './yardimci.js'
 
 async function dbHazirMi() {
   if (process.env.RADAR_DB_TEST === '0') return false
@@ -37,8 +37,8 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     await kapat()
   })
 
-  const getir = async (yol, ayar) => {
-    const yanit = await fetch(`${s.taban}${yol}`, ayar)
+  const getir = async (yol, ayar = {}, kullaniciId) => {
+    const yanit = await fetch(`${s.taban}${yol}`, { ...ayar, headers: { ...kimlikBasligi(kullaniciId), ...ayar.headers } })
     return { durum: yanit.status, govde: await yanit.json() }
   }
   const ayirt = async (govde) => {
@@ -97,6 +97,16 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     assert.equal(await ankaraGlifor(), onceki)
   })
 
+  it('Ayse (kullanici 2) Elif adina (hastaId 2) ayirtma acamaz; kendi hastasi icin acabilir', async () => {
+    const yetkisiz = await getir('/ayirt', { method: 'POST', body: JSON.stringify({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 2 }) }, 2)
+    assert.equal(yetkisiz.durum, 403)
+    assert.equal(yetkisiz.govde.kod, 'YETKI_YOK')
+    const kendi = await getir('/ayirt', { method: 'POST', body: JSON.stringify({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 }) }, 2)
+    assert.equal(kendi.durum, 201)
+    acilanlar.push(kendi.govde.ayirtmaKodu)
+    assert.equal((await iptal(kendi.govde.ayirtmaKodu, 1)).govde.durum, 'IPTAL')
+  })
+
   it('yetersiz stok 409, bilinmeyen hasta 404, hastaId yok 400 doner', async () => {
     const onceki = await ankaraGlifor()
     assert.equal((await ayirt({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet: onceki + 1, hastaId: 1 })).durum, 409)
@@ -150,7 +160,6 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
   })
 
   it('SOAP ayirt ve durum islemleri DB ile calisir', async () => {
-    const { soapCagir } = await import('./yardimci.js')
     const a = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 })
     const kod = a.xml.match(/<ayirtmaKodu>([^<]*)</)[1]
     acilanlar.push(kod)

@@ -872,7 +872,7 @@ paths:
       x-durum: HAZIR
       x-soap: Ayirt
       x-sql: dbo.IlacAyirtma
-      description: Ayırtma `dbo.IlacAyirtma`'ya BEKLIYOR durumunda yazılır, en fazla 60 dakika geçerlidir. `hastaId` zorunludur.
+      description: Ayırtma `dbo.IlacAyirtma`'ya BEKLIYOR durumunda yazılır, en fazla 60 dakika geçerlidir. `hastaId` zorunludur. Oturum açan kullanıcının bu hastaya erişimi `dbo.fn_HastaErisimVarMi` ile denetlenir.
       requestBody:
         required: true
         content:
@@ -881,6 +881,8 @@ paths:
       responses:
         '201': { description: Ayırtma açıldı, content: { application/json: { schema: { $ref: '#/components/schemas/AyirtCevap' } } } }
         '400': { $ref: '#/components/responses/Hata' }
+        '401': { $ref: '#/components/responses/Hata' }
+        '403': { description: Kullanıcının bu hastaya erişimi yok (`YETKI_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
         '404': { $ref: '#/components/responses/Hata' }
         '405': { $ref: '#/components/responses/Hata' }
         '409': { $ref: '#/components/responses/Hata' }
@@ -892,13 +894,15 @@ paths:
       x-durum: HAZIR
       x-soap: AyirtmaDurum
       x-sql: dbo.IlacAyirtma
-      description: Ayırtma durumu ve kalan dakika. Süresi dolmuşsa SURESI_DOLDU. Yalnız sahibi (`hastaId`) görür.
+      description: Ayırtma durumu ve kalan dakika. Süresi dolmuşsa SURESI_DOLDU. Yalnız sahibi (`hastaId`) görür. Oturum açan kullanıcının bu hastaya erişimi `dbo.fn_HastaErisimVarMi` ile denetlenir.
       parameters:
         - { name: kod, in: path, required: true, schema: { type: string, pattern: '^AYR-[A-Z0-9]{1,16}$' } }
         - { name: hastaId, in: query, required: true, schema: { type: integer, minimum: 1 } }
       responses:
         '200': { description: Ayırtma durumu, content: { application/json: { schema: { $ref: '#/components/schemas/AyirtmaDurumCevap' } } } }
         '400': { $ref: '#/components/responses/Hata' }
+        '401': { $ref: '#/components/responses/Hata' }
+        '403': { description: Kullanıcının bu hastaya erişimi yok (`YETKI_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
         '404': { $ref: '#/components/responses/Hata' }
         '503': { $ref: '#/components/responses/Hata' }
   /api/ilacradar/ayirt/{kod}/iptal:
@@ -907,7 +911,7 @@ paths:
       x-durum: HAZIR
       x-soap: AyirtmaIptal
       x-sql: dbo.IlacAyirtma
-      description: Yalnız BEKLIYOR veya ONAYLANDI ayırtma IPTAL olur. Yalnız sahibi iptal edebilir.
+      description: Yalnız BEKLIYOR veya ONAYLANDI ayırtma IPTAL olur. Yalnız sahibi iptal edebilir. Oturum açan kullanıcının bu hastaya erişimi `dbo.fn_HastaErisimVarMi` ile denetlenir.
       parameters:
         - { name: kod, in: path, required: true, schema: { type: string, pattern: '^AYR-[A-Z0-9]{1,16}$' } }
       requestBody:
@@ -918,6 +922,8 @@ paths:
       responses:
         '200': { description: İptal edildi, content: { application/json: { schema: { $ref: '#/components/schemas/AyirtmaIptalCevap' } } } }
         '400': { $ref: '#/components/responses/Hata' }
+        '401': { $ref: '#/components/responses/Hata' }
+        '403': { description: Kullanıcının bu hastaya erişimi yok (`YETKI_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
         '404': { $ref: '#/components/responses/Hata' }
         '409': { $ref: '#/components/responses/Hata' }
         '503': { $ref: '#/components/responses/Hata' }
@@ -1125,7 +1131,7 @@ components:
         status: { type: integer }
         error: { type: string }
         requestId: { type: string }
-        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, SUNUCU_HATASI; Takip: GECERSIZ_ISTEK, KIMLIK_YOK, YETKI_YOK, HASTA_BULUNAMADI, RECETE_BULUNAMADI, BILDIRIM_BULUNAMADI, KURAL_IHLALI, VERITABANI_YOK, SUNUCU_HATASI; Yakin: + YAKIN_BULUNAMADI, KULLANICI_BULUNAMADI, ILAC_BULUNAMADI, ZATEN_YAKIN; Asi: + ASI_BULUNAMADI; IlacTanima: GECERSIZ_BARKOD, ILAC_BULUNAMADI, PROSPEKTUS_YOK, DESTEKLENMEYEN_GORSEL, TANINAMADI, AI_HATASI, AI_KAPALI). Doz uçları gRPC köprüsü üzerinden Spring standart gövdesiyle döner.' }
+        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, KIMLIK_YOK, YETKI_YOK, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, SUNUCU_HATASI; Takip: GECERSIZ_ISTEK, KIMLIK_YOK, YETKI_YOK, HASTA_BULUNAMADI, RECETE_BULUNAMADI, BILDIRIM_BULUNAMADI, KURAL_IHLALI, VERITABANI_YOK, SUNUCU_HATASI; Yakin: + YAKIN_BULUNAMADI, KULLANICI_BULUNAMADI, ILAC_BULUNAMADI, ZATEN_YAKIN; Asi: + ASI_BULUNAMADI; IlacTanima: GECERSIZ_BARKOD, ILAC_BULUNAMADI, PROSPEKTUS_YOK, DESTEKLENMEYEN_GORSEL, TANINAMADI, AI_HATASI, AI_KAPALI). Doz uçları gRPC köprüsü üzerinden Spring standart gövdesiyle döner.' }
         mesaj: { type: string }
     GirisIstek:
       type: object

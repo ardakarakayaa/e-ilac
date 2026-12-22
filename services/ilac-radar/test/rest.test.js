@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
-import { CALPOL, GLIFOR, GLUKOFEN, PAROL, sunucuBaslat } from './yardimci.js'
+import { CALPOL, GLIFOR, GLUKOFEN, PAROL, kimlikBasligi, sunucuBaslat } from './yardimci.js'
 
 describe('REST', () => {
   let s
   beforeEach(async () => { s = await sunucuBaslat() })
   afterEach(() => s.kapat())
 
-  const getir = async (yol, ayar) => {
-    const yanit = await fetch(`${s.taban}${yol}`, ayar)
+  const getir = async (yol, ayar = {}, kullaniciId) => {
+    const yanit = await fetch(`${s.taban}${yol}`, { ...ayar, headers: { ...kimlikBasligi(kullaniciId), ...ayar.headers } })
     return { durum: yanit.status, baslik: yanit.headers, govde: await yanit.json() }
   }
-  const ayirtGonder = (govde) => getir('/ayirt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(govde) })
+  const ayirtGonder = (govde, kullaniciId) => getir('/ayirt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(govde) }, kullaniciId)
 
   it('GET /saglik hazir doner ve X-Correlation-Id yansitilir', async () => {
     const { durum, govde, baslik } = await getir('/saglik', { headers: { 'X-Correlation-Id': 'test-123' } })
@@ -92,6 +92,32 @@ describe('REST', () => {
     const { govde: acilan } = await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 })
     s.depo.saatiIlerlet(61)
     assert.equal((await getir(`/ayirt/${acilan.ayirtmaKodu}?hastaId=1`)).govde.durum, 'SURESI_DOLDU')
+  })
+
+  it('ayirtma uclari kimlik basligi yoksa 401 doner', async () => {
+    const acilis = await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 }, null)
+    assert.equal(acilis.durum, 401)
+    assert.equal(acilis.govde.kod, 'KIMLIK_YOK')
+    assert.equal((await getir('/ayirt/AYR-T0001?hastaId=1', {}, null)).durum, 401)
+    assert.equal((await getir('/ayirt/AYR-T0001/iptal', { method: 'POST', body: JSON.stringify({ hastaId: 1 }) }, null)).durum, 401)
+  })
+
+  it('kullanici erisimi olmayan hasta adina ayirtma acamaz, goremez ve iptal edemez (403)', async () => {
+    // Ayse (kullanici 2) kendi hastasi 1 icin ayirtma acabilir.
+    const { durum, govde: acilan } = await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 }, 2)
+    assert.equal(durum, 201)
+
+    // Ayse, Elif'in hastasi (hastaId 2) adina islem yapamaz.
+    const baskasi = await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 2 }, 2)
+    assert.equal(baskasi.durum, 403)
+    assert.equal(baskasi.govde.kod, 'YETKI_YOK')
+    assert.equal((await getir(`/ayirt/${acilan.ayirtmaKodu}?hastaId=1`, {}, 5)).durum, 403)
+    const iptal = await getir(`/ayirt/${acilan.ayirtmaKodu}/iptal`, { method: 'POST', body: JSON.stringify({ hastaId: 1 }) }, 5)
+    assert.equal(iptal.durum, 403)
+    assert.equal((await getir(`/ayirt/${acilan.ayirtmaKodu}?hastaId=1`, {}, 2)).govde.durum, 'BEKLIYOR')
+
+    // Mehmet (kullanici 3), Ayse'nin yakini olarak hasta 1 icin islem yapabilir.
+    assert.equal((await getir(`/ayirt/${acilan.ayirtmaKodu}?hastaId=1`, {}, 3)).durum, 200)
   })
 
   it('GET /muadil muadilleri ve stoklu eczaneleri doner', async () => {

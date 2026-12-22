@@ -35,6 +35,23 @@ function hastaIdDogrula(hastaId) {
   }
 }
 
+// Ayirtma islemleri gateway'in ilettigi dogrulanmis kullaniciya baglanir.
+// Erisim kurali diger servislerle aynidir: dbo.fn_HastaErisimVarMi
+// (hastanin kendisi, yakini, receteyi yazan doktor, ADMIN).
+function kullaniciDogrula(kullaniciId) {
+  if (!Number.isInteger(kullaniciId) || kullaniciId < 1) {
+    throw new RadarHatasi('KIMLIK_YOK', 'Kimlik bilgisi yok; istek gateway uzerinden gelmelidir.')
+  }
+}
+
+async function hastaErisiminiDenetle(depo, hastaId, kullaniciId) {
+  hastaIdDogrula(hastaId)
+  kullaniciDogrula(kullaniciId)
+  const { erisim, hastaVar } = await depo.hastaErisimi(hastaId, kullaniciId)
+  if (!hastaVar) throw new RadarHatasi('HASTA_BULUNAMADI', `${hastaId} numarali hasta bulunamadi.`)
+  if (!erisim) throw new RadarHatasi('YETKI_YOK', 'Bu hasta icin ayirtma islemi yapma yetkiniz yok.')
+}
+
 function ayirtmaKoduDogrula(kod) {
   if (typeof kod !== 'string' || !AYIRTMA_KODU_DESENI.test(kod)) {
     throw new RadarHatasi('GECERSIZ_ISTEK', 'ayirtmaKodu AYR-xxxx bicimde olmalidir.')
@@ -139,7 +156,7 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
   }
 
   // Ayirtma BEKLIYOR durumunda acilir; eczaci onayi (ONAYLANDI) planned. Sure en fazla 60 dk.
-  async function ayirt({ barkod, eczaneKodu, adet, hastaId }) {
+  async function ayirt({ barkod, eczaneKodu, adet, hastaId, kullaniciId }) {
     const ilac = await ilacGetir(barkod)
     if (typeof eczaneKodu !== 'string' || !ECZANE_KODU_DESENI.test(eczaneKodu)) {
       throw new RadarHatasi('GECERSIZ_ISTEK', 'eczaneKodu ECZ-xx-xxx bicimde olmalidir.')
@@ -148,7 +165,7 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     if (!Number.isInteger(adetDegeri) || adetDegeri < 1) {
       throw new RadarHatasi('GECERSIZ_ISTEK', 'adet 1 veya daha buyuk bir tam sayi olmalidir.')
     }
-    hastaIdDogrula(hastaId)
+    await hastaErisiminiDenetle(depo, hastaId, kullaniciId)
     const eczane = await depo.eczaneBul(eczaneKodu)
     if (!eczane) throw new RadarHatasi('ECZANE_BULUNAMADI', `${eczaneKodu} kodlu eczane bulunamadi.`)
     const kayit = await depo.ayirtmaOlustur({
@@ -172,17 +189,17 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     }
   }
 
-  async function ayirtmaDurum({ ayirtmaKodu, hastaId }) {
+  async function ayirtmaDurum({ ayirtmaKodu, hastaId, kullaniciId }) {
     ayirtmaKoduDogrula(ayirtmaKodu)
-    hastaIdDogrula(hastaId)
+    await hastaErisiminiDenetle(depo, hastaId, kullaniciId)
     const kayit = await depo.ayirtmaGetir(ayirtmaKodu, hastaId)
     if (!kayit) throw new RadarHatasi('AYIRTMA_BULUNAMADI', `${ayirtmaKodu} kodlu ayirtma bulunamadi.`)
     return kayit
   }
 
-  async function ayirtmaIptal({ ayirtmaKodu, hastaId }) {
+  async function ayirtmaIptal({ ayirtmaKodu, hastaId, kullaniciId }) {
     ayirtmaKoduDogrula(ayirtmaKodu)
-    hastaIdDogrula(hastaId)
+    await hastaErisiminiDenetle(depo, hastaId, kullaniciId)
     const sonuc = await depo.ayirtmaIptalEt(ayirtmaKodu, hastaId)
     if (!sonuc) throw new RadarHatasi('AYIRTMA_BULUNAMADI', `${ayirtmaKodu} kodlu ayirtma bulunamadi.`)
     if (!sonuc.iptalEdildi) {

@@ -20,10 +20,20 @@ export function soapZarfi(islem, alanlar) {
   return `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${islem} xmlns="${AD_ALANI}">${icerik}</${islem}></soap:Body></soap:Envelope>`
 }
 
-export async function soapCagir(taban, islem, alanlar) {
+// Gateway'in dogrulanmis JWT'den yazdigi kimlik basligi. Varsayilan kullanici 1 (ADMIN):
+// ornek verideki tum hastalara erisir. Kimliksiz istek icin kullaniciId: null verilir.
+export const ADMIN_KIMLIK = { 'X-Kullanici-Id': '1', 'X-Kullanici-Rol': 'ADMIN' }
+
+export function kimlikBasligi(kullaniciId) {
+  if (kullaniciId === null) return {}
+  if (kullaniciId === undefined) return ADMIN_KIMLIK
+  return { 'X-Kullanici-Id': String(kullaniciId) }
+}
+
+export async function soapCagir(taban, islem, alanlar, kullaniciId) {
   const yanit = await fetch(`${taban}/soap`, {
     method: 'POST',
-    headers: { 'Content-Type': 'text/xml; charset=utf-8', SOAPAction: islem },
+    headers: { 'Content-Type': 'text/xml; charset=utf-8', SOAPAction: islem, ...kimlikBasligi(kullaniciId) },
     body: soapZarfi(islem, alanlar),
   })
   return { durum: yanit.status, xml: await yanit.text() }

@@ -72,6 +72,16 @@ class GatewayEntegrasyonTesti {
             ex.getResponseBody().write(b);
             ex.close();
         });
+        sahteHttp.createContext("/korelasyon", ex -> {
+            String gelen = ex.getRequestHeaders().getFirst("X-Correlation-Id");
+            if (gelen != null) {
+                ex.getResponseHeaders().add("X-Correlation-Id", gelen);
+            }
+            byte[] b = "ok".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
         sahteHttp.createContext("/yavas", ex -> {
             try {
                 Thread.sleep(2000);
@@ -358,6 +368,18 @@ class GatewayEntegrasyonTesti {
         String yeni = istemci.get().uri("/api/health").header("X-Correlation-Id", "gecersiz deger<>").exchange()
                 .returnResult(String.class).getResponseHeaders().getFirst("X-Correlation-Id");
         assertThat(yeni).isNotEqualTo("gecersiz deger<>").matches("^[\\w.:-]{1,64}$");
+    }
+
+    @Test
+    void servisKorelasyonBasliginiYansitsaDaYanittaBirKezDoner() {
+        istemci.get().uri("/api/ilacradar/korelasyon")
+                .header("Authorization", token(4, "HASTA"))
+                .header("X-Correlation-Id", "kor-tek")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Servis", "ilacradar")
+                .expectHeader().valueEquals("X-Correlation-Id", "kor-tek")
+                .expectHeader().values("X-Correlation-Id", degerler -> assertThat(degerler).containsExactly("kor-tek"));
     }
 
     @Test

@@ -40,6 +40,16 @@ export async function saglikKontrol() {
   return true
 }
 
+// Gateway'in X-Kullanici-Id basligindaki kullanicinin hastaya erisimi (dbo.fn_HastaErisimVarMi).
+export async function hastaErisimi(hastaId, kullaniciId) {
+  const [r] = await sorgu(
+    `SELECT dbo.fn_HastaErisimVarMi(@hastaId, @kullaniciId) AS Erisim,
+            CASE WHEN EXISTS (SELECT 1 FROM dbo.Hasta WHERE HastaId = @hastaId) THEN 1 ELSE 0 END AS HastaVar;`,
+    { hastaId: [sql.Int, hastaId], kullaniciId: [sql.Int, kullaniciId] },
+  )
+  return { erisim: Boolean(r?.Erisim), hastaVar: Boolean(r?.HastaVar) }
+}
+
 export async function ilacBul(barkod) {
   const satirlar = await sorgu(
     `SELECT i.IlacId AS ilacId, i.Barkod AS barkod, i.Ad AS ad, e.Ad AS etkenMadde

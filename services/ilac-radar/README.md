@@ -105,10 +105,11 @@ Hata ornegi (HTTP 500, SOAP 1.1 geregi): `<soap:Fault><faultcode>soap:Client</fa
 curl "http://127.0.0.1:4003/stok?barkod=8699525095015&il=Istanbul"
 curl "http://127.0.0.1:4003/stok?barkod=8699569090717&il=Istanbul&ilce=Kadikoy"   # stok yok -> talep kaydi
 curl "http://127.0.0.1:4003/muadil?barkod=8699514010103&il=Ankara"
-curl -X POST http://127.0.0.1:4003/ayirt -H "Content-Type: application/json" \
+# Ayirtma uclari gateway'in yazdigi X-Kullanici-Id basligini ister. Dogrudan servise giderken bu baslik gerekir.
+curl -X POST http://127.0.0.1:4003/ayirt -H "Content-Type: application/json" -H "X-Kullanici-Id: 2" \
   -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","adet":1,"hastaId":1}'
-curl "http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D?hastaId=1"
-curl -X POST http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D/iptal -H "Content-Type: application/json" -d '{"hastaId":1}'
+curl -H "X-Kullanici-Id: 2" "http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D?hastaId=1"
+curl -X POST http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D/iptal -H "Content-Type: application/json" -H "X-Kullanici-Id: 2" -d '{"hastaId":1}'
 curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
 ```
 
@@ -121,7 +122,7 @@ curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
 
 `GET /ayirt/{kod}` yanitinda `kalanDakika` vardir; suresi dolan ayirtma `SURESI_DOLDU` olarak gorunur. `GET /talep-haritasi` yaniti: `{"talepler":[{"il","ilce","ilacId","ilacAd","etkenMadde","talepSayisi","karsilanmayanSayisi","sonTalepZamani"}]}`.
 
-Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `*_BULUNAMADI` -> 404, `STOK_YOK` ve `AYIRTMA_DURUMU_UYGUN_DEGIL` -> 409, `SUNUCU_HATASI` -> 500, `VERITABANI_YOK` -> 503, yanlis metot -> 405.
+Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `KIMLIK_YOK` -> 401, `YETKI_YOK` -> 403, `*_BULUNAMADI` -> 404, `STOK_YOK` ve `AYIRTMA_DURUMU_UYGUN_DEGIL` -> 409, `SUNUCU_HATASI` -> 500, `VERITABANI_YOK` -> 503, yanlis metot -> 405.
 
 ## Klasor yapisi
 

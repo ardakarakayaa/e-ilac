@@ -95,6 +95,17 @@ describe('SOAP', () => {
     assert.equal(etiket(hasta.xml, 'kod'), 'HASTA_BULUNAMADI')
   })
 
+  it('SOAP ayirtma islemleri kimlik ister ve baska hastanin adina islemi reddeder', async () => {
+    const kimliksiz = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 }, null)
+    assert.equal(etiket(kimliksiz.xml, 'kod'), 'KIMLIK_YOK')
+    const yetkisiz = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 2 }, 2)
+    assert.equal(etiket(yetkisiz.xml, 'kod'), 'YETKI_YOK')
+    const durum = await soapCagir(s.taban, 'AyirtmaDurum', { ayirtmaKodu: 'AYR-T0001', hastaId: 2 }, 2)
+    assert.equal(etiket(durum.xml, 'kod'), 'YETKI_YOK')
+    const iptal = await soapCagir(s.taban, 'AyirtmaIptal', { ayirtmaKodu: 'AYR-T0001', hastaId: 2 }, 2)
+    assert.equal(etiket(iptal.xml, 'kod'), 'YETKI_YOK')
+  })
+
   it('AyirtmaDurum ayirtmayi doner; baska hasta icin AYIRTMA_BULUNAMADI', async () => {
     const { xml } = await soapCagir(s.taban, 'Ayirt', { barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 })
     const ayirtmaKodu = etiket(xml, 'ayirtmaKodu')

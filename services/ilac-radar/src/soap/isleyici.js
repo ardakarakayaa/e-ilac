@@ -1,5 +1,6 @@
 // SOAP adaptoru: XML istegi -> is katmani (radar.js) -> XML yaniti. Is mantigi burada yoktur.
 import { RadarHatasi, hataCevir } from '../is/hatalar.js'
+import { kullaniciIdOku } from '../rest/yonlendirici.js'
 import { AD_ALANI, alan, el, fault, islemAdi, zarf } from './xml.js'
 
 // Bos/eksik -> undefined; sayi olmayan metin NaN kalir ve is katmaninda reddedilir.
@@ -37,12 +38,13 @@ const ISLEMLER = {
     return `<StokSorgulaResponse xmlns="${AD_ALANI}">${ilacXml(sonuc.ilac)}${eczaneListesiXml(sonuc.eczaneler)}</StokSorgulaResponse>`
   },
 
-  async Ayirt(radar, xml) {
+  async Ayirt(radar, xml, kullaniciId) {
     const s = await radar.ayirt({
       barkod: alan(xml, 'barkod'),
       eczaneKodu: alan(xml, 'eczaneKodu'),
       adet: sayi(alan(xml, 'adet')),
       hastaId: sayi(alan(xml, 'hastaId')),
+      kullaniciId,
     })
     return (
       `<AyirtResponse xmlns="${AD_ALANI}">` +
@@ -81,8 +83,8 @@ const ISLEMLER = {
     return `<MuadilOnerResponse xmlns="${AD_ALANI}">${ilacXml(sonuc.ilac)}<muadiller>${muadiller}</muadiller></MuadilOnerResponse>`
   },
 
-  async AyirtmaDurum(radar, xml) {
-    const s = await radar.ayirtmaDurum({ ayirtmaKodu: alan(xml, 'ayirtmaKodu'), hastaId: sayi(alan(xml, 'hastaId')) })
+  async AyirtmaDurum(radar, xml, kullaniciId) {
+    const s = await radar.ayirtmaDurum({ ayirtmaKodu: alan(xml, 'ayirtmaKodu'), hastaId: sayi(alan(xml, 'hastaId')), kullaniciId })
     return (
       `<AyirtmaDurumResponse xmlns="${AD_ALANI}">` +
       el('ayirtmaKodu', s.ayirtmaKodu) +
@@ -97,21 +99,22 @@ const ISLEMLER = {
     )
   },
 
-  async AyirtmaIptal(radar, xml) {
-    const s = await radar.ayirtmaIptal({ ayirtmaKodu: alan(xml, 'ayirtmaKodu'), hastaId: sayi(alan(xml, 'hastaId')) })
+  async AyirtmaIptal(radar, xml, kullaniciId) {
+    const s = await radar.ayirtmaIptal({ ayirtmaKodu: alan(xml, 'ayirtmaKodu'), hastaId: sayi(alan(xml, 'hastaId')), kullaniciId })
     return `<AyirtmaIptalResponse xmlns="${AD_ALANI}">${el('ayirtmaKodu', s.ayirtmaKodu)}${el('durum', s.durum)}</AyirtmaIptalResponse>`
   },
 }
 
 // Donus: async (govde, log) => { durum, xml }. SOAP 1.1 geregi soap:Fault HTTP 500 ile doner.
 export function soapOlustur(radar) {
-  return async function soapIsle(govde, log = () => {}) {
+  return async function soapIsle(govde, log = () => {}, basliklar = {}) {
+    const kullaniciId = kullaniciIdOku(basliklar)
     try {
       const ad = islemAdi(govde)
       if (!Object.hasOwn(ISLEMLER, ad ?? '')) {
         throw new RadarHatasi('GECERSIZ_ISTEK', `Bilinmeyen veya eksik SOAP islemi: ${ad ?? '(yok)'}.`)
       }
-      return { durum: 200, xml: zarf(await ISLEMLER[ad](radar, govde)) }
+      return { durum: 200, xml: zarf(await ISLEMLER[ad](radar, govde, kullaniciId)) }
     } catch (e) {
       const hata = hataCevir(e)
       if (hata !== e) log('error', e)
