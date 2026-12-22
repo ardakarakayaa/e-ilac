@@ -40,6 +40,35 @@ export async function saglikKontrol() {
   return true
 }
 
+// Kimlik ve yetki. Kurallar veritabanindadir (dbo.fn_IlacEklemeYetkisi, dbo.fn_HastaErisimVarMi); servis cagirir.
+// kullaniciId: gateway'in dogruladigi JWT'den eklenen X-Kullanici-Id (dbo.Kullanici.KullaniciId).
+
+// Kullanicinin kendi hastasi (dbo.Hasta.KullaniciId); hasta degilse null.
+export async function hastaIdBul(kullaniciId) {
+  const satirlar = await sorgu(`SELECT HastaId AS hastaId FROM dbo.Hasta WHERE KullaniciId = @kullanici`, {
+    kullanici: [sql.Int, kullaniciId],
+  })
+  return satirlar[0]?.hastaId ?? null
+}
+
+// Hastaya ayirtma acabilir/iptal edebilir mi? (hasta, ilac ekleme yetkili yakin, ADMIN)
+export async function ilacEklemeYetkisiVarMi(hastaId, kullaniciId) {
+  const [s] = await sorgu(`SELECT dbo.fn_IlacEklemeYetkisi(@hasta, @kullanici) AS izin`, {
+    hasta: [sql.Int, hastaId],
+    kullanici: [sql.Int, kullaniciId],
+  })
+  return Boolean(s.izin)
+}
+
+// Hastanin ayirtmasini gorebilir mi? (hasta, herhangi bir yakin, recete yazan doktor, ADMIN)
+export async function hastaErisimiVarMi(hastaId, kullaniciId) {
+  const [s] = await sorgu(`SELECT dbo.fn_HastaErisimVarMi(@hasta, @kullanici) AS izin`, {
+    hasta: [sql.Int, hastaId],
+    kullanici: [sql.Int, kullaniciId],
+  })
+  return Boolean(s.izin)
+}
+
 export async function ilacBul(barkod) {
   const satirlar = await sorgu(
     `SELECT i.IlacId AS ilacId, i.Barkod AS barkod, i.Ad AS ad, e.Ad AS etkenMadde
