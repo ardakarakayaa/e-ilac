@@ -1,11 +1,11 @@
 // Testlerde veritabani yerine kullanilan bellek ici depo; src/veri/depo.js ile ayni arayuzu saglar.
 // Fixture: test/veri/*.json (database/08_ornek_veri.sql ile uyumlu). Stok kaynagi gercekle ayni
-// (src/veri/stokKaynagi.js). Yalniz test icindir; servis kodu bunu kullanmaz.
+// (src/veri/stokKaynagi.js; istenirse uzak kaynak verilir). Yalniz test icindir; servis kodu bunu kullanmaz.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RadarHatasi } from '../src/is/hatalar.js'
-import { eczaneStogu } from '../src/veri/stokKaynagi.js'
+import { yerelKaynak } from '../src/veri/stokKaynagi.js'
 
 const klasor = path.join(path.dirname(fileURLToPath(import.meta.url)), 'veri')
 const oku = (ad) => JSON.parse(fs.readFileSync(path.join(klasor, ad), 'utf8'))
@@ -19,7 +19,7 @@ const ADMIN_KULLANICI = 1
 const anahtar = (d) =>
   String(d).toLocaleLowerCase('tr-TR').replaceAll('ı', 'i').replaceAll('ş', 's').replaceAll('ğ', 'g').replaceAll('ü', 'u').replaceAll('ö', 'o').replaceAll('ç', 'c').trim()
 
-export function sahteDepoOlustur() {
+export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
   let ayirtmalar = []
   const talepler = []
   let sayac = 0
@@ -92,23 +92,27 @@ export function sahteDepoOlustur() {
     async eczaneleriListele(il) {
       return eczaneler.filter((e) => anahtar(e.il) === anahtar(il))
     },
-    async kullanilabilirStoklar(barkodlar, kodlar) {
+    async kullanilabilirStoklar(barkodlar, kodlar, { il } = {}) {
       dolanlariKapat()
+      const eczaneStoklari = await kaynak.stoklar(barkodlar, kodlar, { il })
       const sonuc = {}
       for (const b of barkodlar) {
         sonuc[b] = {}
         for (const k of kodlar) {
+          const stok = eczaneStoklari[b]?.[k]
+          if (stok === undefined) continue // ulasilamayan eczane: anahtar yok
           const ayrilan = ayirtmalar.filter((a) => aktif(a) && a.barkod === b && a.eczaneKodu === k).reduce((t, a) => t + a.adet, 0)
-          sonuc[b][k] = Math.max(0, eczaneStogu(k, b) - ayrilan)
+          sonuc[b][k] = Math.max(0, stok - ayrilan)
         }
       }
       return sonuc
     },
     async ayirtmaOlustur({ barkod, eczaneKodu, adet, hastaId, sureDakika }) {
+      const eczaneStok = await kaynak.stok(eczaneKodu, barkod)
       dolanlariKapat()
       if (!HASTALAR.has(hastaId)) throw new RadarHatasi('HASTA_BULUNAMADI', `${hastaId} numarali hasta bulunamadi.`)
       const ayrilan = ayirtmalar.filter((a) => aktif(a) && a.barkod === barkod && a.eczaneKodu === eczaneKodu).reduce((t, a) => t + a.adet, 0)
-      if (eczaneStogu(eczaneKodu, barkod) - ayrilan < adet) return null
+      if (eczaneStok - ayrilan < adet) return null
       sayac += 1
       const baslangic = new Date(Math.floor(simdi() / 1000) * 1000)
       const kayit = {
