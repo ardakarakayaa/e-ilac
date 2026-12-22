@@ -25,6 +25,20 @@ function eczaneXml(e) {
 const eczaneListesiXml = (liste) => `<eczaneler>${liste.map(eczaneXml).join('')}</eczaneler>`
 const ilacXml = (i) => `<ilac>${el('barkod', i.barkod)}${el('ad', i.ad)}${el('etkenMadde', i.etkenMadde)}</ilac>`
 
+const eczaneAyirtmaXml = (a) =>
+  '<ayirtma>' +
+  el('ayirtmaKodu', a.ayirtmaKodu) +
+  el('durum', a.durum) +
+  el('eczaneKodu', a.eczaneKodu) +
+  el('barkod', a.barkod) +
+  el('ilacAd', a.ilacAd) +
+  el('adet', a.adet) +
+  el('hastaId', a.hastaId) +
+  el('baslangicZamani', a.baslangicZamani) +
+  el('bitisZamani', a.bitisZamani) +
+  el('kalanDakika', a.kalanDakika) +
+  '</ayirtma>'
+
 const ISLEMLER = {
   async StokSorgula(radar, xml) {
     const sonuc = await radar.stokSorgula({
@@ -100,6 +114,33 @@ const ISLEMLER = {
   async AyirtmaIptal(radar, xml, kimlik) {
     const s = await radar.ayirtmaIptal({ ayirtmaKodu: alan(xml, 'ayirtmaKodu'), hastaId: sayi(alan(xml, 'hastaId')) }, kimlik)
     return `<AyirtmaIptalResponse xmlns="${AD_ALANI}">${el('ayirtmaKodu', s.ayirtmaKodu)}${el('durum', s.durum)}</AyirtmaIptalResponse>`
+  },
+
+  // Eczaci islemleri (kurallar: wsdl basligi, src/is/radar.js)
+  async AyirtmaOnayla(radar, xml, kimlik) {
+    const s = await radar.ayirtmaOnayla({ ayirtmaKodu: alan(xml, 'ayirtmaKodu') }, kimlik)
+    return `<AyirtmaOnaylaResponse xmlns="${AD_ALANI}">${el('ayirtmaKodu', s.ayirtmaKodu)}${el('durum', s.durum)}</AyirtmaOnaylaResponse>`
+  },
+
+  async AyirtmaReddet(radar, xml, kimlik) {
+    const s = await radar.ayirtmaReddet({ ayirtmaKodu: alan(xml, 'ayirtmaKodu') }, kimlik)
+    return `<AyirtmaReddetResponse xmlns="${AD_ALANI}">${el('ayirtmaKodu', s.ayirtmaKodu)}${el('durum', s.durum)}</AyirtmaReddetResponse>`
+  },
+
+  async AyirtmaTeslimEt(radar, xml, kimlik) {
+    const s = await radar.ayirtmaTeslimEt({ ayirtmaKodu: alan(xml, 'ayirtmaKodu') }, kimlik)
+    return (
+      `<AyirtmaTeslimEtResponse xmlns="${AD_ALANI}">` +
+      el('ayirtmaKodu', s.ayirtmaKodu) +
+      el('durum', s.durum) +
+      el('stokHareketiYazildi', s.stokHareketiYazildi) +
+      '</AyirtmaTeslimEtResponse>'
+    )
+  },
+
+  async EczaneAyirtmalari(radar, _xml, kimlik) {
+    const { ayirtmalar } = await radar.eczaneAyirtmalari(kimlik)
+    return `<EczaneAyirtmalariResponse xmlns="${AD_ALANI}"><ayirtmalar>${ayirtmalar.map(eczaneAyirtmaXml).join('')}</ayirtmalar></EczaneAyirtmalariResponse>`
   },
 }
 

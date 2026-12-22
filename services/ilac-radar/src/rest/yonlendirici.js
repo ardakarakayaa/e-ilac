@@ -96,6 +96,23 @@ function rotalar(radar) {
         return { durum: 200, govde: await radar.ayirtmaIptal({ ayirtmaKodu: parametreler[0], hastaId }, kimlik) }
       },
     },
+    // Eczaci tarafi: X-Kullanici-Rol = ECZACI ve ayirtmanin eczanesinde aktif calisan olmak gerekir.
+    {
+      desen: /^\/eczane\/ayirtmalar$/,
+      GET: async ({ kimlik }) => ({ durum: 200, govde: await radar.eczaneAyirtmalari(kimlik) }),
+    },
+    {
+      desen: /^\/ayirt\/([^/]+)\/onayla$/,
+      POST: async ({ parametreler, kimlik }) => ({ durum: 200, govde: await radar.ayirtmaOnayla({ ayirtmaKodu: parametreler[0] }, kimlik) }),
+    },
+    {
+      desen: /^\/ayirt\/([^/]+)\/reddet$/,
+      POST: async ({ parametreler, kimlik }) => ({ durum: 200, govde: await radar.ayirtmaReddet({ ayirtmaKodu: parametreler[0] }, kimlik) }),
+    },
+    {
+      desen: /^\/ayirt\/([^/]+)\/teslim$/,
+      POST: async ({ parametreler, kimlik }) => ({ durum: 200, govde: await radar.ayirtmaTeslimEt({ ayirtmaKodu: parametreler[0] }, kimlik) }),
+    },
   ]
 }
 

@@ -6,6 +6,15 @@ import { RadarHatasi } from './hatalar.js'
 export const AYIRTMA_SURE_DAKIKA = 60 // dbo.IlacAyirtma CK_IlacAyirtma_Sure: en fazla 60 dk
 
 const BARKOD_DESENI = /^\d{8,14}$/ // dbo.Ilac CK_Ilac_Barkod
+// Eczaci tarafi gecis tablosu (BEKLIYOR -> ONAYLANDI -> TESLIM_EDILDI, reddedilirse IPTAL). Gecis kurallarinin tek kaynagi budur;
+// depo yalniz verilen onceki durumlari denetler ve yeni durumu yazar.
+const ECZACI_ROLU = 'ECZACI'
+const ECZACI_GECISLERI = {
+  onayla: { onceki: ['BEKLIYOR'], yeni: 'ONAYLANDI' },
+  reddet: { onceki: ['BEKLIYOR', 'ONAYLANDI'], yeni: 'IPTAL' },
+  teslimEt: { onceki: ['ONAYLANDI'], yeni: 'TESLIM_EDILDI' },
+}
+
 const ECZANE_KODU_DESENI = /^ECZ-\d{2}-\d{3}$/
 const AYIRTMA_KODU_DESENI = /^AYR-[A-Z0-9]{1,16}$/
 
@@ -125,6 +134,16 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     return istenenHastaId
   }
 
+  // Eczaci islemleri icin kimlik: gateway kimligi (401) ve ECZACI rolu (erken 403). Asil yetki karari
+  // (kullanicinin ayirtmanin eczanesinde aktif calisani olmasi) veritabanindaki dbo.fn_EczaciEczaneYetkisi'dedir.
+  function eczaciKullanicisi(kimlik) {
+    if (!kimlik || !Number.isInteger(kimlik.kullaniciId) || kimlik.kullaniciId < 1) {
+      throw new RadarHatasi('KIMLIK_YOK', 'Kimlik bilgisi yok; istek gateway uzerinden, oturum acilarak gelmelidir.')
+    }
+    if (kimlik.rol !== ECZACI_ROLU) throw new RadarHatasi('YETKISIZ_ISLEM', 'Bu islem yalniz eczaci rolundeki kullanicilar icindir.')
+    return kimlik.kullaniciId
+  }
+
   async function stokSorgula({ barkod, il, ilce, enlem, boylam }) {
     const ilac = await ilacGetir(barkod)
     ilDogrula(il)
@@ -171,7 +190,7 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     return { ilac: ilacOzeti(ilac), muadiller }
   }
 
-  // Ayirtma BEKLIYOR durumunda acilir; eczaci onayi (ONAYLANDI) planned. Sure en fazla 60 dk.
+  // Ayirtma BEKLIYOR durumunda acilir; eczaci onaylar (ONAYLANDI) ve teslim eder. Sure en fazla 60 dk.
   async function ayirt({ barkod, eczaneKodu, adet, hastaId: istenenHastaId }, kimlik) {
     const ilac = await ilacGetir(barkod)
     if (typeof eczaneKodu !== 'string' || !ECZANE_KODU_DESENI.test(eczaneKodu)) {
@@ -224,6 +243,40 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     return { ayirtmaKodu, durum: sonuc.durum }
   }
 
+  async function eczaciGecisi(ad, { ayirtmaKodu }, kimlik) {
+    const kullaniciId = eczaciKullanicisi(kimlik)
+    ayirtmaKoduDogrula(ayirtmaKodu)
+    const gecis = ECZACI_GECISLERI[ad]
+    const sonuc = await depo.ayirtmaEczaciGecisi({ ayirtmaKodu, kullaniciId, oncekiDurumlar: gecis.onceki, yeniDurum: gecis.yeni })
+    if (sonuc.sonuc === 'YOK') throw new RadarHatasi('AYIRTMA_BULUNAMADI', `${ayirtmaKodu} kodlu ayirtma bulunamadi.`)
+    if (sonuc.sonuc === 'YETKISIZ') throw new RadarHatasi('YETKISIZ_ISLEM', 'Bu ayirtma sizin eczanenize ait degil.')
+    if (sonuc.sonuc === 'DURUM') {
+      throw new RadarHatasi(
+        'AYIRTMA_DURUMU_UYGUN_DEGIL',
+        `Ayirtma ${sonuc.durum} durumunda; bu islem yalniz ${gecis.onceki.join(' veya ')} durumundaki ayirtmaya uygulanir.`,
+      )
+    }
+    return { ayirtmaKodu, durum: sonuc.durum, stokHareketiYazildi: sonuc.stokHareketiYazildi }
+  }
+
+  async function ayirtmaOnayla(girdi, kimlik) {
+    const { ayirtmaKodu, durum } = await eczaciGecisi('onayla', girdi, kimlik)
+    return { ayirtmaKodu, durum }
+  }
+
+  async function ayirtmaReddet(girdi, kimlik) {
+    const { ayirtmaKodu, durum } = await eczaciGecisi('reddet', girdi, kimlik)
+    return { ayirtmaKodu, durum }
+  }
+
+  // Ayirtma bir recete kalemine bagliysa depo, hastanin stok defterine ALIM hareketini ayni transaction'da yazar.
+  const ayirtmaTeslimEt = (girdi, kimlik) => eczaciGecisi('teslimEt', girdi, kimlik)
+
+  // Eczacinin aktif calistigi eczanenin acik (BEKLIYOR/ONAYLANDI, suresi dolmamis) ayirtmalari.
+  async function eczaneAyirtmalari(kimlik) {
+    return { ayirtmalar: await depo.eczaneAyirtmalari(eczaciKullanicisi(kimlik)) }
+  }
+
   async function talepHaritasi({ il, ilce }) {
     if (il !== undefined && il !== null && il !== '') ilDogrula(il)
     const ilceDegeri = ilceDogrula(ilce)
@@ -235,5 +288,17 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     return { veritabani: 'bagli' }
   }
 
-  return { stokSorgula, muadilOner, ayirt, ayirtmaDurum, ayirtmaIptal, talepHaritasi, saglik }
+  return {
+    stokSorgula,
+    muadilOner,
+    ayirt,
+    ayirtmaDurum,
+    ayirtmaIptal,
+    ayirtmaOnayla,
+    ayirtmaReddet,
+    ayirtmaTeslimEt,
+    eczaneAyirtmalari,
+    talepHaritasi,
+    saglik,
+  }
 }
