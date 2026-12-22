@@ -131,9 +131,15 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     const ilceDegeri = ilceDogrula(ilce)
     const konum = konumDogrula(enlem, boylam)
     const liste = await depo.eczaneleriListele(il)
-    const stoklar = await depo.kullanilabilirStoklar([barkod], liste.map((e) => e.eczaneKodu))
-    const eczaneler = liste.map((e) => eczaneKaydi(e, stoklar[barkod][e.eczaneKodu] ?? 0, konum)).sort(eczaneSirala)
-    if (ilceDegeri && !eczaneler.some((e) => e.adet > 0)) {
+    const stoklar = await depo.kullanilabilirStoklar([barkod], liste.map((e) => e.eczaneKodu), { il })
+    // Stok kaynagina ulasilamayan eczane (anahtari yok) sonuctan atlanir.
+    const eczaneler = liste
+      .filter((e) => stoklar[barkod][e.eczaneKodu] !== undefined)
+      .map((e) => eczaneKaydi(e, stoklar[barkod][e.eczaneKodu], konum))
+      .sort(eczaneSirala)
+    // Eczaneler var ama hicbirine ulasilamadiysa talep kaydedilmez: "stok yok" bilgisi gercek degildir.
+    const hepsiErisilemez = liste.length > 0 && eczaneler.length === 0
+    if (ilceDegeri && !hepsiErisilemez && !eczaneler.some((e) => e.adet > 0)) {
       try {
         await depo.talepKaydet({ ilacId: ilac.ilacId, il, ilce: ilceDegeri })
       } catch (e) {
@@ -149,7 +155,7 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     const konum = konumDogrula(enlem, boylam)
     const muadilListesi = await depo.muadilleriBul(ilac.ilacId)
     const liste = await depo.eczaneleriListele(il)
-    const stoklar = await depo.kullanilabilirStoklar(muadilListesi.map((m) => m.barkod), liste.map((e) => e.eczaneKodu))
+    const stoklar = await depo.kullanilabilirStoklar(muadilListesi.map((m) => m.barkod), liste.map((e) => e.eczaneKodu), { il })
     const muadiller = muadilListesi.map((m) => ({
       barkod: m.barkod,
       ad: m.ad,

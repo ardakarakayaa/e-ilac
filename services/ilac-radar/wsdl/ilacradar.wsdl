@@ -4,7 +4,10 @@
   Islemler: StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal.
   Hatalar soap:Fault olarak doner; detail icinde IlacRadarHata elemani bulunur.
   Hata kodlari: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI,
-  STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, KIMLIK_YOK, YETKISIZ_ISLEM, VERITABANI_YOK, SUNUCU_HATASI.
+  STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, KIMLIK_YOK, YETKISIZ_ISLEM, VERITABANI_YOK, ECZANE_ERISILEMEZ, SUNUCU_HATASI.
+
+  ECZANE_ERISILEMEZ (soap:Server, HTTP 503 karsiligi): Ayirt'ta hedef eczane servisine ulasilamadi (stok dogrulanamadi);
+  ayirtma acilmaz. StokSorgula ve MuadilOner'de ulasilamayan eczane hata dondurmez, sonuctan atlanir.
 
   Kimlik ve yetki (Ayirt, AyirtmaDurum, AyirtmaIptal):
   Hasta mesajdaki hastaId'den degil, oturum acmis kullanicidan turetilir. Kullanici kimligi mesajda tasinmaz;
