@@ -4,7 +4,18 @@
   Islemler: StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal.
   Hatalar soap:Fault olarak doner; detail icinde IlacRadarHata elemani bulunur.
   Hata kodlari: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI,
-  STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, SUNUCU_HATASI.
+  STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, KIMLIK_YOK, YETKISIZ_ISLEM, VERITABANI_YOK, SUNUCU_HATASI.
+
+  Kimlik ve yetki (Ayirt, AyirtmaDurum, AyirtmaIptal):
+  Hasta mesajdaki hastaId'den degil, oturum acmis kullanicidan turetilir. Kullanici kimligi mesajda tasinmaz;
+  gateway'in dogruladigi JWT'den ekledigi X-Kullanici-Id HTTP basligi okunur (servis yalniz gateway arkasinda calisir).
+    - Baslik yok/gecersiz: soap:Fault KIMLIK_YOK (HTTP 401 karsiligi).
+    - hastaId verilmezse: kullanicinin kendi hastasi (dbo.Hasta.KullaniciId). Kullanici hasta degilse GECERSIZ_ISTEK.
+    - hastaId verilirse ve kullanicinin kendi hastasi ise islem yapilir. Baska bir hasta ise yalniz o hastanin yakini
+      (yalniz yakin senaryosu icin) kullanabilir: Ayirt/AyirtmaIptal icin ilac ekleme yetkili yakin
+      (dbo.fn_IlacEklemeYetkisi), AyirtmaDurum icin hastayi gorebilen yakin (dbo.fn_HastaErisimVarMi).
+      Aksi halde soap:Fault YETKISIZ_ISLEM (HTTP 403 karsiligi).
+  StokSorgula ve MuadilOner kimlik istemez.
 -->
 <definitions name="IlacRadar"
   targetNamespace="http://eilac.local/ilacradar"
@@ -83,7 +94,8 @@
         </xsd:complexType>
       </xsd:element>
 
-      <!-- Ayirt: adet verilmezse 1. hastaId zorunludur (dbo.IlacAyirtma.HastaId NOT NULL).
+      <!-- Ayirt: adet verilmezse 1. hastaId istege baglidir ve yalniz yakin senaryosu icindir: bos ise ayirtma
+           oturumdaki kullanicinin kendi hastasi adina acilir (kimlik kurallari dosya basinda).
            Ayirtma BEKLIYOR durumunda acilir, en fazla 60 dakika gecerlidir. -->
       <xsd:element name="Ayirt">
         <xsd:complexType>
@@ -91,7 +103,7 @@
             <xsd:element name="barkod" type="xsd:string"/>
             <xsd:element name="eczaneKodu" type="xsd:string"/>
             <xsd:element name="adet" type="xsd:int" minOccurs="0"/>
-            <xsd:element name="hastaId" type="xsd:int"/>
+            <xsd:element name="hastaId" type="xsd:int" minOccurs="0"/>
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
@@ -141,12 +153,13 @@
       </xsd:element>
 
       <!-- AyirtmaDurum: ayirtmanin guncel durumu. Suresi dolmus BEKLIYOR/ONAYLANDI ayirtma SURESI_DOLDU olarak doner.
-           Ayirtma baska hastaya aitse AYIRTMA_BULUNAMADI. kalanDakika: durum BEKLIYOR/ONAYLANDI degilse 0. -->
+           hastaId istege baglidir (yalniz yakin senaryosu; bos ise kullanicinin kendi hastasi). Ayirtma cozumlenen hastaya
+           ait degilse AYIRTMA_BULUNAMADI. kalanDakika: durum BEKLIYOR/ONAYLANDI degilse 0. -->
       <xsd:element name="AyirtmaDurum">
         <xsd:complexType>
           <xsd:sequence>
             <xsd:element name="ayirtmaKodu" type="xsd:string"/>
-            <xsd:element name="hastaId" type="xsd:int"/>
+            <xsd:element name="hastaId" type="xsd:int" minOccurs="0"/>
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
@@ -165,12 +178,13 @@
         </xsd:complexType>
       </xsd:element>
 
-      <!-- AyirtmaIptal: yalniz BEKLIYOR veya ONAYLANDI ayirtma iptal edilir; diger durumlarda AYIRTMA_DURUMU_UYGUN_DEGIL. -->
+      <!-- AyirtmaIptal: yalniz BEKLIYOR veya ONAYLANDI ayirtma iptal edilir; diger durumlarda AYIRTMA_DURUMU_UYGUN_DEGIL.
+           hastaId istege baglidir (yalniz yakin senaryosu; bos ise kullanicinin kendi hastasi). -->
       <xsd:element name="AyirtmaIptal">
         <xsd:complexType>
           <xsd:sequence>
             <xsd:element name="ayirtmaKodu" type="xsd:string"/>
-            <xsd:element name="hastaId" type="xsd:int"/>
+            <xsd:element name="hastaId" type="xsd:int" minOccurs="0"/>
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
