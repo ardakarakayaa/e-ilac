@@ -42,8 +42,8 @@ Surucu TCP kullanir: SQL Server'da **TCP/IP protokolu acik** olmalidir (SQL Serv
 ### Test
 
 `cd services/ilac-radar && npm test` (node:test).
-- `soap`, `rest`, `talep` testleri **veritabani gerektirmez** (`test/sahte-depo.js`, bellek ici); CI'da bunlar calisir.
-- `db.test.js` gercek EIlacDB'ye baglanir; veritabani yoksa/ulasilamazsa **atlanir** (`RADAR_DB_TEST=0` ile zorla atlanir). `rol_uygulama` DELETE yetkisi olmadigi icin test verisi silinmez: ayirtmalar test sonunda `IPTAL`'e cekilir, talepler benzersiz `TestIlce-...` adiyla kalir (yalniz gelistirme veritabani icin).
+- `soap`, `rest`, `talep`, `kimlik` testleri **veritabani gerektirmez** (`test/sahte-depo.js`, bellek ici); CI'da bunlar calisir.
+- `db.test.js` gercek EIlacDB'ye baglanir; veritabani yoksa/ulasilamazsa **atlanir** (`RADAR_DB_TEST=0` ile zorla atlanir). `rol_uygulama` DELETE yetkisi olmadigi icin test verisi silinmez: ayirtmalar test sonunda `IPTAL`'e cekilir, talepler benzersiz `TestIlce-...` adiyla kalir (yalniz gelistirme veritabani icin). Kimlik testleri Mehmet'in `IlacEklemeYetkisiVarMi` bayragini gecici kapatir ve `finally` ile geri acar.
 
 ## Uclar
 
@@ -53,13 +53,24 @@ Surucu TCP kullanir: SQL Server'da **TCP/IP protokolu acik** olmalidir (SQL Serv
 | `GET /saglik` | Saglik ucu (`{"durum":"hazir"}`) |
 | `POST /soap` | SOAP 1.1 uc noktasi |
 | `GET /stok?barkod=&il=[&ilce=&enlem=&boylam=]` | StokSorgula (REST). Stok yoksa ve `ilce` verilmisse karsilanamayan talep kaydedilir |
-| `POST /ayirt` | Ayirt (REST, JSON govde: `barkod`, `eczaneKodu`, `hastaId` zorunlu; `adet`) |
-| `GET /ayirt/{kod}?hastaId=` | AyirtmaDurum (REST) |
-| `POST /ayirt/{kod}/iptal` | AyirtmaIptal (REST, govde `{"hastaId":1}`) |
+| `POST /ayirt` | Ayirt (REST, JSON govde: `barkod`, `eczaneKodu`; istege bagli `adet`, `hastaId` (yalniz yakin icin)). **Kimlik ister** |
+| `GET /ayirt/{kod}[?hastaId=]` | AyirtmaDurum (REST). **Kimlik ister** |
+| `POST /ayirt/{kod}/iptal` | AyirtmaIptal (REST, istege bagli govde `{"hastaId":1}`). **Kimlik ister** |
 | `GET /muadil?barkod=&il=[&enlem=&boylam=]` | MuadilOner (REST) |
 | `GET /talep-haritasi[?il=&ilce=]` | Karsilanmayan talep haritasi (yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi`) |
 
 Gateway uzerinden: `/api/ilacradar/<uc>` (ornek `/api/ilacradar/stok`). `wsdl` ve `saglik` disindaki uclar gateway'de JWT ister.
+
+## Kimlik ve yetki
+
+Ayirt, AyirtmaDurum ve AyirtmaIptal (REST ve SOAP) hasta adina islemdir ve **kimlik ister**; diger uclar (`/stok`, `/muadil`, `/talep-haritasi`, `/wsdl`, `/saglik`) istemez.
+
+- Kullanici, gateway'in JWT'den ekledigi `X-Kullanici-Id` basligindan okunur (`dbo.Kullanici.KullaniciId`). Baslik yoksa veya pozitif tam sayi degilse `401 KIMLIK_YOK` (SOAP'ta `soap:Fault`). `X-Kullanici-Rol` yalniz loglanir.
+- `hastaId` verilmezse islem kullanicinin kendi hastasi (`dbo.Hasta.KullaniciId`) adina yapilir; kullanici hasta degilse `400 GECERSIZ_ISTEK`.
+- `hastaId` baska bir hastaysa yalniz yakin yetkilidir: `Ayirt`/`AyirtmaIptal` icin ilac ekleme yetkili yakin (`dbo.fn_IlacEklemeYetkisi`), `AyirtmaDurum` icin hastayi gorebilen yakin (`dbo.fn_HastaErisimVarMi`). Degilse `403 YETKISIZ_ISLEM`. `ADMIN` her hasta icin yetkilidir.
+- Ayirtma cozumlenen hastaya ait degilse `404 AYIRTMA_BULUNAMADI`.
+
+**Servis yalniz gateway arkasinda calismalidir.** Kimlik basliklarina gateway disindan gelen isteklerde guvenilemez: `RADAR_PORT` (4003) dogrudan erisilebilirse herkes `X-Kullanici-Id` yazabilir. Portu dis aga acmayin. Ayrintilar: [docs/ILACRADAR.md](../../docs/ILACRADAR.md) (5. bolum).
 
 `X-Correlation-Id` basligi okunur ve yanita yazilir (yoksa uretilir). SOAP ve REST ayni is katmanini (`src/is/radar.js`) cagirir.
 
@@ -78,13 +89,13 @@ curl -s -X POST http://127.0.0.1:4003/soap -H "Content-Type: text/xml" -H "SOAPA
 
 Yanit (ozet): `<eczaneler><eczane><eczaneKodu>ECZ-34-001</eczaneKodu><ad>Moda Eczanesi</ad>...<adet>6</adet></eczane></eczaneler>`
 
-Ayirt (`hastaId` zorunlu, `adet` istege bagli; ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` durumunda yazilir, en fazla 60 dk):
+Ayirt (kimlik gerekir; `hastaId` istege bagli ve yalniz yakin icin, `adet` istege bagli; ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` durumunda yazilir, en fazla 60 dk):
 
 ```xml
 <Ayirt xmlns="http://eilac.local/ilacradar"><barkod>8699569090717</barkod><eczaneKodu>ECZ-06-001</eczaneKodu><adet>1</adet><hastaId>1</hastaId></Ayirt>
 ```
 
-AyirtmaDurum ve AyirtmaIptal (`ayirtmaKodu` ve sahibi `hastaId`; baska hastanin ayirtmasi `AYIRTMA_BULUNAMADI` doner):
+AyirtmaDurum ve AyirtmaIptal (`ayirtmaKodu`; `hastaId` istege bagli ve yalniz yakin icin; ayirtma cozumlenen hastaya ait degilse `AYIRTMA_BULUNAMADI` doner). Asagidaki ornekler yakin olarak Ayse'nin (`hastaId` 1) adina islem yapar; kendi adinaysa `hastaId` yazilmaz:
 
 ```xml
 <AyirtmaDurum xmlns="http://eilac.local/ilacradar"><ayirtmaKodu>AYR-1A2B3C4D</ayirtmaKodu><hastaId>1</hastaId></AyirtmaDurum>
@@ -102,13 +113,14 @@ Hata ornegi (HTTP 500, SOAP 1.1 geregi): `<soap:Fault><faultcode>soap:Client</fa
 ## Ornek REST istekleri
 
 ```bash
+# Kimlik gerektiren uclarda gateway'in ekledigi baslik elle verilir (yalniz yerel deneme; gateway disinda bu baslik gercek kimlik degildir)
 curl "http://127.0.0.1:4003/stok?barkod=8699525095015&il=Istanbul"
 curl "http://127.0.0.1:4003/stok?barkod=8699569090717&il=Istanbul&ilce=Kadikoy"   # stok yok -> talep kaydi
 curl "http://127.0.0.1:4003/muadil?barkod=8699514010103&il=Ankara"
-curl -X POST http://127.0.0.1:4003/ayirt -H "Content-Type: application/json" \
-  -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","adet":1,"hastaId":1}'
-curl "http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D?hastaId=1"
-curl -X POST http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D/iptal -H "Content-Type: application/json" -d '{"hastaId":1}'
+curl -X POST http://127.0.0.1:4003/ayirt -H "Content-Type: application/json" -H "X-Kullanici-Id: 2" \
+  -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","adet":1}'
+curl "http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D" -H "X-Kullanici-Id: 2"
+curl -X POST http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D/iptal -H "Content-Type: application/json" -H "X-Kullanici-Id: 3" -d '{"hastaId":1}'   # yakin (Mehmet) Ayse adina
 curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
 ```
 
@@ -121,7 +133,7 @@ curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
 
 `GET /ayirt/{kod}` yanitinda `kalanDakika` vardir; suresi dolan ayirtma `SURESI_DOLDU` olarak gorunur. `GET /talep-haritasi` yaniti: `{"talepler":[{"il","ilce","ilacId","ilacAd","etkenMadde","talepSayisi","karsilanmayanSayisi","sonTalepZamani"}]}`.
 
-Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `*_BULUNAMADI` -> 404, `STOK_YOK` ve `AYIRTMA_DURUMU_UYGUN_DEGIL` -> 409, `SUNUCU_HATASI` -> 500, `VERITABANI_YOK` -> 503, yanlis metot -> 405.
+Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `KIMLIK_YOK` -> 401, `YETKISIZ_ISLEM` -> 403, `*_BULUNAMADI` -> 404, `STOK_YOK` ve `AYIRTMA_DURUMU_UYGUN_DEGIL` -> 409, `SUNUCU_HATASI` -> 500, `VERITABANI_YOK` -> 503, yanlis metot -> 405.
 
 ## Klasor yapisi
 
@@ -144,4 +156,4 @@ Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`.
 
 ## Planned (henuz yok)
 
-Eczaci onayi (`ONAYLANDI` ve sonrasi, `TESLIM_EDILDI`), "gelince haber ver", eczane basina ayri SOAP servisi + registry/broker, talep haritasinin SOAP karsiligi.
+Eczaci onayi (`ONAYLANDI` ve sonrasi, `TESLIM_EDILDI`), "gelince haber ver", eczane basina ayri SOAP servisi + registry/broker. (Talep haritasi REST olarak **Aktif**'tir; SOAP karsiligi bilerek yoktur.)
