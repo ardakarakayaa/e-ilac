@@ -49,6 +49,23 @@ function rotalar(takip) {
       GET: async ({ kullanici, p }) => ({ durum: 200, govde: await takip.raporluIlaclar({ kullanici, hastaId: p[0] }) }),
     },
     {
+      desen: /^\/hasta\/([^/]+)\/vitaller$/,
+      GET: async ({ kullanici, p, sorgu }) => ({ durum: 200, govde: await takip.vitaller({ kullanici, hastaId: p[0], sorgu }) }),
+      POST: async ({ kullanici, p, govdeMetni }) => ({
+        durum: 201,
+        govde: await takip.vitalKaydet({ kullanici, hastaId: p[0], govde: jsonGovde(govdeMetni) }),
+      }),
+    },
+    {
+      // Gateway: /api/raporlar/** -> onek-kirp 1 -> /raporlar/** (ADMIN ve DOKTOR; gateway ve servis)
+      desen: /^\/raporlar\/kpi$/,
+      GET: async ({ kullanici, sorgu }) => ({ durum: 200, govde: await takip.kpi({ kullanici, sorgu }) }),
+    },
+    {
+      desen: /^\/raporlar\/kpi\/yenile$/,
+      POST: async ({ kullanici, govdeMetni }) => ({ durum: 200, govde: await takip.kpiYenile({ kullanici, govde: jsonGovde(govdeMetni) }) }),
+    },
+    {
       desen: /^\/recete\/([^/]+)\/kontrol$/,
       PUT: async ({ kullanici, p, govdeMetni }) => ({
         durum: 200,

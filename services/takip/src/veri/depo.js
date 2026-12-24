@@ -179,3 +179,148 @@ export async function bildirimUret() {
   )
   return { bildirimSayisi: r?.BildirimSayisi ?? 0 }
 }
+
+/* ---------- Vital ölçümler (database/19_vital_kpi.sql) ---------- */
+
+const sayi = (d) => (d === null || d === undefined ? null : Number(d))
+
+// tur: VitalTur.Kod veya null (tümü). Dönüş: { turGecerli, ozet, olcumler } (olcumler eskiden yeniye).
+export async function vitaller({ hastaId, gun, tur }) {
+  const [[kontrol], ozet, olcumler] = await sorgu(
+    `SELECT CASE WHEN @tur IS NULL OR EXISTS (SELECT 1 FROM dbo.VitalTur WHERE Kod = @tur) THEN 1 ELSE 0 END AS TurGecerli;
+     SELECT z.Kod, z.Ad, z.Birim, z.KritikAlt, z.KritikUst, z.OlcumSayisi, z.KritikSayisi, z.Ortalama, z.EnDusuk, z.EnYuksek,
+            z.SonDeger, ${ZAMAN('z.SonOlcumZamani')} AS SonOlcumZamani, z.SonDurum, z.Degisim
+     FROM dbo.fn_HastaVitalOzet(@hastaId, @gun) z
+     WHERE @tur IS NULL OR z.Kod = @tur
+     ORDER BY z.VitalTurId;
+     SELECT o.OlcumId, t.Kod, o.Deger, dbo.fn_VitalDurum(o.VitalTurId, o.Deger) AS Durum,
+            ${ZAMAN('o.OlcumZamani')} AS OlcumZamani, o.Kaynak, o.Notlar
+     FROM dbo.VitalOlcum o
+     JOIN dbo.VitalTur t ON t.VitalTurId = o.VitalTurId
+     WHERE o.HastaId = @hastaId AND o.OlcumZamani >= DATEADD(DAY, -@gun, SYSDATETIME())
+       AND (@tur IS NULL OR t.Kod = @tur)
+     ORDER BY o.OlcumZamani, o.OlcumId;`,
+    { hastaId: [sql.Int, hastaId], gun: [sql.Int, gun], tur: [sql.VarChar(20), tur ?? null] },
+    { tumKayitKumeleri: true },
+  )
+  return {
+    turGecerli: Boolean(kontrol?.TurGecerli),
+    ozet: ozet.map((r) => ({
+      kod: r.Kod,
+      ad: r.Ad,
+      birim: r.Birim,
+      kritikAlt: sayi(r.KritikAlt),
+      kritikUst: sayi(r.KritikUst),
+      olcumSayisi: r.OlcumSayisi,
+      kritikSayisi: r.KritikSayisi,
+      ortalama: sayi(r.Ortalama),
+      enDusuk: sayi(r.EnDusuk),
+      enYuksek: sayi(r.EnYuksek),
+      sonDeger: sayi(r.SonDeger),
+      sonOlcumZamani: r.SonOlcumZamani,
+      sonDurum: r.SonDurum,
+      degisim: sayi(r.Degisim),
+    })),
+    olcumler: olcumler.map((r) => ({
+      olcumId: String(r.OlcumId),
+      kod: r.Kod,
+      deger: sayi(r.Deger),
+      durum: r.Durum,
+      olcumZamani: r.OlcumZamani,
+      kaynak: r.Kaynak,
+      notlar: r.Notlar ?? null,
+    })),
+  }
+}
+
+// zaman: "YYYY-MM-DDTHH:mm:ss" (yerel) veya null (şimdi).
+export async function vitalKaydet({ hastaId, kullaniciId, tur, deger, zaman, kaynak, notlar }) {
+  const [r] = await sorgu(
+    `SET NOCOUNT ON;
+     DECLARE @OlcumAni DATETIME2(0) = CASE WHEN @zaman IS NULL THEN NULL ELSE CONVERT(DATETIME2(0), @zaman, 126) END;
+     DECLARE @Id BIGINT, @Durum VARCHAR(10), @Bildirim INT;
+     EXEC dbo.sp_VitalOlcumKaydet @HastaId = @hastaId, @KullaniciId = @kullaniciId, @TurKod = @tur, @Deger = @deger,
+          @OlcumZamani = @OlcumAni, @Kaynak = @kaynak, @Notlar = @notlar,
+          @OlcumId = @Id OUTPUT, @Durum = @Durum OUTPUT, @BildirimSayisi = @Bildirim OUTPUT;
+     SELECT o.OlcumId, t.Kod, t.Ad, t.Birim, t.KritikAlt, t.KritikUst, o.Deger, @Durum AS Durum,
+            ${ZAMAN('o.OlcumZamani')} AS OlcumZamani, o.Kaynak, o.Notlar, @Bildirim AS BildirimSayisi
+     FROM dbo.VitalOlcum o JOIN dbo.VitalTur t ON t.VitalTurId = o.VitalTurId
+     WHERE o.OlcumId = @Id;`,
+    {
+      hastaId: [sql.Int, hastaId],
+      kullaniciId: [sql.Int, kullaniciId],
+      tur: [sql.VarChar(20), tur],
+      deger: [sql.Decimal(7, 2), deger],
+      zaman: [sql.VarChar(19), zaman ?? null],
+      kaynak: [sql.VarChar(10), kaynak],
+      notlar: [sql.NVarChar(200), notlar ?? null],
+    },
+  )
+  return {
+    olcumId: String(r.OlcumId),
+    kod: r.Kod,
+    ad: r.Ad,
+    birim: r.Birim,
+    kritikAlt: sayi(r.KritikAlt),
+    kritikUst: sayi(r.KritikUst),
+    deger: sayi(r.Deger),
+    durum: r.Durum,
+    olcumZamani: r.OlcumZamani,
+    kaynak: r.Kaynak,
+    notlar: r.Notlar ?? null,
+    bildirimSayisi: r.BildirimSayisi ?? 0,
+  }
+}
+
+/* ---------- KPI raporlama (dw.vw_KpiPanosu, dw.vw_AylikKpi, dbo.fn_KpiDurumu) ---------- */
+
+export async function kpi({ aySayisi }) {
+  const [[panel], aylik, [durum]] = await sorgu(
+    `SELECT TedaviUyumOrani, GecikenDozSayisi, AsiTamamlanmaOrani, KarsilanmayanTalep, KritikVitalUyari FROM dw.vw_KpiPanosu;
+     SELECT a.Yil, a.Ay, a.PlanlananDoz, a.TedaviUyumOrani, a.GecikenDozSayisi, a.KacirilanDozSayisi,
+            a.AsiTamamlanmaOrani, a.KarsilanmayanTalep, a.KritikVitalUyari
+     FROM (SELECT TOP (@aySayisi) * FROM dw.vw_AylikKpi
+           WHERE Yil * 100 + Ay <= YEAR(SYSDATETIME()) * 100 + MONTH(SYSDATETIME())
+           ORDER BY Yil DESC, Ay DESC) a
+     ORDER BY a.Yil, a.Ay;
+     SELECT ${ZAMAN('SonEtlZamani')} AS SonEtlZamani, VeriYasiDakika, GuncelMi FROM dbo.fn_KpiDurumu();`,
+    { aySayisi: [sql.Int, aySayisi] },
+    { tumKayitKumeleri: true },
+  )
+  return {
+    panel: {
+      tedaviUyumOrani: sayi(panel?.TedaviUyumOrani),
+      gecikenDozSayisi: panel?.GecikenDozSayisi ?? 0,
+      asiTamamlanmaOrani: sayi(panel?.AsiTamamlanmaOrani),
+      karsilanmayanTalep: panel?.KarsilanmayanTalep ?? 0,
+      kritikVitalUyari: panel?.KritikVitalUyari ?? 0,
+    },
+    aylik: aylik.map((r) => ({
+      yil: r.Yil,
+      ay: r.Ay,
+      planlananDoz: r.PlanlananDoz,
+      tedaviUyumOrani: sayi(r.TedaviUyumOrani),
+      gecikenDozSayisi: r.GecikenDozSayisi,
+      kacirilanDozSayisi: r.KacirilanDozSayisi,
+      asiTamamlanmaOrani: sayi(r.AsiTamamlanmaOrani),
+      karsilanmayanTalep: r.KarsilanmayanTalep,
+      kritikVitalUyari: r.KritikVitalUyari,
+    })),
+    veri: {
+      sonEtlZamani: durum?.SonEtlZamani ?? null,
+      veriYasiDakika: durum?.VeriYasiDakika ?? null,
+      guncelMi: Boolean(durum?.GuncelMi),
+    },
+  }
+}
+
+export async function kpiYenile({ gun }) {
+  const [r] = await sorgu(
+    `SET NOCOUNT ON;
+     DECLARE @Satir INT;
+     EXEC dbo.sp_KpiYenile @Gun = @gun, @YuklenenSatir = @Satir OUTPUT;
+     SELECT ISNULL(@Satir, 0) AS YuklenenSatir, ${ZAMAN('SonEtlZamani')} AS SonEtlZamani FROM dbo.fn_KpiDurumu();`,
+    { gun: [sql.Int, gun] },
+  )
+  return { yuklenenSatir: r?.YuklenenSatir ?? 0, sonEtlZamani: r?.SonEtlZamani ?? null }
+}

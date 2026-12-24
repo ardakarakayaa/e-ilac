@@ -2,7 +2,7 @@
   "aciklama": "Yerel servis kaydi. Gateway eslenigi: gateway/src/main/resources/application.yml (eilac.servisler). Kontratlar: docs/kontratlar/SERVIS_KONTRATLARI.md, docs/kontratlar/gateway-openapi.yaml.",
   "notlar": {
     "kpi_endpoint": "/api/raporlar/kpi",
-    "takip_routes_durumu": "KISMEN: raporlu ilac, kontrol, doktor paneli ve bildirim uclari HAZIR (TakipServisi); vitaller PLANNED. Asi ve yakin uclari ayri servislere tasindi (AsiServisi /api/asi/**, YakinServisi /api/yakin/**)"
+    "takip_routes_durumu": "HAZIR: raporlu ilac, kontrol, doktor paneli, vital olcum ve bildirim uclari (TakipServisi). KPI raporu /api/raporlar/kpi ayni serviste. Asi ve yakin uclari ayri servislerde (AsiServisi /api/asi/**, YakinServisi /api/yakin/**)"
   },
   "ic_hizmetler_aciklama": "IlacRadar dagitik stok yapisinin ic servisleri. Gateway bunlara yonlendirme yapmaz; istemciler IlacRadar'a /api/ilacradar/** uzerinden ulasir. Birlikte baslatma: cd services/ilac-radar && npm run dagitik.",
   "ic_hizmetler": [
@@ -127,7 +127,7 @@
       "protokol": "HTTP",
       "adres": "http://127.0.0.1:4004",
       "saglik": "http://127.0.0.1:4004/saglik",
-      "gateway_yolu": "/api/takip/**",
+      "gateway_yolu": "/api/takip/**, /api/raporlar/**",
       "kontrat": "docs/kontratlar/gateway-openapi.yaml"
     },
     {

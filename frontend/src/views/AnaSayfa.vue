@@ -3,15 +3,18 @@ import { ref, onMounted } from 'vue'
 import Kart from '../components/Kart.vue'
 import Rozet from '../components/Rozet.vue'
 import Ikon from '../components/Ikon.vue'
-import { apiGet, aktifKullanici } from '../api/istemci'
+import { apiGet, aktifKullanici, oturumVar } from '../api/istemci'
 import { randevulariGetir } from '../api/randevu'
 import { bugunkuDozlar } from '../api/doz'
+import { bildirimler, vitaller } from '../api/takip'
 import { tarihYaz } from '../veri/ornek'
 
 const kullanici = aktifKullanici()
 const gatewayDurum = ref('kontrol ediliyor…')
 const siradakiRandevu = ref(null)
 const siradakiDoz = ref(null)
+const okunmamis = ref(0)
+const sonVital = ref(null)
 
 onMounted(async () => {
   try {
@@ -25,6 +28,15 @@ onMounted(async () => {
     .filter((x) => !['GECTI', 'IPTAL', 'TAMAMLANDI'].includes(x.durum) && x.tarih.slice(0, 10) >= bugun)
     .sort((a, b) => a.tarih.localeCompare(b.tarih))[0] ?? null
   siradakiDoz.value = d.liste.find((x) => x.durum === 'BEKLIYOR') ?? null
+  if (!oturumVar()) return
+  try {
+    const kutu = await bildirimler(true)
+    okunmamis.value = kutu.okunmamisSayisi ?? 0
+  } catch { /* takip servisi kapalıysa ana sayfa yine açılsın */ }
+  try {
+    const v = await vitaller(30)
+    sonVital.value = v.turler?.[0] ?? null
+  } catch { /* ölçüm yoksa kart gizlenir */ }
 })
 </script>
 
@@ -56,6 +68,25 @@ onMounted(async () => {
       <Rozet :durum="siradakiRandevu.durum" />
     </RouterLink>
   </Kart>
+
+  <Kart v-if="sonVital" baslik="Son ölçüm" :alt-baslik="sonVital.ad">
+    <RouterLink to="/takip" class="flex items-center justify-between gap-3">
+      <p class="text-2xl font-semibold">{{ sonVital.sonDeger }} <span class="text-base font-normal text-soluk">{{ sonVital.birim }}</span></p>
+      <Rozet :durum="sonVital.sonDurum" />
+    </RouterLink>
+  </Kart>
+
+  <RouterLink to="/takip" class="block">
+    <Kart baslik="Takip" :alt-baslik="okunmamis ? `${okunmamis} okunmamış bildirim` : 'Ölçüm, raporlu ilaç, bildirim ve yakın özeti'">
+      <span class="text-sm font-medium text-ana">Takibi aç →</span>
+    </Kart>
+  </RouterLink>
+
+  <RouterLink to="/ilac" class="block">
+    <Kart baslik="İlaç tanıma" alt-baslik="Barkod, ad, prospektüs özeti ve eczane stoğu">
+      <span class="text-sm font-medium text-ana">İlacı tanı →</span>
+    </Kart>
+  </RouterLink>
 
   <RouterLink to="/raporlar" class="block">
     <Kart baslik="Raporlarım" alt-baslik="İlaç uyumu, aşı durumu ve randevu özetin">

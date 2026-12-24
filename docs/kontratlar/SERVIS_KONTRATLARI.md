@@ -12,8 +12,8 @@ Bu dokuman contract-first calisma modelinde servisler arasi teknik sozlesmeleri 
 | Randevu kaydı ve iptali | REST/JSON + JWT | `docs/kontratlar/gateway-openapi.yaml` | `POST /api/randevular`, `POST /api/randevular/{randevuId}/iptal` | Aktif; `dbo.sp_RandevuEkle`, `dbo.sp_RandevuIptal`. Hasta, onay yetkili yakın, hastaya reçete yazmış doktor, ADMIN |
 | Doz Servisi | gRPC | `proto/doz.proto` | `/api/doz/**` | Aktif |
 | Prospektus Servisi | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/prospektus/**` | Aktif |
-| Takip Servisi (raporlu ilac, kontrol, doktor paneli, bildirim kutusu) | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/takip/**` | Aktif |
-| Takip: vital uclari | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/takip/hasta/{id}/vitaller` | Planned |
+| Takip Servisi (raporlu ilac, kontrol, doktor paneli, vital olcum, bildirim kutusu) | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/takip/**` | Aktif |
+| KPI raporu (Takip Servisi, veri ambari) | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/raporlar/**` | Aktif; ADMIN ve DOKTOR |
 | Yakin Servisi (yasli yakini onay ve yetki matrisi) | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/yakin/**` | Aktif |
 | Asi Servisi (cocuk asi takvimi 2026, ebeveyn takibi) | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/asi/**` | Aktif |
 | Ilac Tanima Servisi (barkod / karekod / fotograf + AI prospektus ozeti) | HTTP/JSON | `docs/kontratlar/gateway-openapi.yaml` | `/api/ilac-tanima/**` | Aktif |
@@ -44,6 +44,10 @@ Zaman alanlari ofsetsiz yerel ISO-8601 metindir (`2026-12-01T08:00:00`, Europe/I
 | `GET /api/takip/doktor/hastalar` | `dbo.fn_DoktorRaporluHastalar` | DOKTOR |
 | `GET /api/takip/bildirimler`, `POST .../okundu` | `dbo.Bildirim` | Token sahibi |
 | `POST /api/takip/yonetim/bildirim-uret` | `dbo.sp_RaporKontrolBildirimleriUret` | ADMIN (gateway + servis) |
+| `GET /api/takip/hasta/{hastaId}/vitaller?tur=&gun=` | `dbo.fn_HastaVitalOzet`, `dbo.VitalOlcum` | Hasta, yakin, hastanin doktoru, ADMIN |
+| `POST /api/takip/hasta/{hastaId}/vitaller` | `dbo.sp_VitalOlcumKaydet` | Hasta, yakin, ADMIN (doktor yalniz okur). Kritikse VITAL bildirimi |
+| `GET /api/raporlar/kpi?ay=` | `dw.vw_KpiPanosu`, `dw.vw_AylikKpi`, `dbo.fn_KpiDurumu` | ADMIN, DOKTOR (gateway + servis) |
+| `POST /api/raporlar/kpi/yenile` | `dbo.sp_KpiYenile` -> `dw.sp_EtlCalistir` | ADMIN (gateway + servis) |
 
 Hata kodlari: `GECERSIZ_ISTEK` 400, `KIMLIK_YOK` 401, `YETKI_YOK` 403, `HASTA_BULUNAMADI`/`RECETE_BULUNAMADI`/`BILDIRIM_BULUNAMADI` 404, `KURAL_IHLALI` 409, `SUNUCU_HATASI` 500, `VERITABANI_YOK` 503. Govde IlacRadar ile ayni bicimdedir.
 
@@ -130,4 +134,4 @@ Dagitik yapinin ic servisleri gateway uzerinden yayinlanmaz:
 
 ## Planned Uclar
 
-`/api/takip/**` route'u aktiftir (TakipServisi). Raporlu ilac takibi, kontrol, doktor paneli ve bildirim kutusu HAZIR; vital trendleri (`/api/takip/hasta/{id}/vitaller`) planlanan asamadadir ve servis bu yol icin simdilik 404 doner. Daha once burada planned olan asi ve yakin uclari ayri servislerde HAZIR: `/api/asi/hasta/{id}` (AsiServisi) ve `/api/yakin/hasta/{id}/yakinlar` (YakinServisi). Prospektus servisindeki planned `/api/prospektus/ilac/barkod/{barkod}` ucunun yerini `/api/ilac-tanima/barkod/{barkod}` almistir.
+`/api/takip/**` route'u aktiftir (TakipServisi). Raporlu ilac takibi, kontrol, doktor paneli, vital olcumler ve bildirim kutusu HAZIR. KPI raporu (`/api/raporlar/kpi`) de ayni serviste HAZIR. Daha once burada planned olan asi ve yakin uclari ayri servislerde HAZIR: `/api/asi/hasta/{id}` (AsiServisi) ve `/api/yakin/hasta/{id}/yakinlar` (YakinServisi). Prospektus servisindeki planned `/api/prospektus/ilac/barkod/{barkod}` ucunun yerini `/api/ilac-tanima/barkod/{barkod}` almistir.

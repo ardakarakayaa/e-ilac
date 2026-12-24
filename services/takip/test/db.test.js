@@ -46,6 +46,20 @@ describe('TakipServisi + EIlacDB', { skip: atla }, () => {
     await assert.rejects(depo.kontrolGuncelle({ receteId: 1, kullaniciId: 5, kontrolTarihi: '2099-01-01' }), { number: 50062 })
   })
 
+  test('vital: Ayşe (2) ölçümlerini görür; doktor ölçüm giremez (kayıt değiştirmez)', async () => {
+    const r = await takip.vitaller({ kullanici: { id: 2, rol: 'HASTA' }, hastaId: '1', sorgu: new URLSearchParams('gun=30') })
+    assert.ok(r.turler.some((t) => t.kod === 'KAN_SEKERI' && t.kritikSayisi >= 1))
+    await assert.rejects(depo.vitalKaydet({ hastaId: 1, kullaniciId: 4, tur: 'NABIZ', deger: 80, kaynak: 'MANUEL' }), { number: 50141 })
+    await assert.rejects(depo.vitalKaydet({ hastaId: 1, kullaniciId: 2, tur: 'ATES', deger: 375, kaynak: 'MANUEL' }), { number: 50143 })
+  })
+
+  test('KPI panosu okunur (DOKTOR)', async () => {
+    const r = await takip.kpi({ kullanici: { id: 4, rol: 'DOKTOR' }, sorgu: new URLSearchParams() })
+    assert.ok('tedaviUyumOrani' in r.panel)
+    assert.ok(Array.isArray(r.aylik))
+    assert.equal(typeof r.veri.guncelMi, 'boolean')
+  })
+
   test('bildirim kutusu okunur', async () => {
     const r = await depo.bildirimler({ kullaniciId: 2, yalnizOkunmamis: false, limit: 5 })
     assert.ok(Array.isArray(r.bildirimler))

@@ -2,7 +2,8 @@
 //   GET /api/asi/cocuklarim      -> { cocuklar: [{ hastaId, adSoyad, yas, ozet }] }
 //   GET /api/asi/hasta/{hastaId} -> { tur: 'COCUK', hasta, ozet, donemler: [{ asilar: [...] }] }
 //                                   ya da { tur: 'ERISKIN', oneriler } (18 yaş ve üzeri)
-import { apiGet, seciliHastaId } from './istemci'
+//   POST /api/asi/hasta/{hastaId}/asi/{asiKaydiId}/uygulandi
+import { apiGet, apiPost, seciliHastaId } from './istemci'
 import { yukle } from './kaynak'
 import { asilar as ornekAsilar } from '../veri/ornek'
 
@@ -33,3 +34,9 @@ export const asiTakviminiGetir = () =>
     },
     () => ({ tur: 'COCUK', hasta: { adSoyad: 'Deniz Demir (örnek)' }, liste: ornekAsilar, ozet: ozetCikar(ornekAsilar) }),
   )
+
+export const asiUygulandi = (hastaId, asiKaydiId, uygulananTarih, kurum) =>
+  apiPost(`/api/asi/hasta/${encodeURIComponent(hastaId)}/asi/${encodeURIComponent(asiKaydiId)}/uygulandi`, {
+    uygulananTarih,
+    ...(kurum ? { kurum } : {}),
+  })

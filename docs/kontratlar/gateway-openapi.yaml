@@ -5,8 +5,8 @@ info:
   description: |
     İstemci (Vue) ↔ Gateway kontratı. "x-durum: HAZIR" uçlar Gateway'de çalışır;
     "x-durum: PLANNED" uçlar planlanan asamadadir; implementasyon ve route aktivasyonu tamamlandiginda kesinlesir.
-    /api/takip/** route'u TakipServisi'ne (Osman) bağlıdır; raporlu ilaç, kontrol, doktor paneli ve bildirim uçları HAZIR,
-    vital uçları PLANNED (servis şimdilik 404 döner). Daha önce takip altında planlanan aşı ve yakın uçları ayrı servislerde
+    /api/takip/** route'u TakipServisi'ne (Osman) bağlıdır; raporlu ilaç, kontrol, doktor paneli, vital ölçüm ve bildirim
+    uçları HAZIR. KPI raporu /api/raporlar/kpi de aynı servistedir (ADMIN ve DOKTOR). Daha önce takip altında planlanan aşı ve yakın uçları ayrı servislerde
     HAZIR: /api/asi/** (AsiServisi) ve /api/yakin/** (YakinServisi). Prospektüs altındaki planned barkod ucunun yerini
     /api/ilac-tanima/barkod/{barkod} (IlacTanimaServisi) almıştır.
     Tüm korumalı uçlar `Authorization: Bearer <JWT>` ister. Hatalar Spring Boot standart hata gövdesiyle (`Hata`) döner; 429'da `Retry-After` başlığı vardır.
@@ -450,19 +450,32 @@ paths:
   /api/takip/hasta/{hastaId}/vitaller:
     get:
       tags: [Takip]
-      x-durum: PLANNED
-      description: Planned endpoint. Route ve servis implementasyonu tamamlandiginda aktiflesir.
-      x-sql: dbo.VitalOlcum, dbo.fn_VitalDurum
+      x-durum: HAZIR
+      x-sql: dbo.fn_HastaVitalOzet, dbo.VitalOlcum, dbo.fn_VitalDurum, dbo.fn_HastaErisimVarMi
+      description: |
+        Ölçüm trendi (grafik) ve türe göre özet. Erişim: hasta, yakını, hastaya reçete yazmış doktor, ADMIN.
+        Ölçümü olmayan türler listelenmez. Ölçümler eskiden yeniye sıralıdır.
       parameters:
         - { $ref: '#/components/parameters/HastaId' }
-        - { name: tur, in: query, schema: { type: string, example: KAN_SEKERI } }
-      responses: { '200': { description: Ölçüm trendi (grafik) } }
+        - { name: tur, in: query, description: 'VitalTur.Kod (büyük/küçük harf fark etmez)', schema: { type: string, enum: [NABIZ, KAN_SEKERI, SISTOLIK, DIASTOLIK, ATES, SPO2] } }
+        - { name: gun, in: query, schema: { type: integer, minimum: 1, maximum: 365, default: 30 } }
+      responses:
+        '200': { description: Ölçümler, content: { application/json: { schema: { $ref: '#/components/schemas/VitalCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
     post:
       tags: [Takip]
-      x-durum: PLANNED
-      description: Planned endpoint. Route ve servis implementasyonu tamamlandiginda aktiflesir.
+      x-durum: HAZIR
+      x-sql: dbo.sp_VitalOlcumKaydet
+      description: |
+        Ölçüm kaydı. Girebilen: hasta, kayıtlı yakını, ADMIN (doktor yalnız okur).
+        Değer türe göre makul aralıkta olmalı (giriş hatası denetimi; ör. ATES 30-45). Ölçüm zamanı gelecekte veya 30 günden eski olamaz.
+        Değer kritik aralık dışındaysa (durum DUSUK/YUKSEK) hasta, bildirim alan yakınlar ve hastaya reçete yazmış doktorlara
+        VITAL bildirimi gider (ölçümü giren hariç).
       parameters: [ { $ref: '#/components/parameters/HastaId' } ]
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -470,9 +483,15 @@ paths:
               required: [tur, deger]
               properties:
                 tur: { type: string, example: NABIZ }
-                deger: { type: number, example: 88 }
-                olcumZamani: { type: string, example: '2026-11-30T08:00:00' }
-      responses: { '201': { description: Kaydedildi; kritikse durum=KRITIK } }
+                deger: { type: number, example: 88, description: 'En fazla 2 ondalık; "36,8" metni de kabul edilir' }
+                olcumZamani: { type: string, example: '2026-11-30T08:00:00', description: Boşsa şimdi; ofsetliyse Europe/Istanbul saatine çevrilir }
+                kaynak: { type: string, enum: [MANUEL, CIHAZ], default: MANUEL }
+                notlar: { type: string, maxLength: 200 }
+      responses:
+        '201': { description: Kaydedildi, content: { application/json: { schema: { $ref: '#/components/schemas/VitalKayitCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
   /api/yakin/saglik:
     get:
       tags: [Yakin]
@@ -1020,10 +1039,42 @@ paths:
   /api/raporlar/kpi:
     get:
       tags: [Takip]
-      x-durum: PLANNED
-      description: Planned endpoint. Route ve raporlama servisi tamamlandiginda aktiflesir.
-      x-sql: dw.vw_KpiPanosu, dw.vw_AylikKpi
-      responses: { '200': { description: KPI satırı } }
+      x-durum: HAZIR
+      x-sql: dw.vw_KpiPanosu, dw.vw_AylikKpi, dbo.fn_KpiDurumu
+      description: |
+        Kimliksiz toplu göstergeler (veri ambarı). Yalnız ADMIN ve DOKTOR. panel son 30 gündür; aylik grafik için eskiden yeniye.
+        Veri ambarı TakipServisi tarafından günde bir yenilenir (TAKIP_KPI_YENILEME_SAAT); veri.guncelMi son yüklemenin 26 saatten yeni olup olmadığını söyler.
+      parameters:
+        - { name: ay, in: query, schema: { type: integer, minimum: 1, maximum: 36, default: 12 } }
+      responses:
+        '200': { description: KPI, content: { application/json: { schema: { $ref: '#/components/schemas/KpiCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+  /api/raporlar/kpi/yenile:
+    post:
+      tags: [Takip]
+      x-durum: HAZIR
+      x-sql: dbo.sp_KpiYenile, dw.sp_EtlCalistir
+      description: Yalnız ADMIN. Veri ambarını son `gun` gün için yeniden yükler (idempotent ETL).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                gun: { type: integer, minimum: 1, maximum: 365, default: 35 }
+      responses:
+        '200':
+          description: Yüklendi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  yuklenenSatir: { type: integer }
+                  sonEtlZamani: { type: string, nullable: true }
+        '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1340,6 +1391,89 @@ components:
               kritikStokIlacSayisi: { type: integer }
               uyumYuzdesi30Gun: { type: number, nullable: true }
               oncelik: { type: string, enum: [YUKSEK, ORTA, NORMAL] }
+    VitalOlcumu:
+      type: object
+      properties:
+        olcumId: { type: string, description: BIGINT; metin olarak }
+        deger: { type: number }
+        durum: { type: string, enum: [DUSUK, NORMAL, YUKSEK] }
+        olcumZamani: { type: string }
+        kaynak: { type: string, enum: [MANUEL, CIHAZ] }
+        notlar: { type: string, nullable: true }
+    VitalCevap:
+      type: object
+      properties:
+        hastaId: { type: integer }
+        gun: { type: integer }
+        turler:
+          type: array
+          items:
+            type: object
+            properties:
+              kod: { type: string, example: KAN_SEKERI }
+              ad: { type: string }
+              birim: { type: string }
+              kritikAlt: { type: number }
+              kritikUst: { type: number }
+              olcumSayisi: { type: integer }
+              kritikSayisi: { type: integer }
+              ortalama: { type: number }
+              enDusuk: { type: number }
+              enYuksek: { type: number }
+              sonDeger: { type: number }
+              sonOlcumZamani: { type: string }
+              sonDurum: { type: string, enum: [DUSUK, NORMAL, YUKSEK] }
+              degisim: { type: number, nullable: true, description: Son değer - bir önceki değer }
+              olcumler: { type: array, items: { $ref: '#/components/schemas/VitalOlcumu' } }
+    VitalKayitCevap:
+      type: object
+      properties:
+        olcumId: { type: string }
+        kod: { type: string }
+        ad: { type: string }
+        birim: { type: string }
+        kritikAlt: { type: number }
+        kritikUst: { type: number }
+        deger: { type: number }
+        durum: { type: string, enum: [DUSUK, NORMAL, YUKSEK] }
+        kritikMi: { type: boolean }
+        olcumZamani: { type: string }
+        kaynak: { type: string }
+        notlar: { type: string, nullable: true }
+        bildirimSayisi: { type: integer }
+        mesaj: { type: string }
+    KpiCevap:
+      type: object
+      properties:
+        donem: { type: string, example: son 30 gün }
+        panel:
+          type: object
+          properties:
+            tedaviUyumOrani: { type: number, nullable: true, description: '%' }
+            gecikenDozSayisi: { type: integer }
+            asiTamamlanmaOrani: { type: number, nullable: true, description: '%' }
+            karsilanmayanTalep: { type: integer }
+            kritikVitalUyari: { type: integer }
+        aylik:
+          type: array
+          items:
+            type: object
+            properties:
+              yil: { type: integer }
+              ay: { type: integer }
+              planlananDoz: { type: integer }
+              tedaviUyumOrani: { type: number, nullable: true }
+              gecikenDozSayisi: { type: integer }
+              kacirilanDozSayisi: { type: integer }
+              asiTamamlanmaOrani: { type: number, nullable: true }
+              karsilanmayanTalep: { type: integer }
+              kritikVitalUyari: { type: integer }
+        veri:
+          type: object
+          properties:
+            sonEtlZamani: { type: string, nullable: true }
+            veriYasiDakika: { type: integer, nullable: true }
+            guncelMi: { type: boolean }
     BildirimCevap:
       type: object
       properties:

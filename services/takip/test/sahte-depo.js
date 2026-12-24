@@ -29,6 +29,25 @@ export function sahteDepoOlustur({ bugun = '2026-12-01' } = {}) {
   ]
   const cagrilar = []
 
+  // VitalTur (08_ornek_veri.sql) ve Ayşe'nin birkaç ölçümü
+  const vitalTurleri = [
+    { id: 1, kod: 'NABIZ', ad: 'Nabız', birim: 'atım/dk', alt: 50, ust: 120, makul: [20, 250] },
+    { id: 2, kod: 'KAN_SEKERI', ad: 'Kan Şekeri', birim: 'mg/dL', alt: 70, ust: 180, makul: [20, 800] },
+    { id: 3, kod: 'SISTOLIK', ad: 'Büyük Tansiyon', birim: 'mmHg', alt: 90, ust: 140, makul: [50, 260] },
+    { id: 5, kod: 'ATES', ad: 'Vücut Isısı', birim: '°C', alt: 35.5, ust: 38, makul: [30, 45] },
+  ]
+  let siradakiOlcum = 100
+  const olcumler = [
+    { olcumId: 1, hastaId: 1, kod: 'KAN_SEKERI', deger: 120, olcumZamani: '2026-11-28T08:00:00', kaynak: 'CIHAZ', notlar: null },
+    { olcumId: 2, hastaId: 1, kod: 'KAN_SEKERI', deger: 215, olcumZamani: '2026-11-29T08:00:00', kaynak: 'CIHAZ', notlar: null },
+    { olcumId: 3, hastaId: 1, kod: 'KAN_SEKERI', deger: 130, olcumZamani: '2026-11-30T08:00:00', kaynak: 'CIHAZ', notlar: null },
+    { olcumId: 4, hastaId: 1, kod: 'NABIZ', deger: 76, olcumZamani: '2026-11-30T08:00:00', kaynak: 'MANUEL', notlar: 'sabah' },
+    { olcumId: 5, hastaId: 1, kod: 'NABIZ', deger: 80, olcumZamani: '2026-10-01T08:00:00', kaynak: 'MANUEL', notlar: null },
+  ]
+  const vitalDurum = (t, d) => (d < t.alt ? 'DUSUK' : d > t.ust ? 'YUKSEK' : 'NORMAL')
+  const simdi = `${bugun}T12:00:00`
+  const dkFark = (a, b) => Math.round((Date.parse(`${b}Z`) - Date.parse(`${a}Z`)) / 60000)
+
   function yetkiSeviyesi(receteId, kullaniciId) {
     const r = receteler[receteId]
     if (!roller[kullaniciId] || !r) return 0
@@ -163,6 +182,78 @@ export function sahteDepoOlustur({ bugun = '2026-12-01' } = {}) {
         }
       }
       return { guncellenen, var: bildirimId === null || hedef.length > 0 }
+    },
+    olcumler,
+    async vitaller({ hastaId, gun, tur }) {
+      cagrilar.push({ islem: 'vitaller', hastaId, gun, tur })
+      const turGecerli = tur === null || vitalTurleri.some((t) => t.kod === tur)
+      const pencere = olcumler
+        .filter((o) => o.hastaId === hastaId && dkFark(o.olcumZamani, simdi) <= gun * 1440 && (tur === null || o.kod === tur))
+        .sort((a, b) => (a.olcumZamani < b.olcumZamani ? -1 : 1))
+      const ozet = vitalTurleri
+        .filter((t) => pencere.some((o) => o.kod === t.kod))
+        .map((t) => {
+          const l = pencere.filter((o) => o.kod === t.kod).map((o) => o.deger)
+          const tumu = olcumler.filter((o) => o.hastaId === hastaId && o.kod === t.kod).sort((a, b) => (a.olcumZamani < b.olcumZamani ? 1 : -1))
+          return {
+            kod: t.kod, ad: t.ad, birim: t.birim, kritikAlt: t.alt, kritikUst: t.ust,
+            olcumSayisi: l.length,
+            kritikSayisi: l.filter((d) => vitalDurum(t, d) !== 'NORMAL').length,
+            ortalama: Math.round((l.reduce((a, b) => a + b, 0) / l.length) * 100) / 100,
+            enDusuk: Math.min(...l), enYuksek: Math.max(...l),
+            sonDeger: tumu[0].deger, sonOlcumZamani: tumu[0].olcumZamani, sonDurum: vitalDurum(t, tumu[0].deger),
+            degisim: tumu[1] ? tumu[0].deger - tumu[1].deger : null,
+          }
+        })
+      return {
+        turGecerli,
+        ozet,
+        olcumler: pencere.map((o) => ({
+          olcumId: String(o.olcumId), kod: o.kod, deger: o.deger,
+          durum: vitalDurum(vitalTurleri.find((t) => t.kod === o.kod), o.deger),
+          olcumZamani: o.olcumZamani, kaynak: o.kaynak, notlar: o.notlar,
+        })),
+      }
+    },
+    async vitalKaydet({ hastaId, kullaniciId, tur, deger, zaman, kaynak, notlar }) {
+      cagrilar.push({ islem: 'vitalKaydet', hastaId, kullaniciId, tur, deger, zaman, kaynak, notlar })
+      if (!hastalar[hastaId]) throw sqlHatasi(50140, 'Hasta bulunamadı.')
+      const yazabilir = roller[kullaniciId] === 'ADMIN' || hastalar[hastaId].kullaniciId === kullaniciId ||
+        yakinlar.some((y) => y.hastaId === hastaId && y.kullaniciId === kullaniciId)
+      if (!roller[kullaniciId] || !yazabilir) throw sqlHatasi(50141, 'Bu hasta için ölçüm girme yetkiniz yok.')
+      const t = vitalTurleri.find((x) => x.kod === tur)
+      if (!t) throw sqlHatasi(50142, 'Geçersiz ölçüm türü. Geçerli türler: NABIZ, KAN_SEKERI, SISTOLIK, ATES.')
+      if (deger < t.makul[0] || deger > t.makul[1]) throw sqlHatasi(50143, `${t.ad} için değer ${t.makul[0]}-${t.makul[1]} ${t.birim} aralığında olmalıdır.`)
+      const olcumZamani = zaman ?? simdi
+      if (dkFark(simdi, olcumZamani) > 5 || dkFark(olcumZamani, simdi) > 30 * 1440) throw sqlHatasi(50144, 'Ölçüm zamanı gelecekte veya 30 günden eski olamaz.')
+      const durum = vitalDurum(t, deger)
+      const olcum = { olcumId: siradakiOlcum++, hastaId, kod: tur, deger, olcumZamani, kaynak, notlar }
+      olcumler.push(olcum)
+      // Kritikse: hasta + yakınlar + doktor, giren hariç
+      const alicilar = new Set([hastalar[hastaId].kullaniciId, ...yakinlar.filter((y) => y.hastaId === hastaId).map((y) => y.kullaniciId), 4])
+      alicilar.delete(null)
+      alicilar.delete(kullaniciId)
+      return {
+        olcumId: String(olcum.olcumId), kod: t.kod, ad: t.ad, birim: t.birim, kritikAlt: t.alt, kritikUst: t.ust,
+        deger, durum, olcumZamani, kaynak, notlar, bildirimSayisi: durum === 'NORMAL' ? 0 : alicilar.size,
+      }
+    },
+    async kpi({ aySayisi }) {
+      cagrilar.push({ islem: 'kpi', aySayisi })
+      const aylik = [
+        { yil: 2026, ay: 10, planlananDoz: 0, tedaviUyumOrani: null, gecikenDozSayisi: 0, kacirilanDozSayisi: 0, asiTamamlanmaOrani: 100, karsilanmayanTalep: 0, kritikVitalUyari: 0 },
+        { yil: 2026, ay: 11, planlananDoz: 84, tedaviUyumOrani: 90.48, gecikenDozSayisi: 6, kacirilanDozSayisi: 8, asiTamamlanmaOrani: 75, karsilanmayanTalep: 2, kritikVitalUyari: 3 },
+        { yil: 2026, ay: 12, planlananDoz: 12, tedaviUyumOrani: 83.33, gecikenDozSayisi: 1, kacirilanDozSayisi: 2, asiTamamlanmaOrani: null, karsilanmayanTalep: 1, kritikVitalUyari: 1 },
+      ]
+      return {
+        panel: { tedaviUyumOrani: 89.29, gecikenDozSayisi: 7, asiTamamlanmaOrani: 80, karsilanmayanTalep: 3, kritikVitalUyari: 4 },
+        aylik: aylik.slice(-aySayisi),
+        veri: { sonEtlZamani: `${bugun}T03:00:00`, veriYasiDakika: 540, guncelMi: true },
+      }
+    },
+    async kpiYenile({ gun }) {
+      cagrilar.push({ islem: 'kpiYenile', gun })
+      return { yuklenenSatir: 57, sonEtlZamani: `${bugun}T12:00:00` }
     },
     async bildirimUret() {
       cagrilar.push({ islem: 'bildirimUret' })

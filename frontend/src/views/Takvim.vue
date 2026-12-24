@@ -9,8 +9,9 @@ import Buton from '../components/Buton.vue'
 import AyTakvimi from '../components/AyTakvimi.vue'
 import RandevuFormu from '../components/RandevuFormu.vue'
 import { randevulariGetir, randevuIptal, MHRS_ADRES } from '../api/randevu'
-import { asiTakviminiGetir } from '../api/asi'
-import { bugunkuDozlar, dozAlindi } from '../api/doz'
+import { asiTakviminiGetir, asiUygulandi } from '../api/asi'
+import { bugunkuDozlar, dozAlindi, dozErtele } from '../api/doz'
+import { hastaIdBul } from '../api/istemci'
 import { tarihYaz } from '../veri/ornek'
 
 const sekme = ref('randevu')
@@ -100,8 +101,28 @@ async function aldim(d) {
     const c = await dozAlindi(d.dozId)
     bildirim.value = c.mesaj ?? 'Doz alındı olarak işaretlendi.'
     doz.value = await bugunkuDozlar()
-  } catch {
-    bildirim.value = 'Doz işaretlenemedi.'
+  } catch (e) {
+    bildirim.value = e.mesaj || 'Doz işaretlenemedi.'
+  }
+}
+async function ertele(d) {
+  try {
+    const c = await dozErtele(d.dozId, 15)
+    bildirim.value = c.mesaj ?? 'Doz 15 dakika ertelendi.'
+    doz.value = await bugunkuDozlar()
+  } catch (e) {
+    bildirim.value = e.mesaj || 'Doz ertelenemedi.'
+  }
+}
+async function asiYapildi(a) {
+  try {
+    const id = asi.value.hasta?.hastaId ?? await hastaIdBul()
+    const bugun = new Date().toISOString().slice(0, 10)
+    await asiUygulandi(id, a.asiKaydiId, bugun)
+    bildirim.value = 'Aşı uygulandı olarak işaretlendi.'
+    asi.value = await asiTakviminiGetir()
+  } catch (e) {
+    bildirim.value = e.mesaj || 'Aşı işaretlenemedi.'
   }
 }
 
@@ -143,8 +164,12 @@ const altNot = computed(() => {
           </div>
           <div class="flex flex-col items-end gap-1">
             <Rozet :durum="s.durum" />
-            <Buton v-if="sekme === 'doz' && s.durum === 'BEKLIYOR' && doz.kaynak === 'sunucu'"
-              tur="ikincil" class="!px-3 !py-1 text-xs" @click="aldim(s.kayit)">Aldım</Buton>
+            <div v-if="sekme === 'doz' && s.durum === 'BEKLIYOR' && doz.kaynak === 'sunucu'" class="flex flex-col items-end gap-1">
+              <Buton tur="ikincil" class="!px-3 !py-1 text-xs" @click="aldim(s.kayit)">Aldım</Buton>
+              <button type="button" class="text-xs font-medium text-ana" @click="ertele(s.kayit)">Ertele 15 dk</button>
+            </div>
+            <Buton v-if="sekme === 'asi' && s.durum !== 'YAPILDI' && asi.kaynak === 'sunucu'"
+              tur="ikincil" class="!px-3 !py-1 text-xs" @click="asiYapildi(s.kayit)">Yapıldı</Buton>
           </div>
         </li>
       </ul>

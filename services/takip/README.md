@@ -1,4 +1,4 @@
-# Takip Servisi - Raporlu Ilac ve Doktor Takibi
+# Takip Servisi - Raporlu Ilac, Doktor Takibi, Vital Olcum ve KPI
 
 Sahip: Osman. Protokol: HTTP/JSON. Gateway yolu: `/api/takip/**` (onek kirpilir: `/api/takip/saglik` -> `/saglik`). Kontrat: [`docs/kontratlar/gateway-openapi.yaml`](../../docs/kontratlar/gateway-openapi.yaml) (Takip etiketi).
 
@@ -25,7 +25,7 @@ npm ci
 npm start          # TAKIP_PORT (varsayilan 4004)
 ```
 
-Veritabani ayarlari IlacRadar ve doz servisi ile aynidir (kok `.env`, `eilac_app`). `TAKIP_ZAMANLAYICI_DK` (varsayilan 60; 0 = kapali) bildirim turu araligidir. Veritabani yoksa `GET /saglik` 503, diger uclar `VERITABANI_YOK` (503) doner.
+Veritabani ayarlari IlacRadar ve doz servisi ile aynidir (kok `.env`, `eilac_app`). `TAKIP_ZAMANLAYICI_DK` (varsayilan 60; 0 = kapali) bildirim turu araligidir; `TAKIP_KPI_YENILEME_SAAT` (varsayilan 24; 0 = kapali) KPI veri ambari yenileme araligidir. Veritabani yoksa `GET /saglik` 503, diger uclar `VERITABANI_YOK` (503) doner.
 
 ## Kimlik ve yetki
 
@@ -39,6 +39,10 @@ Servis JWT cozmez; kimligi gateway'in ekledigi `X-Kullanici-Id` ve `X-Kullanici-
 | `GET /doktor/hastalar` | DOKTOR |
 | `GET /bildirimler`, `POST /bildirimler/okundu`, `POST /bildirimler/{id}/okundu` | Token sahibi (yalniz kendi bildirimleri) |
 | `POST /yonetim/bildirim-uret` | ADMIN (gateway'de de `/api/takip/yonetim/**` ADMIN) |
+| `GET /hasta/{hastaId}/vitaller` | Hasta, yakini, hastaya recete yazmis doktor, ADMIN |
+| `POST /hasta/{hastaId}/vitaller` | Hasta, kayitli yakini, ADMIN (`dbo.fn_VitalYazmaYetkisi`) |
+| `GET /raporlar/kpi` | ADMIN, DOKTOR (gateway'de de) |
+| `POST /raporlar/kpi/yenile` | ADMIN (gateway'de de) |
 
 ## Ornek istekler (gateway uzerinden)
 
@@ -82,9 +86,24 @@ curl -s -X POST localhost:8080/api/takip/recete/1/rapor-uzat -H "Authorization: 
 
 Hatalar JSON (IlacRadar ile ayni govde): `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Kodlar: `GECERSIZ_ISTEK` 400, `KIMLIK_YOK` 401, `YETKI_YOK` 403, `HASTA_BULUNAMADI`/`RECETE_BULUNAMADI`/`BILDIRIM_BULUNAMADI` 404, `KURAL_IHLALI` 409, `SUNUCU_HATASI` 500, `VERITABANI_YOK` 503.
 
-## Planned (bu serviste henuz yok)
+## Vital olcumler
 
-`/hasta/{id}/vitaller` kontratta PLANNED'dir; servis bu yol icin 404 doner. Asi takvimi ve yakin/onay matrisi ayri servislerde HAZIR: `services/asi` (`/api/asi/**`) ve `services/yakin` (`/api/yakin/**`). Asi hatirlatmalari (`ASI` turu) bu servisin bildirim kutusunda gorunur.
+- `GET /hasta/{hastaId}/vitaller?tur=KAN_SEKERI&gun=30`: ture gore ozet (son deger, bir oncekine gore degisim, en dusuk / en yuksek / ortalama, kritik olcum sayisi, normal aralik) ve grafik icin eskiden yeniye olcumler. `tur` verilmezse olcumu olan tum turler. Erisim: hasta, yakini, hastaya recete yazmis doktor, ADMIN.
+- `POST /hasta/{hastaId}/vitaller` govde `{"tur":"KAN_SEKERI","deger":215,"olcumZamani":"2026-12-24T08:00:00","kaynak":"CIHAZ","notlar":"aclik"}` (yalniz `tur` ve `deger` zorunlu) -> 201. Olcum girebilen: hasta, kayitli yakini, ADMIN; doktor yalniz okur.
+  - Turler `dbo.VitalTur`'dan gelir: `NABIZ`, `KAN_SEKERI`, `SISTOLIK`, `DIASTOLIK`, `ATES`, `SPO2`.
+  - Deger ture gore makul aralikta olmali (giris hatasi denetimi; or. ATES 30-45, NABIZ 20-250). Olcum zamani gelecekte veya 30 gunden eski olamaz.
+  - Durum `dbo.fn_VitalDurum` ile hesaplanir (`DUSUK` / `NORMAL` / `YUKSEK`). Normal degilse hasta, bildirim alan yakinlar ve hastaya recete yazmis doktorlara `VITAL` bildirimi gider (olcumu giren haric). Cevapta `kritikMi`, `bildirimSayisi` ve kisa bir `mesaj` vardir.
+
+SQL: `dbo.sp_VitalOlcumKaydet`, `dbo.fn_HastaVitalOzet`, `dbo.fn_VitalYazmaYetkisi` (`database/19_vital_kpi.sql`).
+
+## KPI raporu
+
+Gateway `/api/raporlar/**` yolunu da bu servise yonlendirir (`raporlar` kaydi, onek-kirp 1 -> `/raporlar/**`).
+
+- `GET /raporlar/kpi?ay=12` (ADMIN, DOKTOR): son 30 gunun panosu (tedavi uyum orani, geciken doz, asi tamamlanma orani, karsilanmayan ilac talebi, kritik vital uyari), aylik seri (grafik icin eskiden yeniye) ve verinin tazeligi (`veri.sonEtlZamani`, `veri.guncelMi`). Kimlik bilgisi icermez.
+- `POST /raporlar/kpi/yenile` govde `{"gun":35}` (ADMIN): veri ambarini son `gun` gun icin yeniden yukler.
+
+KPI'lar veri ambarindan (`dw.vw_KpiPanosu`, `dw.vw_AylikKpi`) okunur. ETL kurulumda bir kez calisir; servis bunu `TAKIP_KPI_YENILEME_SAAT` (varsayilan 24) saatte bir ve basladiginda `dbo.sp_KpiYenile` ile tekrarlar (`TAKIP_KPI_GUN`, varsayilan 35 gun). Uygulama login'i `dw.sp_EtlCalistir`'i dogrudan calistiramaz; `dbo.sp_KpiYenile` sahiplik zinciri uzerinden calistirir.
 
 ## Test
 

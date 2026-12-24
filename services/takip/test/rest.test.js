@@ -180,6 +180,154 @@ describe('Takip servisi', () => {
   })
 })
 
+describe('Vital ölçümler', () => {
+  let depo
+  let s
+  before(async () => {
+    depo = sahteDepoOlustur({ bugun: '2026-12-01' })
+    s = await baslat(depo)
+  })
+  after(() => s.kapat())
+
+  test('GET vitaller: türe göre özet + grafik için eskiden yeniye ölçümler', async () => {
+    const r = await s.iste('GET', '/hasta/1/vitaller', { kullanici: AYSE })
+    assert.equal(r.durum, 200)
+    assert.equal(r.govde.gun, 30)
+    assert.deepEqual(r.govde.turler.map((t) => t.kod), ['NABIZ', 'KAN_SEKERI'])
+    const seker = r.govde.turler[1]
+    assert.equal(seker.olcumSayisi, 3)
+    assert.equal(seker.kritikSayisi, 1)
+    assert.equal(seker.sonDeger, 130)
+    assert.equal(seker.degisim, -85)
+    assert.deepEqual(seker.olcumler.map((o) => o.deger), [120, 215, 130])
+    assert.equal(seker.olcumler[1].durum, 'YUKSEK')
+    assert.equal(seker.olcumler[0].kod, undefined) // tür üst nesnede
+    // 30 günden eski ölçüm listede yok ama değişim hesabında var (son değerden önceki ölçüm)
+    const nabiz = r.govde.turler[0]
+    assert.equal(nabiz.olcumSayisi, 1)
+    assert.equal(nabiz.degisim, -4)
+  })
+
+  test('GET vitaller: tur filtresi (büyük/küçük harf), gun ve geçersiz girdiler', async () => {
+    const r = await s.iste('GET', '/hasta/1/vitaller?tur=kan_sekeri&gun=7', { kullanici: AYSE })
+    assert.equal(r.durum, 200)
+    assert.deepEqual(r.govde.turler.map((t) => t.kod), ['KAN_SEKERI'])
+    assert.deepEqual(depo.cagrilar.at(-1), { islem: 'vitaller', hastaId: 1, gun: 7, tur: 'KAN_SEKERI' })
+    const tanimsiz = await s.iste('GET', '/hasta/1/vitaller?tur=KOLESTEROL', { kullanici: AYSE })
+    assert.equal(tanimsiz.durum, 400)
+    assert.match(tanimsiz.govde.mesaj, /Tanımsız ölçüm türü/)
+    assert.equal((await s.iste('GET', '/hasta/1/vitaller?tur=a%20b', { kullanici: AYSE })).durum, 400)
+    assert.equal((await s.iste('GET', '/hasta/1/vitaller?gun=400', { kullanici: AYSE })).durum, 400)
+  })
+
+  test('GET vitaller erişimi: yakın ve doktor görür, ilgisiz 403, olmayan hasta 404', async () => {
+    assert.equal((await s.iste('GET', '/hasta/1/vitaller', { kullanici: MEHMET })).durum, 200)
+    assert.equal((await s.iste('GET', '/hasta/1/vitaller', { kullanici: DR_CAN })).durum, 200)
+    assert.equal((await s.iste('GET', '/hasta/1/vitaller', { kullanici: ELIF })).durum, 403)
+    assert.equal((await s.iste('GET', '/hasta/999/vitaller', { kullanici: ELIF })).durum, 404)
+  })
+
+  test('POST vitaller: kritik değer 201 + durum YUKSEK + bildirim sayısı', async () => {
+    const r = await s.iste('POST', '/hasta/1/vitaller', { kullanici: AYSE, govde: { tur: 'kan_sekeri', deger: 250 } })
+    assert.equal(r.durum, 201)
+    assert.equal(r.govde.kod, 'KAN_SEKERI')
+    assert.equal(r.govde.durum, 'YUKSEK')
+    assert.equal(r.govde.kritikMi, true)
+    assert.equal(r.govde.bildirimSayisi, 2) // yakın Mehmet + Dr. Can (giren Ayşe hariç)
+    assert.match(r.govde.mesaj, /normal aralığın \(70-180\) üstünde\. 2 kişiye bildirim gönderildi/)
+    assert.equal(depo.cagrilar.at(-1).kaynak, 'MANUEL')
+  })
+
+  test('POST vitaller: yakın normal ölçüm girer; ondalık virgül, ofsetli zaman ve not', async () => {
+    const r = await s.iste('POST', '/hasta/1/vitaller', {
+      kullanici: MEHMET,
+      govde: { tur: 'ATES', deger: '36,8', olcumZamani: '2026-12-01T06:30:00Z', kaynak: 'cihaz', notlar: 'kulaktan' },
+    })
+    assert.equal(r.durum, 201)
+    assert.equal(r.govde.durum, 'NORMAL')
+    assert.equal(r.govde.kritikMi, false)
+    assert.equal(r.govde.bildirimSayisi, 0)
+    assert.match(r.govde.mesaj, /normal aralık 35,5-38/)
+    assert.deepEqual(depo.cagrilar.at(-1), {
+      islem: 'vitalKaydet', hastaId: 1, kullaniciId: 3, tur: 'ATES', deger: 36.8,
+      zaman: '2026-12-01T09:30:00', kaynak: 'CIHAZ', notlar: 'kulaktan',
+    })
+  })
+
+  test('POST vitaller: yetki ve girdi denetimi', async () => {
+    const yaz = (kullanici, govde) => s.iste('POST', '/hasta/1/vitaller', { kullanici, govde })
+    const doktor = await yaz(DR_CAN, { tur: 'NABIZ', deger: 80 })
+    assert.equal(doktor.durum, 403)
+    assert.equal(doktor.govde.kod, 'YETKI_YOK')
+    assert.equal((await yaz(ELIF, { tur: 'NABIZ', deger: 80 })).durum, 403)
+    assert.equal((await s.iste('POST', '/hasta/999/vitaller', { kullanici: ADMIN, govde: { tur: 'NABIZ', deger: 80 } })).durum, 404)
+    for (const govde of [
+      {},
+      { tur: 'NABIZ' },
+      { tur: 'NABIZ', deger: 'abc' },
+      { tur: 'NABIZ', deger: 80.123 },
+      { tur: 'KOLESTEROL', deger: 180 },
+      { tur: 'ATES', deger: 375 },
+      { tur: 'NABIZ', deger: 80, olcumZamani: '2026-12-01T18:00:00' },
+      { tur: 'NABIZ', deger: 80, olcumZamani: 'dun' },
+      { tur: 'NABIZ', deger: 80, kaynak: 'TELEFON' },
+      { tur: 'NABIZ', deger: 80, notlar: 'x'.repeat(201) },
+    ]) {
+      const r = await yaz(AYSE, govde)
+      assert.equal(r.durum, 400, JSON.stringify(govde))
+      assert.equal(r.govde.kod, 'GECERSIZ_ISTEK')
+    }
+  })
+
+  test('vitaller yalnız GET ve POST kabul eder', async () => {
+    const r = await s.iste('DELETE', '/hasta/1/vitaller', { kullanici: AYSE })
+    assert.equal(r.durum, 405)
+    assert.equal(r.basliklar.get('allow'), 'GET, POST')
+  })
+})
+
+describe('KPI raporu', () => {
+  let depo
+  let s
+  before(async () => {
+    depo = sahteDepoOlustur({ bugun: '2026-12-01' })
+    s = await baslat(depo)
+  })
+  after(() => s.kapat())
+
+  test('GET /raporlar/kpi: ADMIN ve DOKTOR görür, HASTA 403', async () => {
+    assert.equal((await s.iste('GET', '/raporlar/kpi', { kullanici: AYSE })).durum, 403)
+    const r = await s.iste('GET', '/raporlar/kpi', { kullanici: DR_CAN })
+    assert.equal(r.durum, 200)
+    assert.equal(r.govde.donem, 'son 30 gün')
+    assert.equal(r.govde.panel.tedaviUyumOrani, 89.29)
+    assert.equal(r.govde.aylik.length, 3)
+    assert.deepEqual(r.govde.aylik.map((a) => a.ay), [10, 11, 12])
+    assert.equal(r.govde.veri.guncelMi, true)
+    assert.deepEqual(depo.cagrilar.at(-1), { islem: 'kpi', aySayisi: 12 })
+    assert.equal((await s.iste('GET', '/raporlar/kpi', { kullanici: ADMIN })).durum, 200)
+  })
+
+  test('GET /raporlar/kpi?ay: 1-36', async () => {
+    const r = await s.iste('GET', '/raporlar/kpi?ay=2', { kullanici: ADMIN })
+    assert.deepEqual(r.govde.aylik.map((a) => a.ay), [11, 12])
+    assert.equal((await s.iste('GET', '/raporlar/kpi?ay=50', { kullanici: ADMIN })).durum, 400)
+    assert.equal((await s.iste('GET', '/raporlar/kpi?ay=x', { kullanici: ADMIN })).durum, 400)
+  })
+
+  test('POST /raporlar/kpi/yenile: yalnız ADMIN, gun varsayılan 35', async () => {
+    assert.equal((await s.iste('POST', '/raporlar/kpi/yenile', { kullanici: DR_CAN })).durum, 403)
+    const r = await s.iste('POST', '/raporlar/kpi/yenile', { kullanici: ADMIN })
+    assert.equal(r.durum, 200)
+    assert.deepEqual(r.govde, { yuklenenSatir: 57, sonEtlZamani: '2026-12-01T12:00:00' })
+    assert.deepEqual(depo.cagrilar.at(-1), { islem: 'kpiYenile', gun: 35 })
+    await s.iste('POST', '/raporlar/kpi/yenile', { kullanici: ADMIN, govde: { gun: 90 } })
+    assert.equal(depo.cagrilar.at(-1).gun, 90)
+    assert.equal((await s.iste('POST', '/raporlar/kpi/yenile', { kullanici: ADMIN, govde: { gun: 400 } })).durum, 400)
+    assert.equal((await s.iste('GET', '/raporlar/kpi/yenile', { kullanici: ADMIN })).durum, 405)
+  })
+})
+
 describe('Takip servisi hata eşleme', () => {
   test('veritabanı yoksa 503, beklenmeyen hata ayrıntı sızdırmadan 500', async () => {
     const { TakipHatasi } = await import('../src/is/hatalar.js')

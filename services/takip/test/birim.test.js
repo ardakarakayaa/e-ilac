@@ -1,7 +1,8 @@
 // İş katmanı yardımcıları (veritabanı gerektirmez).
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { doktorSiralama, kimlik, oncelik, receteUyarilari, tarih, trTarih } from '../src/is/takip.js'
+import { doktorSiralama, kimlik, oncelik, receteUyarilari, tarih, trTarih, vitalMesaji } from '../src/is/takip.js'
+import { yerelZaman } from '../src/is/zaman.js'
 import { hataCevir } from '../src/is/hatalar.js'
 
 describe('girdi denetimi', () => {
@@ -72,6 +73,19 @@ describe('doktor paneli sıralaması', () => {
   })
 })
 
+describe('vital mesajı ve zaman', () => {
+  test('düşük değer ve bildirim yokken mesaj', () => {
+    const m = vitalMesaji({ ad: 'Oksijen Satürasyonu', deger: 88, birim: '%', kritikAlt: 92, kritikUst: 100, durum: 'DUSUK', bildirimSayisi: 0 })
+    assert.equal(m, 'Oksijen Satürasyonu 88 % normal aralığın (92-100) altında. Şikâyetiniz varsa doktorunuza danışın.')
+  })
+  test('ölçüm zamanı biçimleri', () => {
+    assert.equal(yerelZaman(undefined), null)
+    assert.equal(yerelZaman('2026-12-01T08:05'), '2026-12-01T08:05:00')
+    assert.equal(yerelZaman('2026-12-01T05:05:00Z'), '2026-12-01T08:05:00')
+    assert.throws(() => yerelZaman('01.12.2026 08:05', 'olcumZamani'), /olcumZamani/)
+  })
+})
+
 describe('hata eşleme', () => {
   test('SQL numaraları ve bilinmeyen hata', () => {
     const sql = (n) => Object.assign(new Error('m'), { number: n })
@@ -79,6 +93,10 @@ describe('hata eşleme', () => {
     assert.equal(hataCevir(sql(50061)).http, 409)
     assert.equal(hataCevir(sql(50064)).http, 400)
     assert.equal(hataCevir(sql(50060)).http, 404)
+    assert.equal(hataCevir(sql(50140)).http, 404)
+    assert.equal(hataCevir(sql(50141)).http, 403)
+    assert.equal(hataCevir(sql(50143)).http, 400)
+    assert.equal(hataCevir(sql(50146)).http, 400)
     assert.equal(hataCevir(sql(8134)).kod, 'SUNUCU_HATASI')
   })
 })

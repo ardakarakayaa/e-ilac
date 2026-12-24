@@ -148,6 +148,7 @@ class GatewayEntegrasyonTesti {
         registry.add("eilac.servisler.ilacradar.zaman-asimi-ms", () -> 1000);
         registry.add("eilac.servisler.openfda.uri", () -> http);
         registry.add("eilac.servisler.takip.uri", () -> http);
+        registry.add("eilac.servisler.raporlar.uri", () -> http);
         registry.add("eilac.servisler.yakin.uri", () -> http);
         registry.add("eilac.servisler.asi.uri", () -> http);
         registry.add("eilac.servisler.ilac-tanima.uri", () -> http);
@@ -267,6 +268,31 @@ class GatewayEntegrasyonTesti {
                 .expectStatus().isOk();
         assertThat(sonGecmisIstegi.get().getGun()).isEqualTo(7);
         assertThat(sonGecmisIstegi.get().getKullaniciId()).isEqualTo(3);
+    }
+
+    @Test
+    void kpiRaporuYalnizAdminVeDoktorYenilemeYalnizAdmin() {
+        istemci.get().uri("/api/raporlar/kpi").exchange().expectStatus().isUnauthorized();
+        istemci.get().uri("/api/raporlar/kpi").header("Authorization", token(2, "HASTA")).exchange()
+                .expectStatus().isForbidden();
+        istemci.get().uri("/api/raporlar/kpi").header("Authorization", token(4, "DOKTOR")).exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Servis", "raporlar")
+                .expectBody(String.class)
+                .isEqualTo("yol=/raporlar/kpi;kullanici=4;rol=DOKTOR;korelasyon=true;auth=true");
+        istemci.post().uri("/api/raporlar/kpi/yenile").header("Authorization", token(4, "DOKTOR")).exchange()
+                .expectStatus().isForbidden();
+        istemci.post().uri("/api/raporlar/kpi/yenile").header("Authorization", token(1, "ADMIN")).exchange()
+                .expectStatus().isOk();
+    }
+
+    @Test
+    void vitalUclariTakipServisineYonlendirilir() {
+        istemci.get().uri("/api/takip/hasta/1/vitaller?tur=NABIZ").header("Authorization", token(2, "HASTA")).exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Servis", "takip")
+                .expectBody(String.class)
+                .isEqualTo("yol=/hasta/1/vitaller;kullanici=2;rol=HASTA;korelasyon=true;auth=true");
     }
 
     @Test
@@ -396,7 +422,7 @@ class GatewayEntegrasyonTesti {
     void servisKaydiListelenir() {
         istemci.get().uri("/api/servisler").header("Authorization", token(1, "ADMIN")).exchange()
                 .expectStatus().isOk()
-                .expectBody().jsonPath("$.length()").isEqualTo(8);
+                .expectBody().jsonPath("$.length()").isEqualTo(9);
     }
 
     @Test

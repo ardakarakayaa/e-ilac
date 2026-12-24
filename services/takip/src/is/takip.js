@@ -2,6 +2,7 @@
 // Durum hesapları (RaporDurumu, KontrolDurumu, StokDurumu, yeterlilik günü) SQL'dedir (dbo.fn_RaporluIlacTakip);
 // burada yalnız bunlardan okunabilir uyarı listesi üretilir.
 import { TakipHatasi } from './hatalar.js'
+import { yerelZaman } from './zaman.js'
 
 const INT_UST = 2147483647
 const TARIH = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -131,7 +132,42 @@ export function oncelik(h) {
   return 'NORMAL'
 }
 
+const TUR_KODU = /^[A-Z0-9_]{2,20}$/
+
+function aralik(metin, ad, alt, ust, varsayilan) {
+  if (metin === null || metin === undefined || metin === '') return varsayilan
+  const n = Number(metin)
+  if (!Number.isInteger(n) || n < alt || n > ust) throw new TakipHatasi('GECERSIZ_ISTEK', `${ad} ${alt}-${ust} arasında tam sayı olmalıdır.`)
+  return n
+}
+
+// Kritik ölçümde kullanıcıya gösterilecek kısa açıklama (bildirim metni SQL'de üretilir).
+const trSayi = (n) => String(n).replace('.', ',')
+
+export function vitalMesaji(o) {
+  const deger = `${o.ad} ${trSayi(o.deger)} ${o.birim}`
+  const aralikMetni = `${trSayi(o.kritikAlt)}-${trSayi(o.kritikUst)}`
+  if (o.durum === 'NORMAL') return `${deger} kaydedildi (normal aralık ${aralikMetni}).`
+  const yon = o.durum === 'YUKSEK' ? 'üstünde' : 'altında'
+  const bildirim = o.bildirimSayisi > 0 ? ` ${o.bildirimSayisi} kişiye bildirim gönderildi.` : ''
+  return `${deger} normal aralığın (${aralikMetni}) ${yon}.${bildirim} Şikâyetiniz varsa doktorunuza danışın.`
+}
+
+// Ölçüm özetini ve ölçüm listesini türe göre birleştirir (grafik için ölçümler eskiden yeniye).
+export function vitalleriGrupla(ozet, olcumler) {
+  return ozet.map((z) => ({
+    ...z,
+    olcumler: olcumler.filter((o) => o.kod === z.kod).map(({ kod: _kod, ...o }) => o),
+  }))
+}
+
 export function takipIsleriOlustur(depo) {
+  async function erisimDenetle(hastaId, kullanici, mesaj) {
+    const { erisim, hastaVar } = await depo.hastaErisimi(hastaId, kullanici.id)
+    if (!hastaVar) throw new TakipHatasi('HASTA_BULUNAMADI', 'Hasta bulunamadı.')
+    if (!erisim) throw new TakipHatasi('YETKI_YOK', mesaj)
+  }
+
   return {
     saglik: () => depo.saglik(),
 
@@ -196,6 +232,59 @@ export function takipIsleriOlustur(depo) {
       const sonuc = await depo.okunduIsaretle({ kullaniciId: kullanici.id, bildirimId: id })
       if (!sonuc.var) throw new TakipHatasi('BILDIRIM_BULUNAMADI', 'Bildirim bulunamadı.')
       return { guncellenen: sonuc.guncellenen }
+    },
+
+    // GET /hasta/{id}/vitaller?tur=KAN_SEKERI&gun=30 - erişim: hasta, yakın, hastanın doktoru, ADMIN
+    async vitaller({ kullanici, hastaId, sorgu }) {
+      const id = kimlik(hastaId, 'hastaId')
+      const gun = aralik(sorgu.get('gun'), 'gun', 1, 365, 30)
+      const turHam = sorgu.get('tur')
+      const tur = turHam === null || turHam === '' ? null : turHam.toUpperCase()
+      if (tur !== null && !TUR_KODU.test(tur)) throw new TakipHatasi('GECERSIZ_ISTEK', 'tur geçersiz (ör. KAN_SEKERI).')
+      await erisimDenetle(id, kullanici, 'Bu hastanın ölçümlerini görme yetkiniz yok.')
+      const { turGecerli, ozet, olcumler } = await depo.vitaller({ hastaId: id, gun, tur })
+      if (!turGecerli) throw new TakipHatasi('GECERSIZ_ISTEK', `Tanımsız ölçüm türü: ${tur}.`)
+      return { hastaId: id, gun, turler: vitalleriGrupla(ozet, olcumler) }
+    },
+
+    // POST /hasta/{id}/vitaller - yetki ve kurallar dbo.sp_VitalOlcumKaydet'te (hasta, yakın, ADMIN)
+    async vitalKaydet({ kullanici, hastaId, govde }) {
+      const id = kimlik(hastaId, 'hastaId')
+      if (typeof govde.tur !== 'string' || !TUR_KODU.test(govde.tur.toUpperCase())) {
+        throw new TakipHatasi('GECERSIZ_ISTEK', 'tur zorunludur (ör. NABIZ, KAN_SEKERI, SISTOLIK).')
+      }
+      const deger = typeof govde.deger === 'string' && govde.deger.trim() !== '' ? Number(govde.deger.replace(',', '.')) : govde.deger
+      if (typeof deger !== 'number' || !Number.isFinite(deger)) throw new TakipHatasi('GECERSIZ_ISTEK', 'deger sayı olmalıdır.')
+      if (Math.round(deger * 100) / 100 !== deger) throw new TakipHatasi('GECERSIZ_ISTEK', 'deger en fazla 2 ondalık basamak içerebilir.')
+      const kaynak = govde.kaynak === undefined || govde.kaynak === null ? 'MANUEL' : String(govde.kaynak).toUpperCase()
+      if (!['MANUEL', 'CIHAZ'].includes(kaynak)) throw new TakipHatasi('GECERSIZ_ISTEK', 'kaynak MANUEL veya CIHAZ olmalıdır.')
+      if (govde.notlar !== undefined && govde.notlar !== null && (typeof govde.notlar !== 'string' || govde.notlar.length > 200)) {
+        throw new TakipHatasi('GECERSIZ_ISTEK', 'notlar en fazla 200 karakterlik metin olmalıdır.')
+      }
+      const olcum = await depo.vitalKaydet({
+        hastaId: id,
+        kullaniciId: kullanici.id,
+        tur: govde.tur.toUpperCase(),
+        deger,
+        zaman: yerelZaman(govde.olcumZamani, 'olcumZamani'),
+        kaynak,
+        notlar: govde.notlar ?? null,
+      })
+      return { ...olcum, kritikMi: olcum.durum !== 'NORMAL', mesaj: vitalMesaji(olcum) }
+    },
+
+    // GET /raporlar/kpi?ay=12 - kimliksiz toplu göstergeler (veri ambarı); ADMIN ve DOKTOR
+    async kpi({ kullanici, sorgu }) {
+      if (!['ADMIN', 'DOKTOR'].includes(kullanici.rol)) throw new TakipHatasi('YETKI_YOK', 'KPI raporu yalnız ADMIN ve DOKTOR rolüne açıktır.')
+      const aySayisi = aralik(sorgu.get('ay'), 'ay', 1, 36, 12)
+      return { donem: 'son 30 gün', ...(await depo.kpi({ aySayisi })) }
+    },
+
+    // POST /raporlar/kpi/yenile - veri ambarını son N gün için yeniden yükler; ADMIN
+    async kpiYenile({ kullanici, govde }) {
+      if (kullanici.rol !== 'ADMIN') throw new TakipHatasi('YETKI_YOK', 'Bu işlem yalnız ADMIN rolüne açıktır.')
+      const gun = aralik(govde.gun, 'gun', 1, 365, 35)
+      return depo.kpiYenile({ gun })
     },
 
     async bildirimUret({ kullanici }) {
