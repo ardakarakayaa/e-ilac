@@ -5,11 +5,13 @@ import Rozet from '../components/Rozet.vue'
 import Ikon from '../components/Ikon.vue'
 import { apiGet, aktifKullanici } from '../api/istemci'
 import { randevulariGetir } from '../api/randevu'
-import { dozlar, tarihYaz } from '../veri/ornek'
+import { bugunkuDozlar } from '../api/doz'
+import { tarihYaz } from '../veri/ornek'
 
 const kullanici = aktifKullanici()
 const gatewayDurum = ref('kontrol ediliyor…')
 const siradakiRandevu = ref(null)
+const siradakiDoz = ref(null)
 
 onMounted(async () => {
   try {
@@ -18,13 +20,12 @@ onMounted(async () => {
     gatewayDurum.value = 'bağlanılamadı'
   }
   const bugun = new Date().toISOString().slice(0, 10)
-  const { liste } = await randevulariGetir()
-  siradakiRandevu.value = liste
-    .filter((r) => r.durum !== 'GECTI' && r.tarih.slice(0, 10) >= bugun)
+  const [r, d] = await Promise.all([randevulariGetir(), bugunkuDozlar()])
+  siradakiRandevu.value = r.liste
+    .filter((x) => !['GECTI', 'IPTAL', 'TAMAMLANDI'].includes(x.durum) && x.tarih.slice(0, 10) >= bugun)
     .sort((a, b) => a.tarih.localeCompare(b.tarih))[0] ?? null
+  siradakiDoz.value = d.liste.find((x) => x.durum === 'BEKLIYOR') ?? null
 })
-
-const siradakiDoz = dozlar.find((d) => d.Durum === 'BEKLIYOR')
 </script>
 
 <template>
@@ -35,24 +36,30 @@ const siradakiDoz = dozlar.find((d) => d.Durum === 'BEKLIYOR')
   </div>
 
   <Kart v-if="siradakiDoz" baslik="Sıradaki ilaç">
-    <div class="flex items-center gap-3">
+    <RouterLink to="/takvim" class="flex items-center gap-3">
       <div class="rounded-xl bg-ana-acik p-2 text-ana"><Ikon ad="hap" /></div>
       <div class="flex-1">
-        <p class="font-medium">{{ siradakiDoz.IlacAd }}</p>
-        <p class="text-sm text-soluk">{{ tarihYaz(siradakiDoz.PlanlananZaman, true) }}</p>
+        <p class="font-medium">{{ siradakiDoz.ilacAd }}</p>
+        <p class="text-sm text-soluk">{{ tarihYaz(siradakiDoz.planlananZaman, true) }}</p>
       </div>
-      <Rozet :durum="siradakiDoz.Durum" />
-    </div>
+      <Rozet :durum="siradakiDoz.durum" />
+    </RouterLink>
   </Kart>
 
   <Kart v-if="siradakiRandevu" baslik="Yaklaşan randevu">
     <RouterLink to="/takvim" class="flex items-center gap-3">
       <div class="rounded-xl bg-ana-acik p-2 text-ana"><Ikon ad="doktor" /></div>
       <div class="flex-1">
-        <p class="font-medium">{{ siradakiRandevu.doktor }}</p>
-        <p class="text-sm text-soluk">{{ siradakiRandevu.brans }} · {{ tarihYaz(siradakiRandevu.tarih, siradakiRandevu.saatVar) }}</p>
+        <p class="font-medium">{{ siradakiRandevu.doktor ?? siradakiRandevu.brans }}</p>
+        <p class="text-sm text-soluk">{{ siradakiRandevu.brans }} · {{ tarihYaz(siradakiRandevu.tarih, !!siradakiRandevu.saat) }}</p>
       </div>
       <Rozet :durum="siradakiRandevu.durum" />
     </RouterLink>
   </Kart>
+
+  <RouterLink to="/raporlar" class="block">
+    <Kart baslik="Raporlarım" alt-baslik="İlaç uyumu, aşı durumu ve randevu özetin">
+      <span class="text-sm font-medium text-ana">Raporları aç →</span>
+    </Kart>
+  </RouterLink>
 </template>

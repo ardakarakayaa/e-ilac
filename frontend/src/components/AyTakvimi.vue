@@ -21,7 +21,7 @@ const ayBasligi = computed(() =>
 const gunAdlari = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
 
 const noktaRengi = {
-  PLANLANDI: 'bg-bilgi', YAKLASIYOR: 'bg-uyari', GECTI: 'bg-soluk', UYGULANDI: 'bg-basari', GECIKTI: 'bg-uyari',
+  PLANLANDI: 'bg-bilgi', YAKLASIYOR: 'bg-uyari', GECTI: 'bg-soluk', UYGULANDI: 'bg-basari', YAPILDI: 'bg-basari', TAMAMLANDI: 'bg-basari', GECIKTI: 'bg-hata',
   ATLANDI: 'bg-soluk', IPTAL: 'bg-hata',
 }
 

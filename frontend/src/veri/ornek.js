@@ -1,31 +1,54 @@
-// ÖRNEK VERİ — backend uçları hazır olana kadar ekranları doldurmak için.
-// Alan adları veritabanı tablolarıyla aynı tutuldu (DozPlani, AsiKaydi/AsiTanim).
+// ÖRNEK VERİ — sunucuya ulaşılamadığında ya da giriş yapılmadığında gösterilir.
+// Alan adları gateway yanıtlarıyla aynıdır:
+//   randevular -> GET /api/randevular        (dbo.vw_Randevular)
+//   dozlar     -> GET /api/doz/hasta/{id}/bugun ve /gecmis (gRPC DozServisi)
+//   asilar     -> GET /api/asi/hasta/{id}    (AsiServisi, donemler[].asilar[])
 
-// GET /api/randevular yanıtına benzer şekilde: kontrol randevusu (reçeteden) + MHRS randevusu (saatli).
+const gun = (fark) => {
+  const d = new Date()
+  d.setDate(d.getDate() + fark)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export const randevular = [
-  { receteId: 1, tarih: '2026-12-28', kalanGun: 7, durum: 'YAKLASIYOR', hastaAdSoyad: 'Ayşe Demir', doktorAdSoyad: 'Dr. Can Öztürk', brans: 'Kardiyoloji', kurum: 'Şehir Hastanesi', receteNo: 'RX-2026-001', not: 'Raporlu ilaç kontrolü' },
-  { randevuId: 2, tarih: '2026-12-23', saat: '10:30', durum: 'PLANLANDI', hastaAdSoyad: 'Ayşe Demir', doktorAdSoyad: 'Dr. Ayşe Yılmaz', brans: 'Çocuk Sağlığı', kurum: 'Merkez Aile Sağlığı' },
-  { randevuId: 3, tarih: '2026-12-23', saat: '15:45', durum: 'PLANLANDI', hastaAdSoyad: 'Ayşe Demir', doktorAdSoyad: 'Dr. Zeynep Arslan', brans: 'Göz Hastalıkları', kurum: 'Şehir Hastanesi' },
-  { randevuId: 4, tarih: '2026-12-10', saat: '09:00', durum: 'GECTI', hastaAdSoyad: 'Ayşe Demir', doktorAdSoyad: 'Dr. Mehmet Kaya', brans: 'Dahiliye', kurum: 'Şehir Hastanesi' },
+  { randevuId: null, randevuAnahtari: 'KONTROL-1', tur: 'KONTROL', receteNo: 'RX-2026-001', hastaAdSoyad: 'Ayşe Demir', doktorAdSoyad: 'Dr. Can Öztürk', brans: 'Kardiyoloji', kurum: 'Şehir Hastanesi', tarih: gun(4), saat: null, durum: 'YAKLASIYOR', notlar: 'Raporlu ilaç kontrolü', iptalEdilebilir: false },
+  { randevuId: 2, randevuAnahtari: 'RANDEVU-2', tur: 'RANDEVU', hastaAdSoyad: 'Ayşe Demir', doktorAdSoyad: 'Dr. Ayşe Yılmaz', brans: 'Çocuk Sağlığı', kurum: 'Merkez Aile Sağlığı', tarih: gun(2), saat: '10:30', durum: 'YAKLASIYOR', kaynak: 'MHRS', iptalEdilebilir: true },
+  { randevuId: 3, randevuAnahtari: 'RANDEVU-3', tur: 'RANDEVU', hastaAdSoyad: 'Ayşe Demir', doktorAdSoyad: 'Dr. Zeynep Arslan', brans: 'Göz Hastalıkları', kurum: 'Şehir Hastanesi', tarih: gun(2), saat: '15:45', durum: 'YAKLASIYOR', kaynak: 'MHRS', iptalEdilebilir: true },
+  { randevuId: 4, randevuAnahtari: 'RANDEVU-4', tur: 'RANDEVU', hastaAdSoyad: 'Ayşe Demir', doktorAdSoyad: 'Dr. Mehmet Kaya', brans: 'Dahiliye', kurum: 'Şehir Hastanesi', tarih: gun(-11), saat: '09:00', durum: 'TAMAMLANDI', kaynak: 'MHRS', iptalEdilebilir: false },
+  { randevuId: 5, randevuAnahtari: 'RANDEVU-5', tur: 'RANDEVU', hastaAdSoyad: 'Ayşe Demir', doktorAdSoyad: 'Dr. Ali Şen', brans: 'Ortopedi', kurum: 'Devlet Hastanesi', tarih: gun(18), saat: '13:15', durum: 'PLANLANDI', kaynak: 'MHRS', iptalEdilebilir: true },
 ]
 
+// Bugünün dozları
 export const dozlar = [
-  { DozId: 101, IlacAd: 'Parol 500 mg', PlanlananZaman: '2026-12-21T09:00', Durum: 'ALINDI' },
-  { DozId: 102, IlacAd: 'Augmentin 1000 mg', PlanlananZaman: '2026-12-21T13:00', Durum: 'GEC_ALINDI' },
-  { DozId: 103, IlacAd: 'Parol 500 mg', PlanlananZaman: '2026-12-21T17:00', Durum: 'KACIRILDI' },
-  { DozId: 104, IlacAd: 'Augmentin 1000 mg', PlanlananZaman: '2026-12-21T21:00', Durum: 'BEKLIYOR' },
-  { DozId: 105, IlacAd: 'Parol 500 mg', PlanlananZaman: '2026-12-22T09:00', Durum: 'BEKLIYOR' },
+  { dozId: 101, ilacAd: 'Parol 500 mg', dozMiktari: 1, aclikTokluk: 'TOK', planlananZaman: `${gun(0)}T09:00`, durum: 'ALINDI' },
+  { dozId: 102, ilacAd: 'Augmentin 1000 mg', dozMiktari: 1, aclikTokluk: 'TOK', planlananZaman: `${gun(0)}T13:00`, durum: 'GEC_ALINDI' },
+  { dozId: 103, ilacAd: 'Parol 500 mg', dozMiktari: 1, aclikTokluk: 'TOK', planlananZaman: `${gun(0)}T17:00`, durum: 'KACIRILDI' },
+  { dozId: 104, ilacAd: 'Augmentin 1000 mg', dozMiktari: 1, aclikTokluk: 'TOK', planlananZaman: `${gun(0)}T21:00`, durum: 'BEKLIYOR' },
 ]
 
+// Son 14 günün doz geçmişi (rapor grafiği için, sabit desenle üretilir)
+export const dozGecmisi = Array.from({ length: 14 }, (_, i) => {
+  const g = gun(i - 13)
+  const desen = ['ALINDI', 'ALINDI', 'GEC_ALINDI', 'ALINDI']
+  if (i % 4 === 1) desen[2] = 'KACIRILDI'
+  if (i % 5 === 3) desen[3] = 'GEC_ALINDI'
+  if (i === 9) desen[1] = 'KACIRILDI'
+  return desen.map((durum, j) => ({
+    dozId: 1000 + i * 4 + j, ilacAd: j % 2 ? 'Augmentin 1000 mg' : 'Parol 500 mg',
+    planlananZaman: `${g}T${['09', '13', '17', '21'][j]}:00`, durum,
+  }))
+}).flat()
+
+// Çocuk aşı takvimi (takipDurumu: YAPILDI, GECIKTI, YAKLASIYOR, PLANLANDI)
 export const asilar = [
-  { AsiKaydiId: 1, Ad: 'Hepatit B', DozSirasi: 1, PlanlananTarih: '2026-06-01', Durum: 'UYGULANDI' },
-  { AsiKaydiId: 2, Ad: 'Hepatit B', DozSirasi: 2, PlanlananTarih: '2026-07-01', Durum: 'UYGULANDI' },
-  { AsiKaydiId: 3, Ad: 'BCG (Verem)', DozSirasi: 1, PlanlananTarih: '2026-08-01', Durum: 'GECIKTI' },
-  { AsiKaydiId: 4, Ad: "5'li Karma", DozSirasi: 1, PlanlananTarih: '2026-08-01', Durum: 'UYGULANDI' },
-  { AsiKaydiId: 5, Ad: 'Hepatit B', DozSirasi: 3, PlanlananTarih: '2026-12-01', Durum: 'PLANLANDI' },
-  { AsiKaydiId: 7, Ad: 'Konjuge Pnömokok', DozSirasi: 3, PlanlananTarih: '2026-12-15', Durum: 'GECIKTI' },
-  { AsiKaydiId: 8, Ad: 'Suçiçeği', DozSirasi: 1, PlanlananTarih: '2026-12-29', Durum: 'PLANLANDI' },
-  { AsiKaydiId: 6, Ad: 'Kızamık-Kızamıkçık-Kabakulak', DozSirasi: 1, PlanlananTarih: '2027-06-01', Durum: 'PLANLANDI' },
+  { asiKaydiId: 1, asiAd: 'Hepatit B', dozEtiketi: '1. doz', planlananTarih: gun(-200), uygulananTarih: gun(-200), takipDurumu: 'YAPILDI' },
+  { asiKaydiId: 2, asiAd: 'Hepatit B', dozEtiketi: '2. doz', planlananTarih: gun(-170), uygulananTarih: gun(-168), takipDurumu: 'YAPILDI' },
+  { asiKaydiId: 3, asiAd: 'BCG (Verem)', dozEtiketi: '1. doz', planlananTarih: gun(-140), uygulananTarih: gun(-139), takipDurumu: 'YAPILDI' },
+  { asiKaydiId: 4, asiAd: "5'li Karma", dozEtiketi: '1. doz', planlananTarih: gun(-140), uygulananTarih: gun(-140), takipDurumu: 'YAPILDI' },
+  { asiKaydiId: 5, asiAd: 'Konjuge Pnömokok', dozEtiketi: '3. doz', planlananTarih: gun(-9), takipDurumu: 'GECIKTI' },
+  { asiKaydiId: 6, asiAd: 'Hepatit B', dozEtiketi: '3. doz', planlananTarih: gun(5), takipDurumu: 'YAKLASIYOR' },
+  { asiKaydiId: 7, asiAd: 'Suçiçeği', dozEtiketi: '1. doz', planlananTarih: gun(30), takipDurumu: 'PLANLANDI' },
+  { asiKaydiId: 8, asiAd: 'Kızamık-Kızamıkçık-Kabakulak', dozEtiketi: '1. doz', planlananTarih: gun(160), takipDurumu: 'PLANLANDI' },
 ]
 
 export const tarihYaz = (t, saatli = false) =>

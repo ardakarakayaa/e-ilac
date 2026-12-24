@@ -7,6 +7,8 @@ const renk = {
   GECTI: 'bg-gray-100 text-soluk',
   PLANLANMADI: 'bg-gray-100 text-soluk',
   UYGULANDI: 'bg-green-100 text-basari',
+  YAPILDI: 'bg-green-100 text-basari',
+  TAMAMLANDI: 'bg-green-100 text-basari',
   ALINDI: 'bg-green-100 text-basari',
   GEC_ALINDI: 'bg-amber-100 text-uyari',
   KACIRILDI: 'bg-red-100 text-hata',
@@ -16,7 +18,7 @@ const renk = {
   IPTAL: 'bg-red-100 text-hata',
 }
 const yazi = {
-  PLANLANDI: 'Planlandı', YAKLASIYOR: 'Yaklaşıyor', GECTI: 'Geçti', PLANLANMADI: 'Planlanmadı', UYGULANDI: 'Uygulandı', ALINDI: 'Alındı', GEC_ALINDI: 'Geç alındı', KACIRILDI: 'Kaçırıldı', GECIKTI: 'Gecikti',
+  PLANLANDI: 'Planlandı', YAKLASIYOR: 'Yaklaşıyor', GECTI: 'Geçti', PLANLANMADI: 'Planlanmadı', UYGULANDI: 'Uygulandı', YAPILDI: 'Yapıldı', TAMAMLANDI: 'Tamamlandı', ALINDI: 'Alındı', GEC_ALINDI: 'Geç alındı', KACIRILDI: 'Kaçırıldı', GECIKTI: 'Gecikti',
   BEKLIYOR: 'Bekliyor', ATLANDI: 'Atlandı', IPTAL: 'İptal',
 }
 </script>

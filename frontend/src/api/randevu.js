@@ -1,39 +1,44 @@
-// Randevular: GET /api/randevular?hastaId=… (Recete.KontrolTarihi + ileride Randevu tablosu).
-// Uç henüz hazır değilse ya da giriş yapılmadıysa örnek veriye düşülür.
-import { apiGet, oturumVar, seciliHastaId } from './istemci'
+// Randevular (gateway: IstemciVeriController)
+//   GET  /api/randevular?hastaId=      -> { hastaId, mhrsUrl, randevular: [...] }
+//   POST /api/randevular               -> MHRS'de alınan randevuyu kaydeder
+//   POST /api/randevular/{id}/iptal
+// Liste iki kaynaktan gelir: Tur=KONTROL (reçete kontrol tarihi, saatsiz) ve Tur=RANDEVU (dbo.Randevu).
+import { apiGet, apiPost, seciliHastaId } from './istemci'
+import { yukle } from './kaynak'
 import { randevular as ornekRandevular } from '../veri/ornek'
 
-// Alan adları kesinleşene kadar camelCase / PascalCase ikisi de kabul edilir.
-const al = (o, ...adlar) => adlar.map((a) => o[a]).find((v) => v !== undefined && v !== null)
+export const MHRS_ADRES = 'https://www.mhrs.gov.tr/'
 
 export function randevuDuzenle(r) {
-  const tarih = String(al(r, 'tarih', 'Tarih', 'kontrolTarihi', 'KontrolTarihi', 'randevuTarihi', 'RandevuTarihi') ?? '')
-  const saat = al(r, 'saat', 'Saat')
   return {
-    id: al(r, 'randevuId', 'RandevuId', 'id', 'receteId', 'ReceteId') ?? `${tarih}-${Math.random()}`,
-    tarih: saat && tarih.length === 10 ? `${tarih}T${String(saat).slice(0, 5)}` : tarih,
-    saatVar: !!saat || tarih.length > 10,
-    kalanGun: al(r, 'kalanGun', 'KalanGun', 'kontrolKalanGun', 'KontrolKalanGun'),
-    durum: al(r, 'durum', 'Durum', 'kontrolDurumu', 'KontrolDurumu') ?? 'PLANLANDI',
-    hasta: al(r, 'hastaAdSoyad', 'HastaAdSoyad', 'hasta', 'Hasta'),
-    doktor: al(r, 'doktorAdSoyad', 'DoktorAdSoyad', 'doktor', 'Doktor', 'DoktorAd'),
-    brans: al(r, 'brans', 'Brans'),
-    kurum: al(r, 'kurum', 'Kurum', 'hastane', 'Hastane'),
-    receteNo: al(r, 'receteNo', 'ReceteNo'),
-    not: al(r, 'not', 'Not', 'notlar', 'Notlar'),
+    id: r.randevuAnahtari ?? `${r.tur}-${r.randevuId ?? r.receteId}`,
+    randevuId: r.randevuId,
+    tur: r.tur,
+    tarih: r.saat ? `${r.tarih}T${r.saat}` : r.tarih,
+    saat: r.saat,
+    kalanGun: r.kalanGun,
+    durum: r.durum,
+    hasta: r.hastaAdSoyad,
+    doktor: r.doktorAdSoyad,
+    brans: r.brans,
+    kurum: r.kurum,
+    receteNo: r.receteNo,
+    not: r.notlar,
+    kaynak: r.kaynak,
+    iptalEdilebilir: !!r.iptalEdilebilir,
   }
 }
 
-export async function randevulariGetir() {
-  if (oturumVar()) {
-    try {
+export const randevulariGetir = () =>
+  yukle(
+    async () => {
       const id = seciliHastaId()
-      const yanit = await apiGet(`/api/randevular${id ? `?hastaId=${encodeURIComponent(id)}` : ''}`)
-      const liste = Array.isArray(yanit) ? yanit : (yanit?.randevular ?? yanit?.veri ?? [])
-      return { kaynak: 'sunucu', liste: liste.map(randevuDuzenle) }
-    } catch (e) {
-      return { kaynak: 'ornek', neden: e.durum === 401 ? 'Oturum süresi dolmuş' : 'Randevu ucu yanıt vermedi', liste: ornekRandevular.map(randevuDuzenle) }
-    }
-  }
-  return { kaynak: 'ornek', neden: 'Giriş yapılmadı', liste: ornekRandevular.map(randevuDuzenle) }
-}
+      const y = await apiGet(`/api/randevular${id ? `?hastaId=${encodeURIComponent(id)}` : ''}`)
+      return { liste: (y.randevular ?? []).map(randevuDuzenle), mhrsUrl: y.mhrsUrl ?? MHRS_ADRES }
+    },
+    () => ({ liste: ornekRandevular.map(randevuDuzenle), mhrsUrl: MHRS_ADRES }),
+  )
+
+// govde: { hastaId, tarih: 'YYYY-MM-DD', saat: 'HH:mm', hastane, brans, doktorAdSoyad?, notlar? }
+export const randevuKaydet = (govde) => apiPost('/api/randevular', govde).then(randevuDuzenle)
+export const randevuIptal = (randevuId) => apiPost(`/api/randevular/${randevuId}/iptal`).then(randevuDuzenle)

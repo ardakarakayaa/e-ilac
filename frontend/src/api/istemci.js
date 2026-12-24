@@ -38,6 +38,7 @@ export function cikisYap() {
   localStorage.removeItem(TOKEN)
   localStorage.removeItem(KULLANICI)
   localStorage.removeItem('eilac_hasta')
+  hastalarOnbellek = null
 }
 export const oturumVar = () => !!localStorage.getItem(TOKEN)
 export const aktifKullanici = () => JSON.parse(localStorage.getItem(KULLANICI) ?? 'null')
@@ -45,3 +46,18 @@ export const aktifKullanici = () => JSON.parse(localStorage.getItem(KULLANICI) ?
 // Seçili hasta (randevu vb. listeler bu hastaya göre gelir). Boşsa tüm erişilebilir hastalar.
 export const seciliHastaId = () => localStorage.getItem('eilac_hasta') || ''
 export const hastaSec = (id) => (id ? localStorage.setItem('eilac_hasta', id) : localStorage.removeItem('eilac_hasta'))
+
+// Listeler için hasta: seçili hasta, yoksa /api/auth/hastalar'daki ilk hasta (kendisi önce gelir)
+let hastalarOnbellek = null
+export async function erisilenHastalar() {
+  if (!hastalarOnbellek) {
+    const y = await apiGet('/api/auth/hastalar')
+    hastalarOnbellek = (y?.hastalar ?? []).map((h) => ({ id: String(h.hastaId), ad: h.adSoyad, yas: h.yas, iliski: h.iliski }))
+  }
+  return hastalarOnbellek
+}
+export async function hastaIdBul() {
+  if (seciliHastaId()) return seciliHastaId()
+  const liste = await erisilenHastalar()
+  return liste[0]?.id ?? ''
+}
