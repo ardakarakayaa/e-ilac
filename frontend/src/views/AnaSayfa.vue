@@ -1,0 +1,65 @@
+<script setup>
+import { ref, onMounted } from 'vue'
+import Kart from '../components/Kart.vue'
+import Rozet from '../components/Rozet.vue'
+import Ikon from '../components/Ikon.vue'
+import { apiGet, aktifKullanici } from '../api/istemci'
+import { randevulariGetir } from '../api/randevu'
+import { bugunkuDozlar } from '../api/doz'
+import { tarihYaz } from '../veri/ornek'
+
+const kullanici = aktifKullanici()
+const gatewayDurum = ref('kontrol ediliyor…')
+const siradakiRandevu = ref(null)
+const siradakiDoz = ref(null)
+
+onMounted(async () => {
+  try {
+    gatewayDurum.value = (await apiGet('/api/health')).durum
+  } catch {
+    gatewayDurum.value = 'bağlanılamadı'
+  }
+  const bugun = new Date().toISOString().slice(0, 10)
+  const [r, d] = await Promise.all([randevulariGetir(), bugunkuDozlar()])
+  siradakiRandevu.value = r.liste
+    .filter((x) => !['GECTI', 'IPTAL', 'TAMAMLANDI'].includes(x.durum) && x.tarih.slice(0, 10) >= bugun)
+    .sort((a, b) => a.tarih.localeCompare(b.tarih))[0] ?? null
+  siradakiDoz.value = d.liste.find((x) => x.durum === 'BEKLIYOR') ?? null
+})
+</script>
+
+<template>
+  <div class="rounded-2xl bg-gradient-to-br from-ana to-ana-koyu p-5 text-white">
+    <p class="text-sm opacity-80">Hoş geldin{{ kullanici ? `, ${kullanici.ad}` : '' }} 👋</p>
+    <p class="mt-1 text-xl font-semibold">Bugün sağlığın için neler var?</p>
+    <p class="mt-3 text-xs opacity-80">Sunucu: {{ gatewayDurum }}</p>
+  </div>
+
+  <Kart v-if="siradakiDoz" baslik="Sıradaki ilaç">
+    <RouterLink to="/takvim" class="flex items-center gap-3">
+      <div class="rounded-xl bg-ana-acik p-2 text-ana"><Ikon ad="hap" /></div>
+      <div class="flex-1">
+        <p class="font-medium">{{ siradakiDoz.ilacAd }}</p>
+        <p class="text-sm text-soluk">{{ tarihYaz(siradakiDoz.planlananZaman, true) }}</p>
+      </div>
+      <Rozet :durum="siradakiDoz.durum" />
+    </RouterLink>
+  </Kart>
+
+  <Kart v-if="siradakiRandevu" baslik="Yaklaşan randevu">
+    <RouterLink to="/takvim" class="flex items-center gap-3">
+      <div class="rounded-xl bg-ana-acik p-2 text-ana"><Ikon ad="doktor" /></div>
+      <div class="flex-1">
+        <p class="font-medium">{{ siradakiRandevu.doktor ?? siradakiRandevu.brans }}</p>
+        <p class="text-sm text-soluk">{{ siradakiRandevu.brans }} · {{ tarihYaz(siradakiRandevu.tarih, !!siradakiRandevu.saat) }}</p>
+      </div>
+      <Rozet :durum="siradakiRandevu.durum" />
+    </RouterLink>
+  </Kart>
+
+  <RouterLink to="/raporlar" class="block">
+    <Kart baslik="Raporlarım" alt-baslik="İlaç uyumu, aşı durumu ve randevu özetin">
+      <span class="text-sm font-medium text-ana">Raporları aç →</span>
+    </Kart>
+  </RouterLink>
+</template>
