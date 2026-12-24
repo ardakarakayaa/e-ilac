@@ -11,9 +11,13 @@ const hata = ref('')
 const yukleniyor = ref(false)
 const hastalar = ref([])
 const hasta = ref(seciliHastaId())
+const hastaYukleniyor = ref(false)
+const hastaHata = ref('')
 
 // GET /api/auth/hastalar: kullanıcının erişebildiği hastalar (hastaId ≠ kullaniciId olabilir)
 async function hastalariGetir() {
+  hastaYukleniyor.value = true
+  hastaHata.value = ''
   try {
     const y = await apiGet('/api/auth/hastalar')
     hastalar.value = (Array.isArray(y) ? y : y?.hastalar ?? []).map((h) => ({
@@ -21,8 +25,11 @@ async function hastalariGetir() {
       ad: h.adSoyad ?? h.AdSoyad ?? [h.ad ?? h.Ad, h.soyad ?? h.Soyad].filter(Boolean).join(' '),
     }))
     if (!hasta.value && hastalar.value.length === 1) secimDegisti(hastalar.value[0].id)
-  } catch {
+  } catch (e) {
     hastalar.value = []
+    hastaHata.value = e.mesaj || 'Hasta listesi alınamadı. Gateway ve kimlik servisi açık mı?'
+  } finally {
+    hastaYukleniyor.value = false
   }
 }
 
@@ -66,6 +73,7 @@ onMounted(() => kullanici.value && hastalariGetir())
       <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
       <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Giriş yapılıyor…' : 'Giriş yap' }}</Buton>
     </form>
+    <p class="mt-3 text-xs text-soluk">Demo: ayse@eilac.local · mehmet@ · dr.can@ · admin@ — şifre Demo123!</p>
   </Kart>
 
   <template v-else>
@@ -73,13 +81,14 @@ onMounted(() => kullanici.value && hastalariGetir())
       <Buton tur="ikincil" tam-genislik @click="cikis">Çıkış yap</Buton>
     </Kart>
 
-    <Kart baslik="Takip edilen hasta" alt-baslik="Takvimdeki randevular bu hastaya göre listelenir">
-      <select v-if="hastalar.length" :value="hasta" @change="secimDegisti($event.target.value)"
+    <Kart baslik="Takip edilen hasta" alt-baslik="Takvim, takip, ölçüm ve rapor bu hastaya göre gelir">
+      <p v-if="hastaYukleniyor" class="text-sm text-soluk">Hasta listesi yükleniyor…</p>
+      <select v-else-if="hastalar.length" :value="hasta" @change="secimDegisti($event.target.value)"
         class="w-full rounded-xl border border-gray-200 bg-yuzey px-4 py-3">
         <option value="">Tüm hastalarım</option>
         <option v-for="h in hastalar" :key="h.id" :value="h.id">{{ h.ad }}</option>
       </select>
-      <p v-else class="text-sm text-soluk">Hasta listesi alınamadı (/api/auth/hastalar henüz hazır olmayabilir).</p>
+      <p v-else class="text-sm text-soluk">{{ hastaHata || 'Takip edilen hasta yok.' }}</p>
     </Kart>
   </template>
 </template>

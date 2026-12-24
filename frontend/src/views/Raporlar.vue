@@ -1,12 +1,14 @@
 <script setup>
-// Raporlama ekranı. /api/raporlar/kpi henüz yazılmadığı için göstergeler
-// mevcut uçlardan hesaplanır (doz geçmişi, aşı takvimi, randevular).
-// KPI ucu gelince yalnızca yukle() kısmı değişir; grafikler aynı kalır.
+// Hasta raporları doz geçmişi, aşı takvimi ve randevulardan hesaplanır.
+// ADMIN / DOKTOR ayrıca /api/raporlar/kpi ile veri ambarı panosunu görür.
 import { ref, computed, onMounted } from 'vue'
 import Kart from '../components/Kart.vue'
+import Buton from '../components/Buton.vue'
 import { dozGecmisi } from '../api/doz'
 import { asiTakviminiGetir } from '../api/asi'
 import { randevulariGetir } from '../api/randevu'
+import { aktifKullanici, kpiGorebilir } from '../api/istemci'
+import { kpiGetir, kpiYenile } from '../api/kpi'
 
 // Durum renkleri (renk körlüğü denetiminden geçti; yanlarında her zaman etiket/legend var)
 const RENK = { ALINDI: '#0f8a5f', GEC_ALINDI: '#e9a320', KACIRILDI: '#c5283d' }
@@ -25,9 +27,44 @@ const ASI_SERILERI = [
 const doz = ref({ kaynak: 'yukleniyor', liste: [] })
 const asi = ref({ kaynak: 'yukleniyor', liste: [], ozet: {} })
 const randevu = ref({ kaynak: 'yukleniyor', liste: [] })
+const kpiPano = ref(null)
+const kpiHata = ref('')
+const kpiNot = ref('')
+const kpiYukleniyor = ref(false)
+const adminMi = computed(() => aktifKullanici()?.rol === 'ADMIN')
+
+async function kpiYukle() {
+  if (!kpiGorebilir()) return
+  kpiHata.value = ''
+  kpiYukleniyor.value = true
+  try {
+    kpiPano.value = await kpiGetir(12)
+  } catch (e) {
+    kpiPano.value = null
+    kpiHata.value = e.mesaj || 'KPI alınamadı.'
+  } finally {
+    kpiYukleniyor.value = false
+  }
+}
+
+async function kpiTazele() {
+  kpiNot.value = ''
+  try {
+    const c = await kpiYenile(35)
+    kpiNot.value = `${c.yuklenenSatir ?? 0} satır yüklendi.`
+    await kpiYukle()
+  } catch (e) {
+    kpiNot.value = e.mesaj || 'KPI yenilenemedi.'
+  }
+}
+
 onMounted(async () => {
   ;[doz.value, asi.value, randevu.value] = await Promise.all([dozGecmisi(14), asiTakviminiGetir(), randevulariGetir()])
+  await kpiYukle()
 })
+
+const ayEtiket = (y, a) => new Date(y, a - 1, 1).toLocaleDateString('tr-TR', { month: 'short', year: '2-digit' })
+const kpiEnFazla = computed(() => Math.max(1, ...(kpiPano.value?.aylik ?? []).map((a) => a.tedaviUyumOrani ?? 0)))
 
 // Sadece sonuçlanmış dozlar (bekleyen/iptal/atlanan hariç)
 const sonuclanan = computed(() => doz.value.liste.filter((d) => d.durum in RENK))
@@ -83,6 +120,32 @@ const ornekNotu = computed(() => {
 </script>
 
 <template>
+  <template v-if="kpiGorebilir()">
+    <Kart baslik="KPI panosu" :alt-baslik="kpiPano ? `${kpiPano.donem}${kpiPano.veri?.guncelMi ? '' : ' · veri eski'}` : 'Veri ambarı göstergeleri'">
+      <p v-if="kpiHata" class="text-sm text-hata">{{ kpiHata }}</p>
+      <p v-else-if="kpiYukleniyor" class="text-sm text-soluk">Yükleniyor…</p>
+      <template v-else-if="kpiPano">
+        <div class="grid grid-cols-2 gap-3">
+          <div><p class="text-xs text-soluk">Tedavi uyumu</p><p class="text-2xl font-semibold">{{ kpiPano.panel.tedaviUyumOrani ?? '–' }}%</p></div>
+          <div><p class="text-xs text-soluk">Geciken doz</p><p class="text-2xl font-semibold">{{ kpiPano.panel.gecikenDozSayisi }}</p></div>
+          <div><p class="text-xs text-soluk">Aşı tamamlanma</p><p class="text-2xl font-semibold">{{ kpiPano.panel.asiTamamlanmaOrani ?? '–' }}%</p></div>
+          <div><p class="text-xs text-soluk">Karşılanmayan talep</p><p class="text-2xl font-semibold">{{ kpiPano.panel.karsilanmayanTalep }}</p></div>
+          <div><p class="text-xs text-soluk">Kritik vital uyarı</p><p class="text-2xl font-semibold">{{ kpiPano.panel.kritikVitalUyari }}</p></div>
+        </div>
+        <div v-if="kpiPano.aylik?.length" class="mt-4 flex h-28 items-end gap-1 border-b border-gray-200">
+          <div v-for="a in kpiPano.aylik" :key="`${a.yil}-${a.ay}`" class="flex flex-1 flex-col items-center justify-end">
+            <div class="w-full rounded-t bg-ana" :style="{ height: `${Math.max(6, ((a.tedaviUyumOrani ?? 0) / kpiEnFazla) * 90)}px` }"
+              :title="`${ayEtiket(a.yil, a.ay)} uyum %${a.tedaviUyumOrani ?? '–'}`" />
+            <span class="mt-1 text-[10px] text-soluk">{{ ayEtiket(a.yil, a.ay) }}</span>
+          </div>
+        </div>
+        <p class="mt-2 text-xs text-soluk">Son ETL: {{ kpiPano.veri?.sonEtlZamani || 'yok' }}</p>
+        <Buton v-if="adminMi" class="mt-3" tur="ikincil" @click="kpiTazele">KPI yenile</Buton>
+        <p v-if="kpiNot" class="mt-2 text-sm text-ana-koyu">{{ kpiNot }}</p>
+      </template>
+    </Kart>
+  </template>
+
   <!-- Göstergeler -->
   <div class="grid grid-cols-2 gap-3">
     <div class="rounded-2xl bg-yuzey p-4 shadow-sm">
