@@ -49,7 +49,9 @@ public class GuvenlikYapilandirmasi {
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
                         .pathMatchers(acikYollar.toArray(String[]::new)).permitAll()
                         .pathMatchers("/api/doz/uyarilar/**", "/api/takip/yonetim/**", "/api/asi/yonetim/**",
-                                "/api/ilac-tanima/yonetim/**", "/actuator/**").hasRole("ADMIN")
+                                "/api/ilac-tanima/yonetim/**", "/api/raporlar/kpi/yenile", "/actuator/**").hasRole("ADMIN")
+                        // KPI raporu: kimliksiz toplu göstergeler (veri ambarı); ADMIN ve DOKTOR.
+                        .pathMatchers("/api/raporlar/**").hasAnyRole("ADMIN", "DOKTOR")
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(jwtDonusturucu())))
                 .build();

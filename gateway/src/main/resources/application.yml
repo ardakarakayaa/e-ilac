@@ -65,8 +65,8 @@ eilac:
       herkese-acik:
         - /api/ilacradar/wsdl
         - /api/ilacradar/saglik
-    # Raporlu ilaç ve doktor takibi + bildirim kutusu (HTTP/JSON). /api/takip/yonetim/** ADMIN ister (GuvenlikYapilandirmasi).
-    # Vital uçları (/api/takip/hasta/{id}/vitaller) henüz PLANNED. Aşı -> /api/asi/**, yakın -> /api/yakin/** (ayrı servisler).
+    # Raporlu ilaç ve doktor takibi, vital ölçümler (/api/takip/hasta/{id}/vitaller) + bildirim kutusu (HTTP/JSON).
+    # /api/takip/yonetim/** ADMIN ister (GuvenlikYapilandirmasi). Aşı -> /api/asi/**, yakın -> /api/yakin/** (ayrı servisler).
     takip:
       sahip: Osman
       protokol: HTTP
@@ -76,6 +76,16 @@ eilac:
       zaman-asimi-ms: 5000
       herkese-acik:
         - /api/takip/saglik
+    # KPI raporlama (veri ambarı: dw.vw_KpiPanosu, dw.vw_AylikKpi). Aynı takip servisi sunar: /api/raporlar/kpi -> /raporlar/kpi.
+    # /api/raporlar/** ADMIN ve DOKTOR, /api/raporlar/kpi/yenile (ETL) yalnız ADMIN (GuvenlikYapilandirmasi).
+    raporlar:
+      sahip: Osman
+      protokol: HTTP
+      uri: ${TAKIP_URL:http://127.0.0.1:4004}
+      yol: /api/raporlar/**
+      onek-kirp: 1
+      # Yenileme ETL çalıştırır; okuma hızlıdır.
+      zaman-asimi-ms: 30000
     # Yaşlı yakını onay ve yetki matrisi (HTTP/JSON): yakın ekle/çıkar, onay modu, "ilacını içti mi" durumu,
     # yakının hastaya ilaç eklemesi. Doz işaretleme yine /api/doz/{dozId}/alindi (DozServisi) üzerindendir.
     yakin:

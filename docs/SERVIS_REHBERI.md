@@ -14,7 +14,7 @@ Tum servislerin uymasi gereken ortak kurallar. Bu dosya yeni karar getirmez; mev
 3. `registry/hizmetler.json` ve `gateway/src/main/resources/application.yml` birlikte guncellenir.
 4. Kontrat, `registry/` veya `database/` degisen PR'lar `.github/CODEOWNERS` geregi klasor sahibinin onayini ister.
 
-Planned rotalar (`/api/takip/hasta/{id}/vitaller`, `GET /api/raporlar/kpi`) aktif route gibi sunulmaz; belgede **planned** diye etiketlenir.
+Planned rotalar aktif route gibi sunulmaz; belgede **planned** diye etiketlenir.
 
 ## 2) Yeni Servis Ekleme Sirasi
 
@@ -30,7 +30,7 @@ Planned rotalar (`/api/takip/hasta/{id}/vitaller`, `GET /api/raporlar/kpi`) akti
 
 Herkese acik (token gerekmez): `GET /api/health`, `POST /api/auth/giris`, `/actuator/health/**`, `/actuator/info`, `/api/prospektus/saglik`, `/api/ilacradar/wsdl`, `/api/ilacradar/saglik`, `/api/takip/saglik`, `/api/yakin/saglik`, `/api/asi/saglik`, `/api/asi/takvim`, `/api/ilac-tanima/saglik`, `/api/ilac-tanima/kamera`.
 
-Digerleri JWT ister. `ADMIN` rolu: `/api/doz/uyarilar/**`, `/api/takip/yonetim/**`, `/api/asi/yonetim/**`, `/api/ilac-tanima/yonetim/**` ve `/actuator/**`. Kaynak: `GuvenlikYapilandirmasi.java`.
+Digerleri JWT ister. `ADMIN` rolu: `/api/doz/uyarilar/**`, `/api/takip/yonetim/**`, `/api/asi/yonetim/**`, `/api/ilac-tanima/yonetim/**`, `/api/raporlar/kpi/yenile` ve `/actuator/**`. `ADMIN` veya `DOKTOR`: `/api/raporlar/**`. Kaynak: `GuvenlikYapilandirmasi.java`.
 
 Gateway, `yol` onekini `onek-kirp` kadar segment keserek servise iletir (`/api/prospektus/saglik` -> `/saglik`). Yanita `X-Servis: <servis adi>` basligi eklenir.
 
@@ -44,7 +44,7 @@ Gateway, `yol` onekini `onek-kirp` kadar segment keserek servise iletir (`/api/p
 | DozServisi | gRPC | `127.0.0.1:50051` | `/api/doz/**` | `DOZ_GRPC_ADRES`, `DOZ_GRPC_PORT` | Aktif |
 | ProspektusServisi | HTTP | `http://127.0.0.1:4002` | `/api/prospektus/**` | `PROSPEKTUS_URL`, `PROSPEKTUS_PORT` | Aktif |
 | IlacRadarStok | SOAP | `http://127.0.0.1:4003/soap` (WSDL: `/wsdl`) | `/api/ilacradar/**` | `ILACRADAR_URL`, `RADAR_PORT` | Aktif |
-| TakipServisi | HTTP | `http://127.0.0.1:4004` | `/api/takip/**` | `TAKIP_URL`, `TAKIP_PORT` | Aktif (vital uclari **Planned**) |
+| TakipServisi | HTTP | `http://127.0.0.1:4004` | `/api/takip/**`, `/api/raporlar/**` | `TAKIP_URL`, `TAKIP_PORT` | Aktif |
 | YakinServisi | HTTP | `http://127.0.0.1:4005` | `/api/yakin/**` | `YAKIN_URL`, `YAKIN_PORT` | Aktif |
 | AsiServisi | HTTP | `http://127.0.0.1:4006` | `/api/asi/**` | `ASI_URL`, `ASI_PORT` | Aktif |
 | IlacTanimaServisi | HTTP | `http://127.0.0.1:4007` | `/api/ilac-tanima/**` | `ILAC_TANIMA_URL`, `ILAC_TANIMA_PORT` | Aktif (AI: `ANTHROPIC_API_KEY`) |

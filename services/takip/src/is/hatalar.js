@@ -23,13 +23,21 @@ export class TakipHatasi extends Error {
   }
 }
 
-// Veritabanı THROW numaraları (database/11_doz_rapor_takip.sql). Mesaj SQL'den aynen taşınır.
+// Veritabanı THROW numaraları (database/11_doz_rapor_takip.sql, 19_vital_kpi.sql). Mesaj SQL'den aynen taşınır.
 const SQL_HATALARI = {
   50060: 'RECETE_BULUNAMADI',
   50061: 'KURAL_IHLALI', // reçete raporlu değil
   50062: 'YETKI_YOK',
   50063: 'GECERSIZ_ISTEK', // rapor bitiş tarihi kuralı
   50064: 'GECERSIZ_ISTEK', // kontrol tarihi kuralı
+  // database/19_vital_kpi.sql
+  50140: 'HASTA_BULUNAMADI',
+  50141: 'YETKI_YOK', // ölçüm girme yetkisi
+  50142: 'GECERSIZ_ISTEK', // tanımsız ölçüm türü
+  50143: 'GECERSIZ_ISTEK', // makul aralık dışı değer
+  50144: 'GECERSIZ_ISTEK', // ölçüm zamanı
+  50145: 'GECERSIZ_ISTEK', // kaynak
+  50146: 'GECERSIZ_ISTEK', // KPI gün sayısı
 }
 
 export function hataCevir(e) {

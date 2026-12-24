@@ -46,7 +46,7 @@ Gateway temel gorevleri:
 - `* /api/prospektus/**` (JWT, `/saglik` acik)
 - `* /api/ilacradar/**` (JWT, `/wsdl` ve `/saglik` acik)
 - `GET /api/dis/openfda/**` (JWT, kimlik basligi disari iletilmez)
-- `GET /api/raporlar/kpi` (planned, ADMIN)
+- `GET /api/raporlar/kpi` (ADMIN, DOKTOR), `POST /api/raporlar/kpi/yenile` (ADMIN) - TakipServisi
 
 ## 3) Veritabani Katmani (`database/`)
 
@@ -67,7 +67,8 @@ MSSQL scriptleri sirasiyla uygulanir:
 - `15_randevu_tablosu.sql` (randevu tablosu, kayit ve iptal yordamlari, birlesik randevu gorunumu)
 - `16_yakin_asi_ilac_tanima.sql` (yasli yakini onay matrisi, 2026 cocuk asi takvimi, ilac tanima / AI prospektus ozeti)
 - `18_ilacradar_eczane.sql` (eczaci-eczane baglantisi, Manisa eczaneleri, `dbo.fn_EczaciEczaneYetkisi`)
-- `09_dogrulama.sql`, `12_dogrulama_doz_takip.sql`, `17_dogrulama_yakin_asi.sql`
+- `19_vital_kpi.sql` (vital olcum kaydi/ozeti, KPI yenileme)
+- `09_dogrulama.sql`, `12_dogrulama_doz_takip.sql`, `17_dogrulama_yakin_asi.sql`, `20_dogrulama_vital_kpi.sql`
 
 Kurulum:
 ```bash
@@ -85,7 +86,7 @@ npm run db:guncelle
 
 - Kontrat degisiklikleri once kontrat dosyalarinda yapilir.
 - `registry/hizmetler.json` ile `gateway/src/main/resources/application.yml` uyumlu tutulur.
-- `/api/takip/**` route'u TakipServisi'ne baglidir; vital uclari **planned** durumdadir. Asi ve yakin uclari ayri servislerdedir (`/api/asi/**`, `/api/yakin/**`).
+- `/api/takip/**` route'u TakipServisi'ne baglidir (vital olcumler dahil). Asi ve yakin uclari ayri servislerdedir (`/api/asi/**`, `/api/yakin/**`).
 - KPI endpoint adi standarttir: `/api/raporlar/kpi`.
 
 ## 5) Legacy Notu
