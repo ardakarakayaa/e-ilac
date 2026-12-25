@@ -93,7 +93,7 @@ Hata durumlari: gecersiz barkod/istek (400, `soap:Client`), kimlik yok (401), ye
 
 **Hastanin ayirtmalari (`GET /ayirtmalarim`):** `AyirtmaDurum` tek bir kod ister; istemci kodu bilmiyorsa (oturum kapanmis, baska cihaz) ayirtmalarini bulamaz. Bu yuzden hastanin son 30 gunluk ayirtmalari listelenir. Yalniz REST sunulur: liste bir ekran icin okuma modelidir, makineden makineye is akisinda (SOAP) kod zaten Ayirt yanitindan bilinir; boylece WSDL'e yeni islem eklenmez. Hasta oturumdan cozulur; yakin icin `?hastaId=` ve yetki `dbo.fn_HastaErisimVarMi` (durum sorgusuyla ayni: salt okuma). Sure dolumu burada da calisir (zamanlayici yoktur).
 
-**Talep haritasi:** `GET /talep-haritasi?il=&ilce=` gorunumu okur (il verilmezse en fazla 500 satir, karsilanmayan sayisina gore azalan). Yalniz REST sunulur (**Aktif**): harita on yuz icin bir okuma modelidir, bu nedenle SOAP kontratinda karsiligi bilerek yoktur.
+**Talep haritasi:** `GET /talep-haritasi?il=&ilce=` gorunumu okur (il verilmezse en fazla 500 satir, karsilanmayan sayisina gore azalan). Her satirda, o il/ilcedeki konumlu eczanelerin `dbo.Eczane` ortalama konumu `merkezEnlem`/`merkezBoylam` olarak gelir (parametreli sorgu, yeni veri yok); eczanesi olmayan ilcede alanlar yoktur. Yalniz REST sunulur (**Aktif**): harita on yuz icin bir okuma modelidir, bu nedenle SOAP kontratinda karsiligi bilerek yoktur.
 
 Il/ilce karsilastirmasi `Latin1_General_100_CI_AI` collation'iyla yapilir: buyuk-kucuk harf ve Turkce karakter farki yok sayilir (`Istanbul` = `İstanbul`).
 
@@ -233,7 +233,7 @@ curl -s -H "$H" "$G/api/ilacradar/talep-haritasi?il=Istanbul"
 ```
 
 ```json
-{"talepler":[{"il":"...","ilce":"...","ilacId":1,"ilacAd":"Glifor 1000 mg","etkenMadde":"Metformin","talepSayisi":1,"karsilanmayanSayisi":1,"sonTalepZamani":"2026-12-22T12:23:46Z"}]}
+{"talepler":[{"il":"...","ilce":"...","ilacId":1,"ilacAd":"Glifor 1000 mg","etkenMadde":"Metformin","talepSayisi":1,"karsilanmayanSayisi":1,"sonTalepZamani":"2026-12-22T12:23:46Z","merkezEnlem":40.9869,"merkezBoylam":29.0256}]}
 ```
 
 **Ayirt** (`201`): ayirtma `BEKLIYOR` durumunda, 60 dk gecerli. `hastaId` verilmezse kullanicinin kendi hastasi adina acilir; asagidaki ornek `hastaId` olmadan calisir.

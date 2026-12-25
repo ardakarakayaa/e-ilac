@@ -212,7 +212,12 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
         if (ilce && anahtar(t.ilce) !== anahtar(ilce)) continue
         const anah = `${t.il}|${t.ilce}|${t.ilacId}`
         const ilac = ilaclar.find((i) => i.ilacId === t.ilacId)
-        const g = gruplar.get(anah) ?? { il: t.il, ilce: t.ilce, ilacId: t.ilacId, ilacAd: ilac.ad, etkenMadde: ilac.etkenMadde, talepSayisi: 0, karsilanmayanSayisi: 0, sonTalepZamani: null }
+        const yakin = eczaneler.filter((e) => anahtar(e.il) === anahtar(t.il) && anahtar(e.ilce) === anahtar(t.ilce) && e.enlem != null && e.boylam != null)
+        const ort = (alan) => Math.round((yakin.reduce((top, e) => top + e[alan], 0) / yakin.length) * 1e6) / 1e6
+        const g = gruplar.get(anah) ?? {
+          il: t.il, ilce: t.ilce, ilacId: t.ilacId, ilacAd: ilac.ad, etkenMadde: ilac.etkenMadde, talepSayisi: 0, karsilanmayanSayisi: 0, sonTalepZamani: null,
+          ...(yakin.length ? { merkezEnlem: ort('enlem'), merkezBoylam: ort('boylam') } : {}),
+        }
         g.talepSayisi += 1
         g.karsilanmayanSayisi += 1
         g.sonTalepZamani = t.zaman.toISOString()

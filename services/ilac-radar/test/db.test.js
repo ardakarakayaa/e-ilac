@@ -172,6 +172,8 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     assert.equal(harita.govde.talepler.length, 1)
     assert.equal(harita.govde.talepler[0].karsilanmayanSayisi, 1)
     assert.match(harita.govde.talepler[0].ilacAd, /^GLIFOR 1000 MG/i)
+    // Katalogda eczanesi olmayan ilcede merkez konumu alanlari yoktur (OUTER APPLY bos doner)
+    assert.equal('merkezEnlem' in harita.govde.talepler[0], false)
     // stoklu arama talep yazmaz
     await getir(`/stok?barkod=${GLUKOFEN}&il=Istanbul&ilce=${ilce}`)
     assert.equal((await getir(`/talep-haritasi?il=Istanbul&ilce=${ilce}`)).govde.talepler[0].talepSayisi, 1)

@@ -347,21 +347,35 @@ export async function talepHaritasi({ il, ilce }) {
   const kosullar = []
   const par = {}
   if (il) {
-    kosullar.push(`Il = @il COLLATE ${KARSILASTIRMA}`)
+    kosullar.push(`v.Il = @il COLLATE ${KARSILASTIRMA}`)
     par.il = [sql.NVarChar(40), il]
   }
   if (ilce) {
-    kosullar.push(`Ilce = @ilce COLLATE ${KARSILASTIRMA}`)
+    kosullar.push(`v.Ilce = @ilce COLLATE ${KARSILASTIRMA}`)
     par.ilce = [sql.NVarChar(60), ilce]
   }
+  // Ilce merkezi: o il/ilcedeki konumlu eczanelerin ortalama enlem/boylami (yeni veri yok, dbo.Eczane'den). Eczane yoksa NULL.
   const satirlar = await sorgu(
-    `SELECT TOP (500) Il AS il, Ilce AS ilce, IlacId AS ilacId, IlacAd AS ilacAd, EtkenMadde AS etkenMadde,
-            TalepSayisi AS talepSayisi, KarsilanmayanSayisi AS karsilanmayanSayisi, ${ISO('SonTalepZamani')} AS sonTalepZamani
-     FROM dbo.vw_KarsilanmayanTalepHaritasi
+    `SELECT TOP (500) v.Il AS il, v.Ilce AS ilce, v.IlacId AS ilacId, v.IlacAd AS ilacAd, v.EtkenMadde AS etkenMadde,
+            v.TalepSayisi AS talepSayisi, v.KarsilanmayanSayisi AS karsilanmayanSayisi, ${ISO('v.SonTalepZamani')} AS sonTalepZamani,
+            m.MerkezEnlem AS merkezEnlem, m.MerkezBoylam AS merkezBoylam
+     FROM dbo.vw_KarsilanmayanTalepHaritasi v
+     OUTER APPLY (SELECT AVG(e.Enlem) AS MerkezEnlem, AVG(e.Boylam) AS MerkezBoylam
+                  FROM dbo.Eczane e
+                  WHERE e.Il = v.Il COLLATE ${KARSILASTIRMA} AND e.Ilce = v.Ilce COLLATE ${KARSILASTIRMA}
+                    AND e.Enlem IS NOT NULL AND e.Boylam IS NOT NULL) m
      ${kosullar.length ? `WHERE ${kosullar.join(' AND ')}` : ''}
-     ORDER BY KarsilanmayanSayisi DESC, SonTalepZamani DESC`,
+     ORDER BY v.KarsilanmayanSayisi DESC, v.SonTalepZamani DESC`,
     par,
   )
-  return satirlar.map((s) => ({ ...s, talepSayisi: Number(s.talepSayisi), karsilanmayanSayisi: Number(s.karsilanmayanSayisi) }))
+  return satirlar.map(({ merkezEnlem, merkezBoylam, ...s }) => ({
+    ...s,
+    talepSayisi: Number(s.talepSayisi),
+    karsilanmayanSayisi: Number(s.karsilanmayanSayisi),
+    // Eczanesi olmayan ilcede alanlar hic yoktur.
+    ...(merkezEnlem === null || merkezBoylam === null
+      ? {}
+      : { merkezEnlem: Math.round(Number(merkezEnlem) * 1e6) / 1e6, merkezBoylam: Math.round(Number(merkezBoylam) * 1e6) / 1e6 }),
+  }))
 }
 

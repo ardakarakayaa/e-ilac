@@ -187,7 +187,7 @@ curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
  "baslangicZamani":"2026-12-06T12:59:03Z","bitisZamani":"2026-12-06T13:59:03Z","sureDakika":60}
 ```
 
-`GET /ayirtmalarim` yaniti: `{"ayirtmalar":[{"ayirtmaKodu","durum","eczaneKodu","eczaneAd","barkod","ilacAd","adet","baslangicZamani","bitisZamani","kalanDakika"}]}`. `GET /ayirt/{kod}` yanitinda `kalanDakika` vardir; suresi dolan ayirtma `SURESI_DOLDU` olarak gorunur. `GET /talep-haritasi` yaniti: `{"talepler":[{"il","ilce","ilacId","ilacAd","etkenMadde","talepSayisi","karsilanmayanSayisi","sonTalepZamani"}]}`.
+`GET /ayirtmalarim` yaniti: `{"ayirtmalar":[{"ayirtmaKodu","durum","eczaneKodu","eczaneAd","barkod","ilacAd","adet","baslangicZamani","bitisZamani","kalanDakika"}]}`. `GET /ayirt/{kod}` yanitinda `kalanDakika` vardir; suresi dolan ayirtma `SURESI_DOLDU` olarak gorunur. `GET /talep-haritasi` yaniti: `{"talepler":[{"il","ilce","ilacId","ilacAd","etkenMadde","talepSayisi","karsilanmayanSayisi","sonTalepZamani"[,"merkezEnlem","merkezBoylam"]}]}`; `merkezEnlem`/`merkezBoylam`, o il/ilcedeki konumlu eczanelerin (`dbo.Eczane`) ortalama konumudur ve eczanesi olmayan ilcede yoktur.
 
 Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `KIMLIK_YOK` -> 401, `YETKISIZ_ISLEM` -> 403, `*_BULUNAMADI` -> 404, `STOK_YOK` ve `AYIRTMA_DURUMU_UYGUN_DEGIL` -> 409, `SUNUCU_HATASI` -> 500, `VERITABANI_YOK` ve `ECZANE_ERISILEMEZ` -> 503, yanlis metot -> 405.
 
