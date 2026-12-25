@@ -17,6 +17,8 @@ function eczaneXml(e) {
     el('nobetciMi', e.nobetciMi) +
     el('guvenSkoru', e.guvenSkoru) +
     el('mesafeKm', e.mesafeKm) +
+    el('enlem', e.enlem) +
+    el('boylam', e.boylam) +
     el('adet', e.adet) +
     '</eczane>'
   )

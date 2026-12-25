@@ -194,7 +194,7 @@ Girisin yaniti `hastaId` icermez ve gerekmez: IlacRadar hastayi gateway'in ekled
 
 Asagida `G=http://localhost:8090` ve `H="Authorization: Bearer $TOKEN"` kullanilmistir. Glifor barkodu `8699569090717`'dir (TITCK listesiyle uyumlu; `database/08_ornek_veri.sql`).
 
-**Stok sorgula** (`200`): ildeki eczaneler, stoku olanlar once; `enlem`/`boylam` verilirse `mesafeKm` dolar.
+**Stok sorgula** (`200`): ildeki eczaneler, stoku olanlar once; `enlem`/`boylam` verilirse `mesafeKm` dolar. Her eczane kaydinda katalogda varsa eczanenin kendi `enlem`/`boylam` alani da gelir (harita icin; istek parametrelerinden bagimsizdir).
 
 ```bash
 curl -s -H "$H" "$G/api/ilacradar/stok?barkod=8699569090717&il=Ankara&enlem=39.92&boylam=32.85"

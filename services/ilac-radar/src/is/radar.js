@@ -82,6 +82,11 @@ function eczaneKaydi(eczane, adet, konum) {
   }
   if (eczane.guvenSkoru !== null && eczane.guvenSkoru !== undefined) kayit.guvenSkoru = eczane.guvenSkoru
   if (konum && eczane.enlem != null && eczane.boylam != null) kayit.mesafeKm = mesafeKm(konum, eczane)
+  // Eczanenin kendi konumu (harita icin); katalogda yoksa alan yoktur.
+  if (eczane.enlem != null && eczane.boylam != null) {
+    kayit.enlem = eczane.enlem
+    kayit.boylam = eczane.boylam
+  }
   return kayit
 }
 

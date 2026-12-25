@@ -77,7 +77,7 @@ Tek tek: `node src/kayit/index.js`, `ECZANE_KODU=ECZ-34-001 ECZANE_PORT=4101 ECZ
 | `GET /wsdl` | WSDL kontrati |
 | `GET /saglik` | Saglik ucu (`{"durum":"hazir"}`) |
 | `POST /soap` | SOAP 1.1 uc noktasi |
-| `GET /stok?barkod=&il=[&ilce=&enlem=&boylam=]` | StokSorgula (REST). Stok yoksa ve `ilce` verilmisse karsilanamayan talep kaydedilir |
+| `GET /stok?barkod=&il=[&ilce=&enlem=&boylam=]` | StokSorgula (REST). Her eczane icin katalogda varsa `enlem`/`boylam` (eczanenin konumu, harita icin) doner; istekteki `enlem`/`boylam` ise `mesafeKm` icindir. Stok yoksa ve `ilce` verilmisse karsilanamayan talep kaydedilir |
 | `POST /ayirt` | Ayirt (REST, JSON govde: `barkod`, `eczaneKodu`; istege bagli `adet`, `hastaId` (yalniz yakin icin)). **Kimlik ister** |
 | `GET /ayirt/{kod}[?hastaId=]` | AyirtmaDurum (REST). **Kimlik ister** |
 | `POST /ayirt/{kod}/iptal` | AyirtmaIptal (REST, istege bagli govde `{"hastaId":1}`). **Kimlik ister** |

@@ -55,7 +55,8 @@
       </xsd:complexType>
 
       <!-- guvenSkoru: 0-5 arasi (dbo.Eczane.GuvenSkoru); bilinmiyorsa eleman yok.
-           mesafeKm: yalniz istekte enlem ve boylam verilirse dolar. -->
+           mesafeKm: yalniz istekte enlem ve boylam verilirse dolar.
+           enlem/boylam: eczanenin konumu (dbo.Eczane.Enlem/Boylam); katalogda yoksa eleman yok. -->
       <xsd:complexType name="Eczane">
         <xsd:sequence>
           <xsd:element name="eczaneKodu" type="xsd:string"/>
@@ -65,6 +66,8 @@
           <xsd:element name="nobetciMi" type="xsd:boolean"/>
           <xsd:element name="guvenSkoru" type="xsd:decimal" minOccurs="0"/>
           <xsd:element name="mesafeKm" type="xsd:decimal" minOccurs="0"/>
+          <xsd:element name="enlem" type="xsd:decimal" minOccurs="0"/>
+          <xsd:element name="boylam" type="xsd:decimal" minOccurs="0"/>
           <xsd:element name="adet" type="xsd:int"/>
         </xsd:sequence>
       </xsd:complexType>
