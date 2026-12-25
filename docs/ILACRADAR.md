@@ -309,6 +309,19 @@ Hata yanitlari servisin JSON formatindadir (`kod`, `mesaj`, `requestId`): ornegi
 - Kimlik gateway basliklarindan okunur: istemci `X-Kullanici-Id` gonderse bile gateway bunu JWT'deki degerle degistirir (denendi: Ayse'nin token'i ve sahte `X-Kullanici-Id: 5` ile Elif adina ayirma `403` verdi). Servis portu dogrudan erisilebilirse bu koruma yoktur (bkz. 5, guven siniri).
 - Gateway yanitlarinda `X-Correlation-Id` bir kez doner. Servis ayni basligi yazsa da gateway, yanit gonderilmeden once basligi tek degere indirir.
 
+### On yuz ekranlari
+
+Vue istemcisi (`frontend/`) bu uclari gateway uzerinden kullanir (`frontend/src/api/radar.js`). Harita Leaflet + OpenStreetMap (anahtarsiz) ile cizilir; harita karolari internetten gelir.
+
+| Ekran | Aciklama | Durum |
+|---|---|---|
+| Eczane haritasi (Ilac > Stok sor > Liste/Harita) | Stoklu eczaneler yesil, stoksuzlar kirmizi, nobetci eczanenin cevresi turuncu; isaretciye tiklayinca ad, adet, guven skoru ve "Ayirt". Listede konumu olmayan eczane haritada yer almaz | **Aktif** |
+| Ayirtmalarim (`/ayirtmalarim`) | `GET /ayirtmalarim` ile son 30 gunluk ayirtmalar, durum rozeti, kalan sure, iptal | **Aktif** |
+| Eczaci paneli (`/eczaci`, yalniz ECZACI rolu, alt menude yalniz eczaciya gorunur) | Eczanenin acik ayirtmalari; Onayla / Reddet / Teslim et; 403/409 icin Turkce hata mesaji | **Aktif** |
+| Talep haritasi (eczaci panelinde sekme) | Il secimine gore ilce/ilac tablosu ve ilce bazli daire haritasi (`merkezEnlem`/`merkezBoylam`) | **Aktif** |
+
+Alt menu rol degisikliginde yenilenir. Hasta olmayan roller (doktor vb.) `GET /ayirtmalarim` icin `400 GECERSIZ_ISTEK` alir; ekran bunu servis mesajiyla gosterir.
+
 ## 7) Dagitik mimari: Yayinla - Bul - Baglan
 
 Stok verisinin sahibi eczane oldugu icin (bkz. 2) her eczane ayri bir SOAP stok servisi calistirir. IlacRadar bu servisleri bir **kayit defterinden** (registry) bulur ve anlik stok icin SOAP ile baglanir. Durum: **Aktif** (`RADAR_STOK_KAYNAGI=uzak`); varsayilan hala yerel ornek veridir (`data/stoklar.json`), boylece eczane servisleri calismadan da gelistirme ve test yapilabilir.
