@@ -103,6 +103,7 @@ Hata kodlari: `GECERSIZ_ISTEK`/`GECERSIZ_BARKOD` 400, `KIMLIK_YOK` 401, `YETKI_Y
 | `Ayirt` | `POST /api/ilacradar/ayirt` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_IlacEklemeYetkisi`; kayit `dbo.IlacAyirtma` |
 | `MuadilOner` | `GET /api/ilacradar/muadil` | `dbo.fn_MuadilIlaclar` |
 | `AyirtmaDurum` | `GET /api/ilacradar/ayirt/{kod}?hastaId=` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_HastaErisimVarMi` |
+| — | `GET /api/ilacradar/ayirtmalarim?hastaId=` | Yalniz REST; hastanin son 30 gundeki ayirtmalari, en yeni ustte; `hastaId` istege bagli, baska hasta icin `dbo.fn_HastaErisimVarMi`; `dbo.IlacAyirtma` |
 | `AyirtmaIptal` | `POST /api/ilacradar/ayirt/{kod}/iptal` | Yalniz BEKLIYOR/ONAYLANDI; hasta `X-Kullanici-Id` ile belirlenir; baska hasta icin `dbo.fn_IlacEklemeYetkisi` |
 | `EczaneAyirtmalari` | `GET /api/ilacradar/eczane/ayirtmalar` | ECZACI rolu; eczacinin aktif calistigi eczanedeki BEKLIYOR/ONAYLANDI ayirtmalar; `dbo.fn_EczaciEczaneYetkisi` |
 | `AyirtmaOnayla` | `POST /api/ilacradar/ayirt/{kod}/onayla` | ECZACI rolu; BEKLIYOR -> ONAYLANDI; yetki `dbo.fn_EczaciEczaneYetkisi` ile ayirtmanin eczanesindeki aktif eczacida |

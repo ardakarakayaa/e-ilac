@@ -908,6 +908,21 @@ paths:
         '409': { $ref: '#/components/responses/Hata' }
         '413': { $ref: '#/components/responses/Hata' }
         '503': { description: 'Veritabanına bağlanılamadı (`VERITABANI_YOK`) veya dağıtık stok kaynağında hedef eczane servisine ya da kayıt defterine ulaşılamadı (`ECZANE_ERISILEMEZ`)', content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+  /api/ilacradar/ayirtmalarim:
+    get:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-sql: dbo.IlacAyirtma, dbo.fn_HastaErisimVarMi
+      description: Hastanın son 30 gündeki ayırtmaları, en yeni üstte (yalnız REST; SOAP karşılığı yok). Hasta, gateway'in `X-Kullanici-Id` başlığındaki kullanıcıdan belirlenir. `hastaId` isteğe bağlıdır ve yakın senaryosu içindir; başka hastanın listesi `dbo.fn_HastaErisimVarMi` ile erişimi olan kullanıcıya açıktır. Süresi dolanlar bu istekte SURESI_DOLDU yapılır.
+      parameters:
+        - { name: hastaId, in: query, required: false, schema: { type: integer, minimum: 1 }, description: İsteğe bağlı; yakın olarak başka hasta adına listelerken verilir. }
+      responses:
+        '200': { description: Hastanın ayırtmaları, content: { application/json: { schema: { $ref: '#/components/schemas/HastaAyirtmalariCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '405': { $ref: '#/components/responses/Hata' }
+        '503': { $ref: '#/components/responses/Hata' }
   /api/ilacradar/ayirt/{kod}:
     get:
       tags: [IlacRadar]
@@ -1514,6 +1529,8 @@ components:
         nobetciMi: { type: boolean }
         guvenSkoru: { type: number, minimum: 0, maximum: 5, description: Bilinmiyorsa alan yok }
         mesafeKm: { type: number, description: Yalnız enlem/boylam verilirse }
+        enlem: { type: number, minimum: -90, maximum: 90, description: Eczanenin konumu (dbo.Eczane.Enlem); katalogda yoksa alan yok }
+        boylam: { type: number, minimum: -180, maximum: 180, description: Eczanenin konumu (dbo.Eczane.Boylam); katalogda yoksa alan yok }
         adet: { type: integer }
     StokSonucu:
       type: object
@@ -1603,6 +1620,24 @@ components:
               baslangicZamani: { type: string, format: date-time }
               bitisZamani: { type: string, format: date-time }
               kalanDakika: { type: integer }
+    HastaAyirtmalariCevap:
+      type: object
+      properties:
+        ayirtmalar:
+          type: array
+          items:
+            type: object
+            properties:
+              ayirtmaKodu: { type: string, example: AYR-1A2B3C4D }
+              durum: { type: string, enum: [BEKLIYOR, ONAYLANDI, TESLIM_EDILDI, SURESI_DOLDU, IPTAL] }
+              eczaneKodu: { type: string, example: ECZ-45-001 }
+              eczaneAd: { type: string }
+              barkod: { type: string }
+              ilacAd: { type: string }
+              adet: { type: integer }
+              baslangicZamani: { type: string, format: date-time }
+              bitisZamani: { type: string, format: date-time }
+              kalanDakika: { type: integer, description: BEKLIYOR/ONAYLANDI değilse 0 }
     TalepHaritasiCevap:
       type: object
       properties:
@@ -1619,4 +1654,6 @@ components:
               talepSayisi: { type: integer }
               karsilanmayanSayisi: { type: integer }
               sonTalepZamani: { type: string, format: date-time }
+              merkezEnlem: { type: number, description: İl/ilçedeki konumlu eczanelerin ortalama enlemi (dbo.Eczane); ilçede eczane yoksa alan yok }
+              merkezBoylam: { type: number, description: İl/ilçedeki konumlu eczanelerin ortalama boylamı (dbo.Eczane); ilçede eczane yoksa alan yok }
 
