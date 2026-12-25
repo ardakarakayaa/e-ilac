@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import Ikon from './Ikon.vue'
+import { eczaciMi, oturumSurumu } from '../api/istemci'
 
 const temel = [
   { yol: '/', etiket: 'Ana', ikon: 'ev' },
@@ -10,7 +11,14 @@ const temel = [
   { yol: '/raporlar', etiket: 'Rapor', ikon: 'grafik' },
   { yol: '/profil', etiket: 'Profil', ikon: 'kisi' },
 ]
-const ogeler = computed(() => [...temel.slice(0, 4), { yol: '/ayirtmalarim', etiket: 'Ayırtma', ikon: 'saat' }, ...temel.slice(4)])
+// Menü en fazla 7 öğe olsun diye: eczacıya "Eczacı" paneli, diğerlerine "Ayırtma" (Ayırtmalarım) eklenir.
+const ogeler = computed(() => {
+  void oturumSurumu.value // giriş/çıkışta yeniden hesapla
+  const ek = eczaciMi()
+    ? { yol: '/eczaci', etiket: 'Eczacı', ikon: 'eczane' }
+    : { yol: '/ayirtmalarim', etiket: 'Ayırtma', ikon: 'saat' }
+  return [...temel.slice(0, 4), ek, ...temel.slice(4)]
+})
 </script>
 
 <template>
