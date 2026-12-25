@@ -32,10 +32,16 @@ async function tani() {
   muadil.value = null
   try {
     sonuc.value = await barkodOku(barkod.value.trim())
-    if (sonuc.value.ilac?.ilacId) ozet.value = await ilacOzeti(sonuc.value.ilac.ilacId)
   } catch (e) {
     sonuc.value = null
     hata.value = e.durum === 401 ? 'Giriş yapman gerekiyor.' : (e.mesaj || 'İlaç bulunamadı.')
+    return
+  }
+  // Prospektüs özeti yoksa ilaç sonucu (stok/muadil) yine de gösterilir
+  try {
+    if (sonuc.value.ilac?.ilacId) ozet.value = await ilacOzeti(sonuc.value.ilac.ilacId)
+  } catch (e) {
+    hata.value = e.mesaj || 'Prospektüs özeti alınamadı.'
   }
 }
 
