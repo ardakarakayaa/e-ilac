@@ -31,10 +31,11 @@ cp .env.example .env
 | `JWT_SECRET` | HS256 imza anahtari, en az 32 karakter. Tum servisler ayni degeri kullanir |
 | `JWT_SURE_DAKIKA` | Token omru (dakika) |
 | `GATEWAY_PORT` | Gateway portu |
-| `CORS_IZINLI_ORIGINLER` | Frontend adresi (varsayilan `http://localhost:5173`) |
+| `CORS_IZINLI_ORIGINLER` | Virgülle ayrılmış köken listesi. Varsayılan: `http://localhost:5173` (Vite), `capacitor://localhost` (iOS), `https://localhost` ve `http://localhost` (Android Capacitor). Telefondan tarayıcıyla LAN üzerinden Vite açılıyorsa `http://192.168.x.x:5173` ekleyin. Gateway yeniden başlayınca geçerli olur. |
 | `RATE_LIMIT_DAKIKA_BASINA` | Istemci basina dakikalik istek siniri |
 | `DOZ_GRPC_ADRES`, `PROSPEKTUS_URL`, `ILACRADAR_URL`, `OPENFDA_URL` | Gateway'in servis adresleri (`registry/hizmetler.json` ile ayni) |
 | `DOZ_GRPC_PORT`, `PROSPEKTUS_PORT`, `RADAR_PORT`, `TAKIP_PORT` | Servislerin dinledigi portlar |
+| `DOZ_HOST` | Doz gRPC dinleme adresi (varsayilan `127.0.0.1`). Disari acmak icin ornek: `0.0.0.0` |
 | `TAKIP_URL`, `YAKIN_URL`, `ASI_URL`, `ILAC_TANIMA_URL` | Gateway'in takip, yakin, asi ve ilac tanima servisi adresleri |
 | `YAKIN_PORT`, `ASI_PORT`, `ILAC_TANIMA_PORT` | Yeni servislerin portlari (4005, 4006, 4007) |
 | `ASI_ZAMANLAYICI_DK` | Asi hatirlatma turu araligi (dakika, varsayilan 360) |
@@ -92,7 +93,17 @@ mvnw.cmd spring-boot:run    # Windows
 
 Kokten kisayol (yalniz Windows, cunku script `mvnw` yazar): `npm run gateway:calistir`, `npm run gateway:test`. Linux/macOS'ta yukaridaki komutu kullanin.
 
+MSSQL ayaktayken tum yigin (Node servisleri, gateway, Vite) kokten tek komutla da baslar; Windows uyumludur:
+
+```bash
+npm run yigin
+```
+
+Komut `.env` okur, `GATEWAY_PORT` (varsayilan 8080) uzerinden `/api/health` UP olana kadar bekler. 8080 doluysa `.env` icine `GATEWAY_PORT=8090` yazin. Portlardan biri doluysa komut durur; once eski surecleri kapatin. Ctrl+C yigini kapatir.
+
 Kontrol: `GET http://localhost:8080/api/health` (herkese acik). Testler: `cd gateway && ./mvnw test`.
+
+Sunum icin Postman koleksiyonu: `docs/postman/e-ilac-sunum.postman_collection.json`. Gateway 8090'da ayaktayken koleksiyonu calistirin (`npx newman@6.2.1 run docs/postman/e-ilac-sunum.postman_collection.json`). Istekler: giris, SOAP `StokSorgula`, REST `/api/doz` (gRPC koprusu), OpenFDA. Python test gocu yoktur.
 
 ## 5) Servis Portlari
 
@@ -107,16 +118,17 @@ Kontrol: `GET http://localhost:8080/api/health` (herkese acik). Testler: `cd gat
 | Takip (HTTP) | 4004 (`TAKIP_PORT`) | `cd services/takip && npm start` |
 | Yakin (HTTP) | 4005 (`YAKIN_PORT`) | `cd services/yakin && npm start` |
 | Asi (HTTP) | 4006 (`ASI_PORT`) | `cd services/asi && npm start` |
-| Ilac tanima (HTTP) | 4007 (`ILAC_TANIMA_PORT`) | `cd services/ilac-tanima && npm start` - kamera sayfasi: `http://localhost:8080/api/ilac-tanima/kamera` |
+| Ilac tanima (HTTP) | 4007 (`ILAC_TANIMA_PORT`) | `cd services/ilac-tanima && npm start`. Asıl kamera yolu: Vue İlaç ekranındaki tarayıcı (`http://localhost:5173/#/ilac`). Yedek sayfa: `http://localhost:8080/api/ilac-tanima/kamera` |
 | Frontend (Vite) | 5173 (Vite varsayilani, `CORS_IZINLI_ORIGINLER` ile ayni) | `cd frontend && npm install && npm run dev` — gateway 8080 disindaysa `frontend/.env.local` icine `GATEWAY_ADRES=http://localhost:8090` |
+| Native Android | Capacitor kabuğu | Kaynak: `frontend/android/`. Derlemede `VITE_API_ADRES` gerekir: emülatör `http://10.0.2.2:8090`, telefon `http://<LAN-IP>:8090`. Debug APK: `frontend/android` içinde `gradlew.bat assembleDebug`; teslim kopyası `teslim/`. iOS klasörü Windows’ta üretilemez. Ayrıntı: `frontend/README.md`. |
 
-Not: `services/ilac-radar` `.env` dosyasini okumaz (dotenv kullanmaz); `RADAR_PORT` degerini ortam degiskeni olarak verin. IlacRadar varsayilan olarak yalniz `127.0.0.1` uzerinde dinler; baska bir adreste dinletmek icin `RADAR_HOST` verilir.
+Not: `services/ilac-radar` `.env` dosyasini okumaz (dotenv kullanmaz); `RADAR_PORT` degerini ortam degiskeni olarak verin. IlacRadar varsayilan olarak yalniz `127.0.0.1` uzerinde dinler; baska bir adreste dinletmek icin `RADAR_HOST` verilir. Doz servisi de varsayilan `127.0.0.1` dinler; baska adres icin `DOZ_HOST` verilir.
 
 `npm start` yerel stok verisini (`data/stoklar.json`) kullanir. Dagitik stok sorgusu icin `npm run dagitik`, kayit defterini (4100), dokuz eczane stok servisini (4101-4109; 4104-4109 Manisa `ECZ-45-001..006`) ve IlacRadar'i (4003, `RADAR_STOK_KAYNAGI=uzak`) birlikte baslatir. Bu komut da veritabanina baglanir. Gateway adresi degismez: `ILACRADAR_URL=http://127.0.0.1:4003`. Ayrintilar: `docs/ILACRADAR.md` bolum 7. Node servislerinin bagimliliklari icin ilgili klasorde once `npm install` gerekir. `services/gateway/` eski Node gecis artefaktidir, kullanilmaz (bkz. `docs/README_ARCHITECTURE.md`).
 
 ## 6) Eski PostgreSQL Blogu (GECICI)
 
-`.env.example` icindeki `DATABASE_URL` ve `PG*` degiskenleri geciciridir. `services/prospektus` ve `services/gateway` (eski Node) hala `pg` ile baglanir. `services/doz` ve `services/takip` MS SQL kullanir (uygulama login'i `eilac_app`; IlacRadar ile ayni `MSSQL_*` degiskenleri ve kok `.env`). Ilgili servis sahipleri MS SQL'e gecince blok kaldirilacaktir. Bu servisleri DB ile denemek gerekirse:
+`.env.example` icindeki `DATABASE_URL` ve `PG*` degiskenleri geciciridir. `services/prospektus` artik MS SQL (`dbo.Prospektus`, `dbo.AsistanMesaj`) kullanir. `services/gateway` (eski Node) `pg` ile baglanmaya devam eder. `services/doz` ve `services/takip` MS SQL kullanir (uygulama login'i `eilac_app`; IlacRadar ile ayni `MSSQL_*` degiskenleri ve kok `.env`). Bu servisleri DB ile denemek gerekirse:
 
 ```bash
 docker compose --profile legacy-postgres up -d postgres

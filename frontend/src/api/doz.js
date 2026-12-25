@@ -1,7 +1,7 @@
 // İlaç dozları (DozServisi, gRPC; gateway REST köprüsü /api/doz/**)
-//   GET  /api/doz/hasta/{hastaId}/bugun
+//   GET  /api/doz/hasta/{hastaId}/bugun   -> orijinalZaman, planlananZaman, kaydirmaDakika
 //   GET  /api/doz/hasta/{hastaId}/gecmis?gun=30
-//   POST /api/doz/{dozId}/alindi
+//   POST /api/doz/{dozId}/alindi          -> { durum, kaydirilan, mesaj }
 //   POST /api/doz/{dozId}/ertele
 import { apiGet, apiPost, hastaYoluGerekli } from './istemci'
 import { yukle } from './kaynak'

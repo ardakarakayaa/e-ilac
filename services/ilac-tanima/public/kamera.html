@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>e-İlaç · İlacı Tanı</title>
 <style>
-  :root { --zemin:#f6f7f9; --kart:#fff; --yazi:#1b1f24; --soluk:#5b6470; --ana:#0b6e4f; --ana-koyu:#08553d; --uyari:#a15c00; --kritik:#b3261e; --cizgi:#dde1e6; }
+  :root { --zemin:#f3f4f6; --kart:#fff; --yazi:#1f2937; --soluk:#6b7280; --ana:#c41e3a; --ana-koyu:#9b1830; --uyari:#9a3412; --kritik:#9f1239; --cizgi:#e5e7eb; }
   * { box-sizing:border-box; }
   body { margin:0; font:18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--zemin); color:var(--yazi); }
   header { background:var(--ana); color:#fff; padding:14px 18px; display:flex; justify-content:space-between; align-items:center; }
@@ -19,7 +19,7 @@
   button { font:inherit; font-weight:600; border:0; border-radius:10px; padding:14px 16px; cursor:pointer; }
   .ana { background:var(--ana); color:#fff; width:100%; }
   .ana:active { background:var(--ana-koyu); }
-  .ikincil { background:#e8ecef; color:var(--yazi); }
+  .ikincil { background:#fce8ec; color:var(--ana-koyu); }
   button:disabled { opacity:.45; cursor:default; }
   .satir { display:flex; gap:10px; margin-top:10px; }
   .satir > * { flex:1; }
@@ -28,16 +28,16 @@
   .nisan { position:absolute; inset:22% 10%; border:3px solid #ffffffcc; border-radius:12px; pointer-events:none; }
   .durum { color:var(--soluk); font-size:16px; margin-top:8px; min-height:24px; }
   .hata { color:var(--kritik); font-weight:600; }
-  .rozet { display:inline-block; font-size:14px; padding:2px 8px; border-radius:99px; background:#e8ecef; margin:2px 4px 2px 0; }
-  .uyari { border-left:5px solid var(--uyari); background:#fff6e5; padding:10px 12px; border-radius:6px; margin:8px 0; }
-  .uyari.KRITIK { border-color:var(--kritik); background:#fdecea; }
-  .uyari.BILGI { border-color:#3b6ea5; background:#eaf1f8; }
+  .rozet { display:inline-block; font-size:14px; padding:2px 8px; border-radius:99px; background:#f3f4f6; margin:2px 4px 2px 0; }
+  .uyari { border-left:5px solid var(--uyari); background:#f4ebe3; padding:10px 12px; border-radius:6px; margin:8px 0; }
+  .uyari.KRITIK { border-color:var(--kritik); background:#fce8ec; }
+  .uyari.BILGI { border-color:#3f4c5e; background:#eceff3; }
   .ilac-ad { font-size:24px; font-weight:700; margin:0; }
   .ozet h3 { font-size:17px; margin:14px 0 4px; color:var(--ana-koyu); }
   .ozet p, .ozet ul { margin:0; }
   .ozet ul { padding-left:22px; }
   .kaynak, .not { font-size:14px; color:var(--soluk); margin-top:12px; }
-  .aday { width:100%; text-align:left; margin-top:8px; background:#eef6f2; }
+  .aday { width:100%; text-align:left; margin-top:8px; background:#fce8ec; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -46,6 +46,7 @@
   <h1>İlacı Tanı</h1>
   <button id="cikis" hidden>Çıkış</button>
 </header>
+<p class="not" style="max-width:640px;margin:12px auto 0;padding:0 16px">Bu sayfa yedektir. Asıl yol Vue uygulamasındaki İlaç ekranında kamera ile taramadır.</p>
 <main>
   <section id="giris">
     <h2>Giriş yapın</h2>
@@ -102,6 +103,14 @@
   let tarama = null
   let mesgul = false
   let sonSesliMetin = ''
+  let sesDuraklatildi = false
+
+  function sesKes() {
+    speechSynthesis?.cancel()
+    sesDuraklatildi = false
+    const duraklat = $('sesDuraklat')
+    if (duraklat) duraklat.textContent = 'Duraklat'
+  }
 
   const yaz = (el, metin, hataMi = false) => { el.textContent = metin; el.classList.toggle('hata', hataMi) }
   const kacir = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -124,6 +133,7 @@
     token = null
     try { sessionStorage.removeItem('eilac_token') } catch { /* yok */ }
     kameraDurdur()
+    sesKes()
     ekran()
   }
 
@@ -260,6 +270,7 @@
     }
     s.hidden = false
     $('ozet').hidden = true
+    sesKes()
   }
 
   async function ozetGetir(ilacId) {
@@ -273,7 +284,7 @@
       const paragraf = (baslik, m) => (m ? `<h3>${baslik}</h3><p>${kacir(m)}</p>` : '')
       const acTok = { AC: 'Aç karnına', TOK: 'Tok karnına (yemekle)', FARKETMEZ: 'Aç veya tok fark etmez' }[z.acTok]
       o.innerHTML = `<h2>Prospektüs özeti</h2>
-        <div class="satir"><button class="ana" id="sesliOku">🔊 Sesli oku</button><button class="ikincil" id="sesDur">Sustur</button></div>
+        <div class="satir"><button class="ana" id="sesliOku">🔊 Sesli oku</button><button class="ikincil" id="sesDuraklat">Duraklat</button><button class="ikincil" id="sesDevam">Devam</button><button class="ikincil" id="sesDur">Durdur</button></div>
         ${paragraf('Ne için kullanılır?', z.neIcinKullanilir)}
         ${paragraf('Nasıl kullanılır?', z.nasilKullanilir)}
         ${acTok ? paragraf('Aç / tok', acTok) : ''}
@@ -287,7 +298,17 @@
         <div class="kaynak">Kaynak: ${kacir(r.kaynak.aciklama)}${r.kaynak.url ? ` · <a href="${kacir(r.kaynak.url)}" target="_blank" rel="noopener">belge</a>` : ''} · Özet: ${r.uretim.yontem === 'AI' ? 'yapay zekâ' : 'kayıtlı alanlar'}${r.uretim.not ? ` (${kacir(r.uretim.not)})` : ''}</div>`
       sonSesliMetin = r.sesliMetin
       $('sesliOku').addEventListener('click', () => oku(sonSesliMetin))
-      $('sesDur').addEventListener('click', () => speechSynthesis?.cancel())
+      $('sesDuraklat').addEventListener('click', () => {
+        if (!speechSynthesis || sesDuraklatildi) return
+        speechSynthesis.pause()
+        sesDuraklatildi = true
+      })
+      $('sesDevam').addEventListener('click', () => {
+        if (!speechSynthesis || !sesDuraklatildi) return
+        speechSynthesis.resume()
+        sesDuraklatildi = false
+      })
+      $('sesDur').addEventListener('click', sesKes)
       oku(sonSesliMetin)
     } catch (err) {
       o.innerHTML = `<div class="uyari">${kacir(err.message)}</div>`
@@ -297,7 +318,7 @@
   // Tarayıcının Türkçe sesiyle okur (Web Speech API). Ses yoksa sessizce geçer; düğme her zaman kullanılabilir.
   function oku(metin) {
     if (!('speechSynthesis' in window) || !metin) return
-    speechSynthesis.cancel()
+    sesKes()
     const s = new SpeechSynthesisUtterance(metin)
     s.lang = 'tr-TR'
     s.rate = 0.9
@@ -306,6 +327,7 @@
     speechSynthesis.speak(s)
   }
 
+  window.addEventListener('pagehide', sesKes)
   ekran()
 })()
 </script>

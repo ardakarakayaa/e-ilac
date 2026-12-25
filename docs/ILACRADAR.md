@@ -9,7 +9,8 @@ Anlik eczane stogu, ayirtma ve muadil onerisi servisi. Sahibi: Burak. Kod ve cal
 ```
 Vue (frontend) -> Gateway (Spring Boot, /api/ilacradar/**) -> IlacRadar servisi (:4003)
                                                                  |- REST adaptoru  (/stok, /ayirt, /ayirt/{kod}, /ayirt/{kod}/iptal, /muadil, /talep-haritasi,
-                                                                 |                   eczaci: /eczane/ayirtmalar, /ayirt/{kod}/onayla|reddet|teslim)
+                                                                 |                   eczaci: /eczane/ayirtmalar, /eczane/stok, /ayirt/{kod}/onayla|reddet|teslim,
+                                                                 |                   REST: /ayirtmalar, /haber-ver)
                                                                  |- SOAP adaptoru  (POST /soap, WSDL: GET /wsdl)
                                                                  |       \  her ikisi ayni is katmanini cagirir
                                                                  |- Is katmani     (src/is/radar.js, ortak hata turleri)
@@ -18,7 +19,7 @@ Vue (frontend) -> Gateway (Spring Boot, /api/ilacradar/**) -> IlacRadar servisi 
                                                                                       veya eczane servislerine SOAP, bkz. 7)
 ```
 
-- **Contract-first:** once WSDL, sonra kod. Islemler `StokSorgula`, `Ayirt`, `MuadilOner`, `AyirtmaDurum`, `AyirtmaIptal` (hasta tarafi) ve `AyirtmaOnayla`, `AyirtmaReddet`, `AyirtmaTeslimEt`, `EczaneAyirtmalari` (eczaci tarafi); listeler `complexType` (Eczane, Muadil), JSON string degil.
+- **Contract-first:** once WSDL, sonra kod. Islemler `StokSorgula`, `Ayirt`, `MuadilOner`, `AyirtmaDurum`, `AyirtmaIptal` (hasta tarafi) ve `AyirtmaOnayla`, `AyirtmaReddet`, `AyirtmaTeslimEt`, `EczaneAyirtmalari`, `EczaneStokOku`, `EczaneStokGuncelle` (eczaci tarafi); listeler `complexType` (Eczane, Muadil), JSON string degil.
 - **Iki binding, tek mantik:** SOAP ve REST adaptorleri yalniz donusum yapar; dogrulama, siralama ve ayirtma kurallari tek yerde (`src/is/radar.js`). Hata eslemesi ortak hata turlerinden: SOAP'ta `soap:Fault`, REST'te HTTP durum kodu.
 - **Gevsek bagimlilik:** servis baska servisin ic yapisina bagli degildir; gateway yalniz HTTP/SOAP kontratini gorur.
 - **Durumsuzluk:** istekler arasi durum bellekte tutulmaz; ayirtma ve talep verisi veritabanindadir, kullanilabilir stok her sorguda turetilir (bkz. 4). Zamanlayici yoktur: suresi dolan ayirtmalar bir sonraki ayirtma/durum/iptal isteginde `SURESI_DOLDU` yapilir.
@@ -59,18 +60,20 @@ Tek kaynak gecis tablosu (`src/is/radar.js`): `AyirtmaOnayla` yalniz `BEKLIYOR`;
 | Adim | Durum |
 |---|---|
 | Hasta `StokSorgula` ile eczaneleri gorur, yoksa `MuadilOner` ile ayni etken maddeli ilacin stokunu arar | **Aktif** |
-| `Ayirt`: hasta oturumdaki kullanicidan turetilir (bkz. 5); tek transaction'da stok kontrol edilir (kilitli), ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` olarak yazilir, bitis = baslangic + 60 dk (veritabani saati) | **Aktif** |
+| `Ayirt`: hasta oturumdaki kullanicidan turetilir (bkz. 5); tek transaction'da stok kontrol edilir (kilitli), ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` olarak yazilir, bitis = baslangic + 60 dk (veritabani saati). Istege bagli `receteKalemId` verilirse kalem hastaya, barkoda ve etkin receteye aitse `ReceteKalemId` yazilir | **Aktif** |
 | `AyirtmaDurum`: durum ve kalan dakika; suresi dolmussa `SURESI_DOLDU` | **Aktif** |
 | `AyirtmaIptal`: yalniz `BEKLIYOR`/`ONAYLANDI` ayirtma `IPTAL` olur, stok serbest kalir | **Aktif** |
-| Sure dolumu (`SURESI_DOLDU`): ayirtma/durum/iptal isteklerinde toplu `UPDATE` ile | **Aktif** |
+| `GET /ayirtmalar`: hastanin son 30 gundeki ayirtmalari, en yeni ustte; suresi dolanlar bu istekte kapatilir. Yanitta `ilacAd` ve `eczaneAd` vardir. Yalniz REST | **Aktif** |
+| Sure dolumu (`SURESI_DOLDU`): ayirtma/durum/iptal/liste isteklerinde toplu `UPDATE` ile | **Aktif** |
 | `EczaneAyirtmalari`: eczacinin aktif calistigi eczanenin acik (`BEKLIYOR`/`ONAYLANDI`, suresi dolmamis) ayirtmalari, bitise gore artan (bkz. 5, eczaci yetkisi) | **Aktif** |
 | `AyirtmaOnayla`: eczaci `BEKLIYOR` ayirtmayi `ONAYLANDI` yapar | **Aktif** |
 | `AyirtmaReddet`: eczaci `BEKLIYOR`/`ONAYLANDI` ayirtmayi `IPTAL` yapar, stok serbest kalir | **Aktif** |
 | `AyirtmaTeslimEt`: eczaci `ONAYLANDI` ayirtmayi `TESLIM_EDILDI` yapar. Ayirtma bir `ReceteKalemId`'ye bagliysa hastanin stok defterine `ALIM` hareketi `dbo.sp_IlacStokHareketKaydet` ile ayni transaction'da yazilir; bagli degilse yalniz durum degisir | **Aktif** |
+| `EczaneStokOku` / `EczaneStokGuncelle`: eczaci kendi eczanesinin fiziksel stogunu okur ve yazar. Merkezi `EczaneStok` tablosu yoktur; yerel JSON veya eczane SOAP `StokGuncelle` kullanilir. Hasta stok sorgusunda yeni adedi gorur; stok gelince `haber-ver` kayitlari bildirilir | **Aktif** |
 
-Suresi dolmus ayirtma onaylanamaz, reddedilemez ve teslim edilemez (`SURESI_DOLDU` sayilir, 409). `ReceteKalemId` su an `Ayirt` ile doldurulmaz (istek kontratinda yok); bu alan baska bir akis tarafindan baglanirsa teslim stok hareketini yazar. Bagli olmayan ayirtmanin tesliminde hareket yazilmaz ve `stokHareketiYazildi` `false` doner.
+Suresi dolmus ayirtma onaylanamaz, reddedilemez ve teslim edilemez (`SURESI_DOLDU` sayilir, 409). `Ayirt` isteginde istege bagli `receteKalemId` vardir. Kalem hastaya, barkoda ve etkin receteye (`AktifMi = 1`, bitis tarihi bugun veya sonrasi) aitse `dbo.IlacAyirtma.ReceteKalemId` yazilir. Kalem verilmezse alan bos kalir; mevcut davranis surer. Uyumsuz kalem `400 GECERSIZ_ISTEK` (bicim) veya `409 RECETE_KALEM_UYUMSUZ` doner. Bagli teslimde hastanin stok defterine `ALIM` yazilir ve `stokHareketiYazildi` `true` olur; bagli olmayan teslimde hareket yazilmaz ve `false` doner.
 
-**Bilinen sinir:** eczane stogunun sahibi eczane servisidir (bkz. 2). Teslimden sonra ayirtma aktif sayilmadigi icin kullanilabilir stok formulunde dusulmez; eczanenin kendi stok dosyasi/servisi teslim edilen adedi dusmedikce stok sorgusu o adedi yeniden gosterir. Teslimin eczane servisine bildirilmesi **Planned**.
+Teslimden sonra eczane stok kaynagindan teslim edilen adet dusulur: yerel kaynak `data/stoklar.json`, uzak kaynak eczane SOAP `StokDus`. Ayirtma teslim edilince aktif sayilmadigi icin kullanilabilir stok formulunde ayrica dusulmez.
 
 Kullanilabilir stok = eczane stogu - aktif ayirtmalarin (`BEKLIYOR`/`ONAYLANDI`, suresi dolmamis) toplam adedi. Ayirtmalar ve stok kontrolu ayni transaction'da `UPDLOCK, HOLDLOCK` ile kilitlendigi icin es zamanli istekler stogu asamaz. Ayirtma islemleri oturumdaki kullanicinin kendi hastasi veya yetkili yakini oldugu hasta adina yapilir (bkz. 5); ayirtma cozumlenen hastaya ait degilse `AYIRTMA_BULUNAMADI` doner.
 
@@ -90,7 +93,7 @@ Hata durumlari: gecersiz barkod/istek (400, `soap:Client`), kimlik yok (401), ye
 
 **Karsilanamayan talep:** `StokSorgula` istegine istege bagli `ilce` verilmisse, ildeki **tum eczanelere ulasilmissa** ve hicbirinde kullanilabilir stok yoksa `dbo.IlacTalep`'e `Durum='KARSILANAMADI'`, `KaynakServis='ILACRADAR'` satiri yazilir (`IlacTalep.Ilce` NOT NULL oldugu icin ilce verilmezse kayit yazilmaz; deger uydurulmaz). Il/ilce eczane katalogundaki yazimiyla saklanir (Istanbul / İstanbul tek satirda toplanir). Ildeki eczanelerden **biri bile** ulasilamazsa (zaman asimi, kapali servis, bozuk yanit) talep kaydedilmez: o eczanenin stogu bilinmedigi icin "karsilanamadi" bilgisi kesin degildir. Talep yazilamazsa arama basarili doner, hata loglanir. `MuadilOner` talep yazmaz.
 
-**Talep haritasi:** `GET /talep-haritasi?il=&ilce=` gorunumu okur (il verilmezse en fazla 500 satir, karsilanmayan sayisina gore azalan). Yalniz REST sunulur (**Aktif**): harita on yuz icin bir okuma modelidir, bu nedenle SOAP kontratinda karsiligi bilerek yoktur.
+**Talep haritasi:** `GET /talep-haritasi?il=&ilce=` gorunumu okur (il verilmezse en fazla 500 satir, karsilanmayan sayisina gore azalan). Her satirda, o il/ilcedeki konumlu eczanelerin `dbo.Eczane` ortalama konumu `merkezEnlem`/`merkezBoylam` olarak gelir (parametreli sorgu, yeni veri yok); eczanesi olmayan ilcede alanlar yoktur. Yalniz REST sunulur (**Aktif**): harita on yuz icin bir okuma modelidir, bu nedenle SOAP kontratinda karsiligi bilerek yoktur.
 
 Il/ilce karsilastirmasi `Latin1_General_100_CI_AI` collation'iyla yapilir: buyuk-kucuk harf ve Turkce karakter farki yok sayilir (`Istanbul` = `İstanbul`).
 
@@ -127,7 +130,7 @@ Ayirtma hasta adina yapilan bir islemdir; bu yuzden hasta istemcinin gonderdigi 
 | Rol (erken kontrol) | `X-Kullanici-Rol = ECZACI` | `403 YETKISIZ_ISLEM` |
 | Asil karar | `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayirtmanin EczaneId'si) = 1`: kullanici aktif ve `ECZACI` rolunde, `dbo.EczaneCalisan`'da o eczane icin `AktifMi = 1` kaydi var | `403 YETKISIZ_ISLEM` |
 
-Pasif (gecmis) `EczaneCalisan` kaydi yetki vermez; `ADMIN` dahil diger roller `0` alir. Ayni eczanenin her aktif eczacisi islem yapabilir. Servis `EczaneCalisan` tablosunu dogrudan sorgulamaz, karari fonksiyon verir (is kurali veritabanindadir). Ayirtma yoksa `404 AYIRTMA_BULUNAMADI`. `EczaneAyirtmalari` ayni fonksiyonu satir bazinda uygular; yetkili eczane yoksa liste bos doner. Yanittaki `hastaId`, teslimde kimlik dogrulamak icindir.
+Pasif (gecmis) `EczaneCalisan` kaydi yetki vermez; `ADMIN` dahil diger roller `0` alir. Ayni eczanenin her aktif eczacisi islem yapabilir. Servis `EczaneCalisan` tablosunu dogrudan sorgulamaz, karari fonksiyon verir (is kurali veritabanindadir). Ayirtma yoksa `404 AYIRTMA_BULUNAMADI`. `EczaneAyirtmalari` ayni fonksiyonu satir bazinda uygular; yetkili eczane yoksa liste bos doner. Yanittaki `hastaId`, teslimde kimlik dogrulamak icindir; `hastaAdSoyad` kuyrukta gosterilir.
 
 Gerekce: ayirtma, hastanin adina eczaneden ilac ayirmaktir; bu, yakin servisindeki "hastaya ilac ekleme" yetkisinin (`ilacEkler`) en yakin karsiligidir. Dozu "icti" isaretleme (`OnayYetkisiVarMi`) ve yakin yonetimi (`YakinYonetimYetkisiVarMi`) ayirtmayla ilgisizdir. Durum sorgusu salt okuma oldugu icin hasta verisini gorebilen herkese aciktir. Yalniz iliski satiri olan ama ilac ekleme bayragi kapali bir yakin ayirtma acamaz/iptal edemez (`403`), durumunu gorebilir.
 
@@ -194,7 +197,7 @@ Girisin yaniti `hastaId` icermez ve gerekmez: IlacRadar hastayi gateway'in ekled
 
 Asagida `G=http://localhost:8090` ve `H="Authorization: Bearer $TOKEN"` kullanilmistir. Glifor barkodu `8699569090717`'dir (TITCK listesiyle uyumlu; `database/08_ornek_veri.sql`).
 
-**Stok sorgula** (`200`): ildeki eczaneler, stoku olanlar once; `enlem`/`boylam` verilirse `mesafeKm` dolar.
+**Stok sorgula** (`200`): ildeki eczaneler, stoku olanlar once; `enlem`/`boylam` verilirse `mesafeKm` dolar. Her eczane kaydinda katalogda varsa eczanenin kendi `enlem`/`boylam` alani da gelir (harita icin; istek parametrelerinden bagimsizdir).
 
 ```bash
 curl -s -H "$H" "$G/api/ilacradar/stok?barkod=8699569090717&il=Ankara&enlem=39.92&boylam=32.85"
@@ -230,14 +233,14 @@ curl -s -H "$H" "$G/api/ilacradar/talep-haritasi?il=Istanbul"
 ```
 
 ```json
-{"talepler":[{"il":"...","ilce":"...","ilacId":1,"ilacAd":"Glifor 1000 mg","etkenMadde":"Metformin","talepSayisi":1,"karsilanmayanSayisi":1,"sonTalepZamani":"2026-12-22T12:23:46Z"}]}
+{"talepler":[{"il":"...","ilce":"...","ilacId":1,"ilacAd":"Glifor 1000 mg","etkenMadde":"Metformin","talepSayisi":1,"karsilanmayanSayisi":1,"sonTalepZamani":"2026-12-22T12:23:46Z","merkezEnlem":40.9869,"merkezBoylam":29.0256}]}
 ```
 
-**Ayirt** (`201`): ayirtma `BEKLIYOR` durumunda, 60 dk gecerli. `hastaId` verilmezse kullanicinin kendi hastasi adina acilir; asagidaki ornek `hastaId` olmadan calisir.
+**Ayirt** (`201`): ayirtma `BEKLIYOR` durumunda, 60 dk gecerli. `hastaId` verilmezse kullanicinin kendi hastasi adina acilir; asagidaki ornek `hastaId` olmadan calisir. Istege bagli `receteKalemId` verilirse kalem hastaya ve barkoda ait olmalidir.
 
 ```bash
 curl -s -H "$H" -X POST "$G/api/ilacradar/ayirt" -H "Content-Type: application/json" \
-  -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","adet":1}'
+  -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","adet":1,"receteKalemId":1}'
 ```
 
 ```json
@@ -278,7 +281,7 @@ curl -s -H "$H" -X POST "$G/api/ilacradar/ayirt" -H "Content-Type: application/j
   -d '{"barkod":"8699514010103","eczaneKodu":"ECZ-45-001","adet":1}'        # 201, AYR-86739BEE BEKLIYOR
 curl -s -H "Authorization: Bearer $E" "$G/api/ilacradar/eczane/ayirtmalar"   # 200
 # {"ayirtmalar":[{"ayirtmaKodu":"AYR-86739BEE","durum":"BEKLIYOR","eczaneKodu":"ECZ-45-001","barkod":"8699514010103",
-#   "ilacAd":"Parol 500 mg","adet":1,"hastaId":1,"baslangicZamani":"...","bitisZamani":"...","kalanDakika":60}]}
+#   "ilacAd":"Parol 500 mg","adet":1,"hastaId":1,"hastaAdSoyad":"Ayşe Yılmaz","baslangicZamani":"...","bitisZamani":"...","kalanDakika":60}]}
 curl -s -H "Authorization: Bearer $E" -X POST "$G/api/ilacradar/ayirt/AYR-86739BEE/teslim"   # 409 AYIRTMA_DURUMU_UYGUN_DEGIL (once onay)
 curl -s -H "Authorization: Bearer $E" -X POST "$G/api/ilacradar/ayirt/AYR-86739BEE/onayla"   # {"ayirtmaKodu":"AYR-86739BEE","durum":"ONAYLANDI"}
 curl -s -H "Authorization: Bearer $E" -X POST "$G/api/ilacradar/ayirt/AYR-86739BEE/teslim"   # {"ayirtmaKodu":"AYR-86739BEE","durum":"TESLIM_EDILDI","stokHareketiYazildi":false}
@@ -295,7 +298,7 @@ Baska eczanenin (`ECZ-45-002`) ayirtmasi icin hem `eczaci@eilac.local` (orada ya
 |---|---|---|
 | `GET /api/ilacradar/wsdl` | `200` (herkese acik) | `200` |
 | `GET /api/ilacradar/saglik` | `200` (herkese acik) | `200` |
-| `/api/ilacradar/stok`, `/muadil`, `/talep-haritasi`, `/ayirt`, `/ayirt/{kod}`, `/ayirt/{kod}/iptal`, `/eczane/ayirtmalar`, `/ayirt/{kod}/onayla`, `/reddet`, `/teslim`, `/soap` | `401` | `200`/`201` (eczaci uclari yalniz ECZACI rolune, aksi `403`) |
+| `/api/ilacradar/stok`, `/muadil`, `/talep-haritasi`, `/ayirt`, `/ayirtmalar`, `/haber-ver`, `/ayirt/{kod}`, `/ayirt/{kod}/iptal`, `/eczane/ayirtmalar`, `/eczane/stok`, `/ayirt/{kod}/onayla`, `/reddet`, `/teslim`, `/soap` | `401` | `200`/`201` (eczaci uclari yalniz ECZACI rolune, aksi `403`) |
 | Bozuk/yanlis token | `401` | - |
 
 Hata yanitlari servisin JSON formatindadir (`kod`, `mesaj`, `requestId`): ornegin gecersiz barkod `400` (`GECERSIZ_BARKOD`), yetersiz stok `409` (`STOK_YOK`), hedef eczane servisine ulasilamayan ayirtma `503` (`ECZANE_ERISILEMEZ`), baska hasta adina yetkisiz islem `403` (`YETKISIZ_ISLEM`). Olmayan hasta icin `404` (`HASTA_BULUNAMADI`) yalniz her hasta adina islem yapabilen `ADMIN`'e doner; digerleri `403` alir.
@@ -331,7 +334,7 @@ Stok verisinin sahibi eczane oldugu icin (bkz. 2) her eczane ayri bir SOAP stok 
 ```
 
 Kontratlar (contract-first):
-- Eczane stok servisi: `services/ilac-radar/wsdl/eczane-stok.wsdl` (`StokSorgula(barkod) -> adet`, hata `EczaneStokHata`).
+- Eczane stok servisi: `services/ilac-radar/wsdl/eczane-stok.wsdl` (`StokSorgula(barkod) -> adet`, `StokDus`, `StokGuncelle`; hata `EczaneStokHata`).
 - Kayit defteri: `services/ilac-radar/openapi/kayit-defteri.yaml` (`POST /yayinla`, `POST /canlilik`, `POST /kaldir`, `GET /bul`).
 
 Akis:
@@ -364,11 +367,8 @@ Kayit defteri (4100), dokuz eczane servisi (4101-4103 Istanbul/Ankara/Izmir; 410
 
 Canli deneme (gateway uzerinden, Ayse'nin JWT'siyle): `GET /api/ilacradar/stok?barkod=8699525095015&il=Istanbul` Moda Eczanesi icin `adet: 6` doner; `ECZ-34-001` servisi kapatilinca Istanbul sonucu bos doner ve broker logunda `eczane_atlandi` gorulur, Izmir etkilenmez; ayni eczaneye `POST /ayirt` `503 ECZANE_ERISILEMEZ` verir. Kayit kapanan servis icin ~15 sn sonra (sure dolumu) kayit defterinden de duser.
 
-## 8) Planned: ek kapsam
+## 8) Broker eczane onerisi
 
-Asagidakiler henuz yazilmadi (ayirtma, iptal, eczaci onayi/red/teslim, sure dolumu, karsilanmayan talep, talep haritasi ve dagitik stok sorgusu **Aktif**, bkz. 3, 4 ve 7):
+Broker ildeki tum eczanelere sorar (stok eczanenin kendi kaynagindadir). Stok > 0 adaylar `eczaneSirala` ile siralanir: konum varsa mesafe, sonra nobet, sonra guven skoru. Listedeki ilk uygun eczane `onerilenMi: true` ile isaretlenir. Kullanici listeden baska eczane secebilir; oneri ayirtmayi kilitlemez. Kayit defteri konum bilgisi tasimaz; uzaklik katalogdan (`dbo.Eczane`) gelir. **Aktif.**
 
-- **Broker'da uzaklik/nobet/guven ile eczane secimi:** broker bugun il'deki tum eczanelere sorar ve `eczaneSirala` ile siralar; kayit defteri konum bilgisi tasimaz, uzaklik katalogdan (`dbo.Eczane`) gelir.
-- **Teslimin eczane stokuna yansimasi:** teslim edilen adet eczane servisinin stogundan dusulmez (bkz. 3, bilinen sinir). Eczane servisine bildirim kontrati henuz yok.
-- **`ReceteKalemId` baglama:** `Ayirt` istegi recete kalemi almaz; teslimde stok defteri hareketi yalniz kalem baska bir akisla baglanmissa yazilir.
-- **"Gelince haber ver"** (`dbo.StokHaberVer`): stok gelince hastaya bildirim.
+`ReceteKalemId` baglama da **Aktif**'tir (bkz. 3).

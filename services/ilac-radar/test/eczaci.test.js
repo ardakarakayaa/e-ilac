@@ -40,6 +40,8 @@ describe('Eczaci onayi ve teslim', () => {
       assert.deepEqual(sonuc.govde, { ayirtmaKodu: kod, durum: 'TESLIM_EDILDI', stokHareketiYazildi: false })
       // hasta kendi ayirtmasinin son durumunu gorur
       assert.equal((await cagir('GET', `/ayirt/${kod}`, AYSE, 'HASTA')).govde.durum, 'TESLIM_EDILDI')
+      const stok = await cagir('GET', `/stok?barkod=${DELIX}&il=Manisa`, null)
+      assert.equal(stok.govde.eczaneler.find((e) => e.eczaneKodu === 'ECZ-45-001').adet, 3)
     })
 
     it('ayni eczanedeki ikinci eczaci da islem yapabilir', async () => {
@@ -70,7 +72,7 @@ describe('Eczaci onayi ve teslim', () => {
       const { durum, govde } = await eczaci('GET', '/eczane/ayirtmalar')
       assert.equal(durum, 200)
       assert.deepEqual(govde.ayirtmalar.map((a) => a.ayirtmaKodu).sort(), [acik, onayli].sort())
-      assert.equal(govde.ayirtmalar.every((a) => a.eczaneKodu === 'ECZ-45-001' && a.barkod === DELIX && a.ilacAd === 'Delix 5 mg'), true)
+      assert.equal(govde.ayirtmalar.every((a) => a.eczaneKodu === 'ECZ-45-001' && a.barkod === DELIX && a.ilacAd === 'Delix 5 mg' && a.hastaAdSoyad === 'Ayşe Yılmaz'), true)
       assert.equal(govde.ayirtmalar.find((a) => a.ayirtmaKodu === onayli).durum, 'ONAYLANDI')
       assert.equal(govde.ayirtmalar.some((a) => a.ayirtmaKodu === baska), false)
     })
@@ -235,6 +237,7 @@ describe('Eczaci onayi ve teslim', () => {
       assert.match(liste.xml, /<ayirtmalar><ayirtma>/)
       assert.equal(etiket(liste.xml, 'ayirtmaKodu'), kod)
       assert.equal(etiket(liste.xml, 'ilacAd'), 'Delix 5 mg')
+      assert.equal(etiket(liste.xml, 'hastaAdSoyad'), 'Ayşe Yılmaz')
       const onay = await soap('AyirtmaOnayla', { ayirtmaKodu: kod })
       assert.equal(onay.durum, 200)
       assert.equal(etiket(onay.xml, 'durum'), 'ONAYLANDI')
@@ -264,10 +267,52 @@ describe('Eczaci onayi ve teslim', () => {
 
   it('WSDL eczaci islemlerini yayinlar', async () => {
     const wsdl = await (await fetch(`${s.taban}/wsdl`)).text()
-    for (const islem of ['AyirtmaOnayla', 'AyirtmaReddet', 'AyirtmaTeslimEt', 'EczaneAyirtmalari']) {
+    for (const islem of ['AyirtmaOnayla', 'AyirtmaReddet', 'AyirtmaTeslimEt', 'EczaneAyirtmalari', 'EczaneStokOku', 'EczaneStokGuncelle']) {
       assert.match(wsdl, new RegExp(`<operation name="${islem}">`))
       assert.match(wsdl, new RegExp(`<xsd:element name="${islem}Response">`))
     }
+  })
+})
+
+describe('Eczaci stok guncelleme', () => {
+  let s
+  beforeEach(async () => { s = await sunucuBaslat() })
+  afterEach(() => s.kapat())
+
+  const cagir = async (metot, yol, kimlik, rol, govde) => {
+    const yanit = await fetch(`${s.taban}${yol}`, {
+      method: metot,
+      headers: { ...kimlikBasligi(kimlik, rol), ...(govde ? { 'Content-Type': 'application/json' } : {}) },
+      body: govde ? JSON.stringify(govde) : undefined,
+    })
+    return { durum: yanit.status, govde: await yanit.json() }
+  }
+
+  it('eczaci adedi yazar; hasta stok sorgusunda yeni adedi gorur', async () => {
+    const once = await cagir('GET', `/eczane/stok?barkod=${GLIFOR}`, ECZACI1, 'ECZACI')
+    assert.equal(once.durum, 200)
+    assert.equal(once.govde.eczaneKodu, 'ECZ-45-001')
+    assert.equal(once.govde.adet, 0)
+    const yaz = await cagir('POST', '/eczane/stok', ECZACI1, 'ECZACI', { barkod: GLIFOR, adet: 5 })
+    assert.equal(yaz.durum, 200)
+    assert.deepEqual(yaz.govde, { eczaneKodu: 'ECZ-45-001', barkod: GLIFOR, adet: 5 })
+    const hasta = await cagir('GET', `/stok?barkod=${GLIFOR}&il=Manisa`, null)
+    assert.equal(hasta.govde.eczaneler.find((e) => e.eczaneKodu === 'ECZ-45-001').adet, 5)
+  })
+
+  it('hasta stok yazamaz; baska eczane 403', async () => {
+    const hasta = await cagir('POST', '/eczane/stok', AYSE, 'HASTA', { barkod: GLIFOR, adet: 3 })
+    assert.equal(hasta.durum, 403)
+    const baska = await cagir('POST', '/eczane/stok', ECZACI1, 'ECZACI', { barkod: GLIFOR, adet: 3, eczaneKodu: 'ECZ-45-002' })
+    assert.equal(baska.durum, 403)
+  })
+
+  it('SOAP EczaneStokGuncelle ayni adedi yazar', async () => {
+    const yanit = await soapCagir(s.taban, 'EczaneStokGuncelle', { barkod: GLIFOR, adet: 2 }, ECZACI1, 'ECZACI')
+    assert.equal(yanit.durum, 200)
+    assert.equal(etiket(yanit.xml, 'adet'), '2')
+    const oku = await soapCagir(s.taban, 'EczaneStokOku', { barkod: GLIFOR }, ECZACI1, 'ECZACI')
+    assert.equal(etiket(oku.xml, 'adet'), '2')
   })
 })
 

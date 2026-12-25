@@ -49,3 +49,4 @@ npm run db:guncelle
 - Gelistirme kurallari: `CONTRIBUTING.md`
 - Gelistirme ortami kurulumu: `docs/KURULUM.md`
 - Servis rehberi (ortak kurallar): `docs/SERVIS_REHBERI.md`
+- Kalan is akislari ve devam noktasi: `docs/IS_AKISLARI.md`

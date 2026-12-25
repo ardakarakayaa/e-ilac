@@ -9,6 +9,8 @@ import { GLIFOR, GLUKOFEN } from './yardimci.js'
 const AD_ALANI = 'http://eilac.local/eczanestok'
 const zarf = (govde) => `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>${govde}</soap:Body></soap:Envelope>`
 const stokIstegi = (barkod) => zarf(`<StokSorgula xmlns="${AD_ALANI}"><barkod>${barkod}</barkod></StokSorgula>`)
+const dusIstegi = (barkod, adet) => zarf(`<StokDus xmlns="${AD_ALANI}"><barkod>${barkod}</barkod><adet>${adet}</adet></StokDus>`)
+const guncelleIstegi = (barkod, adet) => zarf(`<StokGuncelle xmlns="${AD_ALANI}"><barkod>${barkod}</barkod><adet>${adet}</adet></StokGuncelle>`)
 const etiket = (xml, ad) => xml.match(new RegExp(`<${ad}>([^<]*)</${ad}>`))?.[1]
 
 async function baslat(eczaneKodu, stokDosyasi) {
@@ -59,7 +61,9 @@ describe('Eczane stok servisi', () => {
   it('/wsdl kontrati, /saglik durumu doner; bilinmeyen uc 404, yanlis metot 405', async () => {
     const wsdl = await fetch(`${e.taban}/wsdl`)
     assert.equal(wsdl.status, 200)
-    assert.match(await wsdl.text(), /name="EczaneStok"/)
+    const wsdlMetni = await wsdl.text()
+    assert.match(wsdlMetni, /name="EczaneStok"/)
+    assert.match(wsdlMetni, /<operation name="StokGuncelle">/)
     const saglik = await fetch(`${e.taban}/saglik`)
     assert.equal(saglik.status, 200)
     assert.deepEqual(await saglik.json(), { durum: 'hazir', sahip: 'Burak', eczaneKodu: 'ECZ-34-001' })
@@ -96,6 +100,47 @@ describe('Eczane stok servisi: baslatma', () => {
       assert.equal(etiket(await (await soap(e.taban, stokIstegi(GLUKOFEN))).text(), 'adet'), '4')
       fs.writeFileSync(dosya, JSON.stringify({ 'ECZ-06-001': { [GLUKOFEN]: 7 } }))
       assert.equal(etiket(await (await soap(e.taban, stokIstegi(GLUKOFEN))).text(), 'adet'), '7')
+    } finally {
+      await e.kapat()
+      fs.rmSync(path.dirname(dosya), { recursive: true, force: true })
+    }
+  })
+
+  it('StokDus stogu azaltir; yetersiz stokta STOK_YOK doner', async () => {
+    const dosya = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'eczane-')), 'stok.json')
+    fs.writeFileSync(dosya, JSON.stringify({ 'ECZ-06-001': { [GLUKOFEN]: 4 } }))
+    const e = await baslat('ECZ-06-001', dosya)
+    try {
+      const dus = await soap(e.taban, dusIstegi(GLUKOFEN, 1))
+      const xml = await dus.text()
+      assert.equal(dus.status, 200)
+      assert.equal(etiket(xml, 'adet'), '3')
+      assert.equal(etiket(await (await soap(e.taban, stokIstegi(GLUKOFEN))).text(), 'adet'), '3')
+      const yok = await soap(e.taban, dusIstegi(GLUKOFEN, 10))
+      assert.equal(yok.status, 500)
+      assert.equal(etiket(await yok.text(), 'kod'), 'STOK_YOK')
+    } finally {
+      await e.kapat()
+      fs.rmSync(path.dirname(dosya), { recursive: true, force: true })
+    }
+  })
+
+  it('StokGuncelle fiziksel adedi yazar; gecersiz adet GECERSIZ_ISTEK doner', async () => {
+    const dosya = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'eczane-')), 'stok.json')
+    fs.writeFileSync(dosya, JSON.stringify({ 'ECZ-06-001': { [GLUKOFEN]: 4 } }))
+    const e = await baslat('ECZ-06-001', dosya)
+    try {
+      const guncelle = await soap(e.taban, guncelleIstegi(GLUKOFEN, 9))
+      const xml = await guncelle.text()
+      assert.equal(guncelle.status, 200)
+      assert.equal(etiket(xml, 'adet'), '9')
+      assert.equal(etiket(await (await soap(e.taban, stokIstegi(GLUKOFEN))).text(), 'adet'), '9')
+      const sifir = await soap(e.taban, guncelleIstegi(GLUKOFEN, 0))
+      assert.equal(sifir.status, 200)
+      assert.equal(etiket(await sifir.text(), 'adet'), '0')
+      const kotu = await soap(e.taban, guncelleIstegi(GLUKOFEN, -1))
+      assert.equal(kotu.status, 500)
+      assert.equal(etiket(await kotu.text(), 'kod'), 'GECERSIZ_ISTEK')
     } finally {
       await e.kapat()
       fs.rmSync(path.dirname(dosya), { recursive: true, force: true })

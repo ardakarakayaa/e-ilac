@@ -5,13 +5,20 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RadarHatasi } from '../src/is/hatalar.js'
-import { yerelKaynak } from '../src/veri/stokKaynagi.js'
+import { yerelKaynak, yerelStokYenile } from '../src/veri/stokKaynagi.js'
 
 const klasor = path.join(path.dirname(fileURLToPath(import.meta.url)), 'veri')
 const oku = (ad) => JSON.parse(fs.readFileSync(path.join(klasor, ad), 'utf8'))
 const ilaclar = oku('ilaclar.json').map((i, n) => ({ ...i, ilacId: n + 1 }))
 const eczaneler = oku('eczaneler.json')
 const HASTALAR = new Set([1, 2, 3]) // 08_ornek_veri.sql: Ayse, Elif, Deniz
+// 08_ornek_veri.sql: kalem 1 Glifor / Hasta 1, kalem 2 Delix / Hasta 1, kalem 3 Largopen / Hasta 3
+const KALEMLER = [
+  { receteKalemId: 1, hastaId: 1, ilacId: 1, barkod: '8699569090717', aktifMi: true, baslangicTarihi: '2026-01-01', bitisTarihi: '2027-12-31' },
+  { receteKalemId: 2, hastaId: 1, ilacId: 3, barkod: '8699540090019', aktifMi: true, baslangicTarihi: '2026-01-01', bitisTarihi: '2027-12-31' },
+  { receteKalemId: 3, hastaId: 3, ilacId: 6, barkod: '8699525010018', aktifMi: true, baslangicTarihi: '2026-01-01', bitisTarihi: '2027-12-31' },
+]
+const HASTA_AD = { 1: 'Ayşe Yılmaz', 2: 'Elif Demir', 3: 'Deniz Demir' }
 // 08_ornek_veri.sql: dbo.Hasta.KullaniciId -> HastaId (Ayse=2, Elif=5; Deniz'in hesabi yok)
 const KULLANICI_HASTA = new Map([[2, 1], [5, 2]])
 const ADMIN_KULLANICI = 1
@@ -20,8 +27,13 @@ const anahtar = (d) =>
   String(d).toLocaleLowerCase('tr-TR').replaceAll('ı', 'i').replaceAll('ş', 's').replaceAll('ğ', 'g').replaceAll('ü', 'u').replaceAll('ö', 'o').replaceAll('ç', 'c').trim()
 
 export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
+  process.env.RADAR_STOK_KALICI = '0'
+  yerelStokYenile()
   let ayirtmalar = []
   const talepler = []
+  const haberler = []
+  const bildirimler = []
+  let haberSayac = 0
   let sayac = 0
   let simdi = () => Date.now()
   let saglikli = true
@@ -52,11 +64,14 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
     ayirtmaKodu: a.ayirtmaKodu,
     durum: a.durum,
     eczaneKodu: a.eczaneKodu,
+    eczaneAd: eczaneler.find((e) => e.eczaneKodu === a.eczaneKodu)?.ad ?? a.eczaneKodu,
     barkod: a.barkod,
+    ilacAd: ilaclar.find((i) => i.barkod === a.barkod)?.ad ?? a.barkod,
     adet: a.adet,
     baslangicZamani: a.baslangic.toISOString().replace('.000Z', 'Z'),
     bitisZamani: a.bitis.toISOString().replace('.000Z', 'Z'),
     kalanDakika: aktif(a) ? Math.max(0, Math.floor((a.bitis.getTime() - simdi()) / 60000)) : 0,
+    ...(a.receteKalemId ? { receteKalemId: a.receteKalemId } : {}),
   })
 
   return {
@@ -98,6 +113,9 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
     async ilacBul(barkod) {
       return ilaclar.find((i) => i.barkod === barkod) ?? null
     },
+    async receteKalemBul(receteKalemId) {
+      return KALEMLER.find((k) => k.receteKalemId === receteKalemId) ?? null
+    },
     async muadilleriBul(ilacId) {
       const ilac = ilaclar.find((i) => i.ilacId === ilacId)
       return ilaclar.filter((i) => i.etkenMadde === ilac.etkenMadde && i.ilacId !== ilacId)
@@ -123,7 +141,7 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
       }
       return sonuc
     },
-    async ayirtmaOlustur({ barkod, eczaneKodu, adet, hastaId, sureDakika }) {
+    async ayirtmaOlustur({ barkod, eczaneKodu, adet, hastaId, receteKalemId, sureDakika }) {
       const eczaneStok = await kaynak.stok(eczaneKodu, barkod)
       dolanlariKapat()
       if (!HASTALAR.has(hastaId)) throw new RadarHatasi('HASTA_BULUNAMADI', `${hastaId} numarali hasta bulunamadi.`)
@@ -138,6 +156,7 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
         barkod,
         adet,
         hastaId,
+        receteKalemId,
         baslangic,
         bitis: new Date(baslangic.getTime() + sureDakika * 60000),
       }
@@ -169,7 +188,35 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
         stokHareketleri.push({ receteKalemId: a.receteKalemId, hareketTipi: 'ALIM', miktar: a.adet, eczaneKodu: a.eczaneKodu, ayirtmaKodu })
       }
       a.durum = yeniDurum
+      if (yeniDurum === 'TESLIM_EDILDI' && typeof kaynak.stokDus === 'function') {
+        try {
+          await kaynak.stokDus(a.eczaneKodu, a.barkod, a.adet)
+        } catch {
+          // Teslim tamam; stok bir sonraki sorguda uzlasilir.
+        }
+      }
       return { sonuc: 'TAMAM', durum: a.durum, stokHareketiYazildi: stokHareketli }
+    },
+    async hastaAyirtmalari(hastaId, { gun = 30 } = {}) {
+      dolanlariKapat()
+      const sinir = simdi() - gun * 24 * 3600 * 1000
+      return ayirtmalar
+        .map((a, sira) => ({ a, sira }))
+        .filter(({ a }) => a.hastaId === hastaId && a.baslangic.getTime() >= sinir)
+        .sort((x, y) => y.a.baslangic - x.a.baslangic || y.sira - x.sira)
+        .map(({ a }) => disaVer(a))
+    },
+    async eczaciEczaneleri(kullaniciId) {
+      return eczaneler.filter((e) => eczaciYetkisi(kullaniciId, e.eczaneKodu))
+    },
+    async eczaciEczaneYetkisiVarMi(kullaniciId, eczaneKodu) {
+      return eczaciYetkisi(kullaniciId, eczaneKodu)
+    },
+    async eczaneFizikselStok(eczaneKodu, barkod) {
+      return kaynak.stok(eczaneKodu, barkod)
+    },
+    async eczaneStokGuncelle(eczaneKodu, barkod, adet) {
+      return kaynak.stokGuncelle(eczaneKodu, barkod, adet)
     },
     async eczaneAyirtmalari(kullaniciId) {
       dolanlariKapat()
@@ -180,6 +227,7 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
           ...disaVer(a),
           ilacAd: ilaclar.find((i) => i.barkod === a.barkod).ad,
           hastaId: a.hastaId,
+          hastaAdSoyad: HASTA_AD[a.hastaId] ?? '',
         }))
     },
     async talepKaydet({ ilacId, il, ilce }) {
@@ -199,7 +247,12 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
         if (ilce && anahtar(t.ilce) !== anahtar(ilce)) continue
         const anah = `${t.il}|${t.ilce}|${t.ilacId}`
         const ilac = ilaclar.find((i) => i.ilacId === t.ilacId)
-        const g = gruplar.get(anah) ?? { il: t.il, ilce: t.ilce, ilacId: t.ilacId, ilacAd: ilac.ad, etkenMadde: ilac.etkenMadde, talepSayisi: 0, karsilanmayanSayisi: 0, sonTalepZamani: null }
+        const yakin = eczaneler.filter((e) => anahtar(e.il) === anahtar(t.il) && anahtar(e.ilce) === anahtar(t.ilce) && e.enlem != null && e.boylam != null)
+        const ort = (alan) => Math.round((yakin.reduce((top, e) => top + e[alan], 0) / yakin.length) * 1e6) / 1e6
+        const g = gruplar.get(anah) ?? {
+          il: t.il, ilce: t.ilce, ilacId: t.ilacId, ilacAd: ilac.ad, etkenMadde: ilac.etkenMadde, talepSayisi: 0, karsilanmayanSayisi: 0, sonTalepZamani: null,
+          ...(yakin.length ? { merkezEnlem: ort('enlem'), merkezBoylam: ort('boylam') } : {}),
+        }
         g.talepSayisi += 1
         g.karsilanmayanSayisi += 1
         g.sonTalepZamani = t.zaman.toISOString()
@@ -211,5 +264,42 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
     talepYazmayiBozGeriAl(deger) {
       hataFirlat = deger
     },
+    async haberVerKaydet({ kullaniciId, ilacId, il, ilce }) {
+      const mevcut = haberler.find((h) => h.kullaniciId === kullaniciId && h.ilacId === ilacId && h.durum === 'AKTIF')
+      if (mevcut) return { haberVerId: mevcut.haberVerId, durum: 'AKTIF', zatenVar: true }
+      haberSayac += 1
+      const kayit = { haberVerId: haberSayac, kullaniciId, ilacId, il, ilce: ilce ?? null, durum: 'AKTIF' }
+      haberler.push(kayit)
+      return { haberVerId: kayit.haberVerId, durum: 'AKTIF', zatenVar: false }
+    },
+    async haberVerListe(kullaniciId) {
+      return haberler
+        .filter((h) => h.kullaniciId === kullaniciId)
+        .map((h) => {
+          const ilac = ilaclar.find((i) => i.ilacId === h.ilacId)
+          return { haberVerId: h.haberVerId, durum: h.durum, il: h.il, ilce: h.ilce, barkod: ilac.barkod, ilacAd: ilac.ad }
+        })
+    },
+    async haberVerIptal(haberVerId, kullaniciId) {
+      const h = haberler.find((x) => x.haberVerId === haberVerId && x.kullaniciId === kullaniciId && x.durum === 'AKTIF')
+      if (!h) return null
+      h.durum = 'IPTAL'
+      return { haberVerId }
+    },
+    async haberVerStokGelince({ ilacId, il, ilce, eczaneler }) {
+      if (!eczaneler.some((e) => e.adet > 0)) return 0
+      let sayi = 0
+      for (const h of haberler) {
+        if (h.ilacId !== ilacId || h.durum !== 'AKTIF' || anahtar(h.il) !== anahtar(il)) continue
+        if (h.ilce && ilce && anahtar(h.ilce) !== anahtar(ilce)) continue
+        if (h.ilce && !ilce && !eczaneler.some((e) => e.adet > 0 && anahtar(e.ilce) === anahtar(h.ilce))) continue
+        h.durum = 'BILDIRILDI'
+        bildirimler.push({ kullaniciId: h.kullaniciId, tur: 'STOK', mesaj: `Takip ettiginiz ilac ${il} bolgesinde stokta gorunuyor.` })
+        sayi += 1
+      }
+      return sayi
+    },
+    haberler: () => haberler.map((h) => ({ ...h })),
+    bildirimler: () => bildirimler.map((b) => ({ ...b })),
   }
 }

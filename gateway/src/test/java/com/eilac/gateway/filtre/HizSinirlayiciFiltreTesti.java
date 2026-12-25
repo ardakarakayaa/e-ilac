@@ -18,7 +18,7 @@ import reactor.core.publisher.Mono;
 class HizSinirlayiciFiltreTesti {
 
     private final HizSinirlayiciFiltre filtre = new HizSinirlayiciFiltre(new EilacOzellikleri(
-            null, null, new EilacOzellikleri.RateLimit(true, 3), Map.of()));
+            null, null, new EilacOzellikleri.RateLimit(true, 3), null, Map.of()));
 
     private HttpStatus istek(String ip) {
         MockServerWebExchange ex = MockServerWebExchange.from(

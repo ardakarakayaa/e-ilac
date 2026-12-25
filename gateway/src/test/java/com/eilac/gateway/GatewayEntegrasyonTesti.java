@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.given;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -385,6 +386,28 @@ class GatewayEntegrasyonTesti {
                 .expectHeader().valueEquals("X-Servis", "ilacradar")
                 .expectBody(String.class)
                 .isEqualTo("yol=/stok;kullanici=4;rol=HASTA;korelasyon=true;auth=true");
+    }
+
+    @Test
+    void corsCapacitorKokenleriniKabulEder() {
+        for (String koken : List.of(
+                "http://localhost:5173",
+                "capacitor://localhost",
+                "https://localhost",
+                "http://localhost")) {
+            istemci.options().uri("/api/auth/giris")
+                    .header("Origin", koken)
+                    .header("Access-Control-Request-Method", "POST")
+                    .header("Access-Control-Request-Headers", "content-type")
+                    .exchange()
+                    .expectStatus().isOk()
+                    .expectHeader().valueEquals("Access-Control-Allow-Origin", koken);
+        }
+        istemci.options().uri("/api/auth/giris")
+                .header("Origin", "https://evil.example")
+                .header("Access-Control-Request-Method", "POST")
+                .exchange()
+                .expectHeader().doesNotExist("Access-Control-Allow-Origin");
     }
 
     @Test

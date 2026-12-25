@@ -15,15 +15,26 @@ public record EilacOzellikleri(
         Jwt jwt,
         Cors cors,
         RateLimit rateLimit,
+        CagriLog cagriLog,
         Map<String, Servis> servisler) {
 
     public record Jwt(String secret, @DefaultValue("120") long sureDakika, @DefaultValue("e-ilac-gateway") String issuer) {
     }
 
-    public record Cors(@DefaultValue("http://localhost:5173") List<String> izinliOriginler) {
+    public record Cors(
+            @DefaultValue({
+                    "http://localhost:5173",
+                    "capacitor://localhost",
+                    "https://localhost",
+                    "http://localhost"
+            }) List<String> izinliOriginler) {
     }
 
     public record RateLimit(@DefaultValue("true") boolean aktif, @DefaultValue("120") int dakikaBasina) {
+    }
+
+    /** Gateway isteklerinin dbo.ServisCagriLog kaydı. Test profilinde kapatılır. */
+    public record CagriLog(@DefaultValue("true") boolean aktif) {
     }
 
     /**

@@ -3,7 +3,7 @@ import { ref, onMounted } from 'vue'
 import Kart from '../components/Kart.vue'
 import Rozet from '../components/Rozet.vue'
 import Ikon from '../components/Ikon.vue'
-import { apiGet, aktifKullanici, oturumVar } from '../api/istemci'
+import { apiGet, aktifKullanici, bugunYerel, oturumVar } from '../api/istemci'
 import { randevulariGetir } from '../api/randevu'
 import { bugunkuDozlar } from '../api/doz'
 import { bildirimler, vitaller } from '../api/takip'
@@ -15,19 +15,24 @@ const siradakiRandevu = ref(null)
 const siradakiDoz = ref(null)
 const okunmamis = ref(0)
 const sonVital = ref(null)
+const ornekNotu = ref('')
+const yuklemeHatasi = ref('')
 
 onMounted(async () => {
   try {
-    gatewayDurum.value = (await apiGet('/api/health')).durum
+    const s = await apiGet('/api/health')
+    gatewayDurum.value = s.durum === 'DEGRADED' ? 'kısmen çalışıyor' : (s.durum || 'UP')
   } catch {
     gatewayDurum.value = 'bağlanılamadı'
   }
-  const bugun = new Date().toISOString().slice(0, 10)
+  const bugun = bugunYerel()
   const [r, d] = await Promise.all([randevulariGetir(), bugunkuDozlar()])
-  siradakiRandevu.value = r.liste
+  if (r.kaynak === 'ornek' || d.kaynak === 'ornek') ornekNotu.value = 'Örnek veri gösteriliyor (giriş yapılmadı).'
+  if (r.kaynak === 'hata' || d.kaynak === 'hata') yuklemeHatasi.value = r.neden || d.neden || 'Veriler alınamadı.'
+  siradakiRandevu.value = (r.liste ?? [])
     .filter((x) => !['GECTI', 'IPTAL', 'TAMAMLANDI'].includes(x.durum) && x.tarih.slice(0, 10) >= bugun)
     .sort((a, b) => a.tarih.localeCompare(b.tarih))[0] ?? null
-  siradakiDoz.value = d.liste.find((x) => x.durum === 'BEKLIYOR') ?? null
+  siradakiDoz.value = (d.liste ?? []).find((x) => x.durum === 'BEKLIYOR') ?? null
   if (!oturumVar()) return
   try {
     const kutu = await bildirimler(true)
@@ -46,6 +51,9 @@ onMounted(async () => {
     <p class="mt-1 text-xl font-semibold">Bugün sağlığın için neler var?</p>
     <p class="mt-3 text-xs opacity-80">Sunucu: {{ gatewayDurum }}</p>
   </div>
+
+  <p v-if="ornekNotu" class="rounded-xl bg-uyari-acik px-4 py-2 text-sm text-uyari">{{ ornekNotu }}</p>
+  <p v-if="yuklemeHatasi" class="text-sm text-hata">{{ yuklemeHatasi }}</p>
 
   <Kart v-if="siradakiDoz" baslik="Sıradaki ilaç">
     <RouterLink to="/takvim" class="flex items-center gap-3">

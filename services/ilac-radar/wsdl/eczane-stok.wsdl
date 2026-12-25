@@ -4,9 +4,12 @@
   Her eczane bu kontrati uygulayan ayri bir servis calistirir ve yalniz kendi stokunu sunar.
   Servisler kendini kayit defterine (services/ilac-radar/openapi/kayit-defteri.yaml) yayinlar;
   broker (IlacRadar) eczaneyi kayit defterinden bulur ve bu kontrat uzerinden baglanir.
-  Islem: StokSorgula(barkod) -> adet. Eczanede kaydi olmayan barkod icin adet 0 doner.
+  Islemler: StokSorgula(barkod) -> adet; StokDus(barkod, adet) -> kalan adet;
+  StokGuncelle(barkod, adet) -> yeni adet (eczacinin yazdigi fiziksel stok).
+  Eczanede kaydi olmayan barkod icin StokSorgula adet 0 doner. StokDus yetersiz stokta STOK_YOK verir.
+  StokGuncelle adedi 0 veya daha buyuk tam sayi olarak yazar; merkezi EczaneStok tablosu yoktur.
   Hatalar soap:Fault olarak doner; detail icinde EczaneStokHata elemani bulunur.
-  Hata kodlari: GECERSIZ_ISTEK, GECERSIZ_BARKOD, SUNUCU_HATASI.
+  Hata kodlari: GECERSIZ_ISTEK, GECERSIZ_BARKOD, STOK_YOK, SUNUCU_HATASI.
   Barkod 8-14 haneli rakamlardan olusur (dbo.Ilac CK_Ilac_Barkod); eczaneKodu ECZ-xx-xxx bicimindedir.
 -->
 <definitions name="EczaneStok"
@@ -34,6 +37,42 @@
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
+      <xsd:element name="StokDus">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="barkod" type="xsd:string"/>
+            <xsd:element name="adet" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="StokDusResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="eczaneKodu" type="xsd:string"/>
+            <xsd:element name="barkod" type="xsd:string"/>
+            <xsd:element name="adet" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <!-- StokGuncelle: eczane kendi fiziksel stogunu yazar. adet 0 veya daha buyuk tam sayidir.
+           Broker eczaci yetkisini ayri denetler; bu servis yalniz kendi kaydini gunceller. -->
+      <xsd:element name="StokGuncelle">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="barkod" type="xsd:string"/>
+            <xsd:element name="adet" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="StokGuncelleResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="eczaneKodu" type="xsd:string"/>
+            <xsd:element name="barkod" type="xsd:string"/>
+            <xsd:element name="adet" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
       <xsd:element name="EczaneStokHata">
         <xsd:complexType>
           <xsd:sequence>
@@ -47,6 +86,10 @@
 
   <message name="StokSorgulaRequest"><part name="parameters" element="tns:StokSorgula"/></message>
   <message name="StokSorgulaResponse"><part name="parameters" element="tns:StokSorgulaResponse"/></message>
+  <message name="StokDusRequest"><part name="parameters" element="tns:StokDus"/></message>
+  <message name="StokDusResponse"><part name="parameters" element="tns:StokDusResponse"/></message>
+  <message name="StokGuncelleRequest"><part name="parameters" element="tns:StokGuncelle"/></message>
+  <message name="StokGuncelleResponse"><part name="parameters" element="tns:StokGuncelleResponse"/></message>
   <message name="EczaneStokHataMesaji"><part name="detail" element="tns:EczaneStokHata"/></message>
 
   <portType name="EczaneStokPort">
@@ -55,12 +98,34 @@
       <output message="tns:StokSorgulaResponse"/>
       <fault name="EczaneStokHata" message="tns:EczaneStokHataMesaji"/>
     </operation>
+    <operation name="StokDus">
+      <input message="tns:StokDusRequest"/>
+      <output message="tns:StokDusResponse"/>
+      <fault name="EczaneStokHata" message="tns:EczaneStokHataMesaji"/>
+    </operation>
+    <operation name="StokGuncelle">
+      <input message="tns:StokGuncelleRequest"/>
+      <output message="tns:StokGuncelleResponse"/>
+      <fault name="EczaneStokHata" message="tns:EczaneStokHataMesaji"/>
+    </operation>
   </portType>
 
   <binding name="EczaneStokBinding" type="tns:EczaneStokPort">
     <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
     <operation name="StokSorgula">
       <soap:operation soapAction="StokSorgula"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="EczaneStokHata"><soap:fault name="EczaneStokHata" use="literal"/></fault>
+    </operation>
+    <operation name="StokDus">
+      <soap:operation soapAction="StokDus"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="EczaneStokHata"><soap:fault name="EczaneStokHata" use="literal"/></fault>
+    </operation>
+    <operation name="StokGuncelle">
+      <soap:operation soapAction="StokGuncelle"/>
       <input><soap:body use="literal"/></input>
       <output><soap:body use="literal"/></output>
       <fault name="EczaneStokHata"><soap:fault name="EczaneStokHata" use="literal"/></fault>

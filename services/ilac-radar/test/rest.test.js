@@ -56,6 +56,38 @@ describe('REST', () => {
     assert.equal(Date.parse(govde.bitisZamani) - Date.parse(govde.baslangicZamani), 60 * 60 * 1000)
   })
 
+  it('POST /ayirt receteKalemId hastaya ve barkoda aitse baglar; uyumsuz kalem 409', async () => {
+    const bagli = await ayirtGonder({ barkod: '8699540090019', eczaneKodu: 'ECZ-45-001', receteKalemId: 2 })
+    assert.equal(bagli.durum, 201)
+    assert.equal(bagli.govde.receteKalemId, 2)
+    const uyumsuz = await ayirtGonder({ barkod: PAROL, eczaneKodu: 'ECZ-45-001', receteKalemId: 2 })
+    assert.equal(uyumsuz.durum, 409)
+    assert.equal(uyumsuz.govde.kod, 'RECETE_KALEM_UYUMSUZ')
+    const bicim = await ayirtGonder({ barkod: PAROL, eczaneKodu: 'ECZ-45-001', receteKalemId: 'x' })
+    assert.equal(bicim.durum, 400)
+    assert.equal(bicim.govde.kod, 'GECERSIZ_ISTEK')
+  })
+
+  it('GET /stok stoklu eczanelerden birini onerilen olarak isaretler', async () => {
+    const { govde } = await getir(`/stok?barkod=${PAROL}&il=Manisa&enlem=38.6191&boylam=27.4289`)
+    const onerilen = govde.eczaneler.filter((e) => e.onerilenMi)
+    assert.equal(onerilen.length, 1)
+    assert.equal(onerilen[0].adet > 0, true)
+    assert.equal(govde.eczaneler[0].onerilenMi, true)
+  })
+
+  it('GET /stok her eczane icin katalogdaki enlem ve boylami doner', async () => {
+    const { govde } = await getir(`/stok?barkod=${GLUKOFEN}&il=Manisa`)
+    assert.ok(govde.eczaneler.length > 0)
+    for (const e of govde.eczaneler) {
+      assert.equal(typeof e.enlem, 'number')
+      assert.equal(typeof e.boylam, 'number')
+      assert.equal(e.mesafeKm, undefined)
+    }
+    const sehzadeler = govde.eczaneler.find((e) => e.eczaneKodu === 'ECZ-45-001')
+    assert.deepEqual([sehzadeler.enlem, sehzadeler.boylam], [38.6191, 27.4289])
+  })
+
   it('POST /ayirt hata durumlari: stok yok 409, eczane yok 404, bozuk JSON 400', async () => {
     assert.equal((await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-34-001', hastaId: 1 })).durum, 409)
     assert.equal((await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-99-999', hastaId: 1 })).durum, 404)
@@ -107,6 +139,38 @@ describe('REST', () => {
     assert.equal(yanlis.durum, 405)
     assert.equal(yanlis.baslik.get('allow'), 'POST')
     assert.equal((await getir('/stok', { method: 'POST', body: '{}' })).baslik.get('allow'), 'GET')
+  })
+
+  it('GET /ayirtmalar son 30 gunu en yeni ustte listeler; iptal edilen kayit IPTAL olarak kalir', async () => {
+    const ilk = (await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', hastaId: 1 })).govde
+    s.depo.saatiIlerlet(5)
+    const ikinci = (await ayirtGonder({ barkod: PAROL, eczaneKodu: 'ECZ-45-001', hastaId: 1 })).govde
+    const liste = await getir('/ayirtmalar')
+    assert.equal(liste.durum, 200)
+    assert.deepEqual(liste.govde.ayirtmalar.map((a) => a.ayirtmaKodu), [ikinci.ayirtmaKodu, ilk.ayirtmaKodu])
+    assert.equal(liste.govde.ayirtmalar[0].ilacAd.length > 0, true)
+    assert.equal(liste.govde.ayirtmalar[0].eczaneAd.length > 0, true)
+    await getir(`/ayirt/${ilk.ayirtmaKodu}/iptal`, { method: 'POST', body: JSON.stringify({}) })
+    const sonra = (await getir('/ayirtmalar')).govde.ayirtmalar.find((a) => a.ayirtmaKodu === ilk.ayirtmaKodu)
+    assert.equal(sonra.durum, 'IPTAL')
+    s.depo.saatiIlerlet(31 * 24 * 60)
+    assert.equal((await getir('/ayirtmalar')).govde.ayirtmalar.length, 0)
+  })
+
+  it('POST /haber-ver kayit acar, stok gorununce bildirim uretir', async () => {
+    const kayit = await getir('/haber-ver', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ barkod: GLIFOR, il: 'Ankara' }),
+    })
+    assert.equal(kayit.durum, 201)
+    assert.equal(kayit.govde.durum, 'AKTIF')
+    await getir(`/stok?barkod=${GLIFOR}&il=Manisa`) // Manisa'da Glifor yok; kayit aktif kalir
+    assert.equal((await getir('/haber-ver')).govde.kayitlar[0].durum, 'AKTIF')
+    await getir(`/stok?barkod=${GLIFOR}&il=Ankara`)
+    const liste = await getir('/haber-ver')
+    assert.equal(liste.govde.kayitlar[0].durum, 'BILDIRILDI')
+    assert.equal(s.depo.bildirimler().some((b) => b.tur === 'STOK'), true)
   })
 
   it('SOAP ve REST ayni sonucu verir (tek is katmani)', async () => {

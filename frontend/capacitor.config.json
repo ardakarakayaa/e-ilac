@@ -1,5 +1,9 @@
 {
   "appId": "com.eilac.app",
   "appName": "e-İlaç",
-  "webDir": "dist"
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
 }

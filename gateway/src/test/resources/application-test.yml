@@ -3,6 +3,10 @@ eilac:
     secret: test-secret-en-az-otuz-iki-karakter-uzunlugunda
   rate-limit:
     aktif: false
+  cagri-log:
+    aktif: false
+  saglik:
+    detay: false
 spring:
   config:
     import: ""

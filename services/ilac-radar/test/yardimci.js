@@ -1,5 +1,8 @@
 import { sunucuOlustur } from '../src/sunucu.js'
+import { yerelStokYenile } from '../src/veri/stokKaynagi.js'
 import { sahteDepoOlustur } from './sahte-depo.js'
+
+process.env.RADAR_STOK_KALICI = '0'
 
 export const GLIFOR = '8699569090717'
 export const GLUKOFEN = '8699525095015'
@@ -22,6 +25,7 @@ export const kimlikBasligi = (kimlik, rol) =>
 
 // Rastgele portta, sahte depoyla sunucu baslatir. Her cagri yeni (sifir) durumla baslar.
 export async function sunucuBaslat(depo = sahteDepoOlustur()) {
+  yerelStokYenile()
   const sunucu = sunucuOlustur({ depo, log: () => {} })
   await new Promise((coz) => sunucu.listen(0, '127.0.0.1', coz))
   const taban = `http://127.0.0.1:${sunucu.address().port}`

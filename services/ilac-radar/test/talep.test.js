@@ -55,6 +55,17 @@ describe('Karsilanamayan talep ve talep haritasi', () => {
     assert.equal((await getir('/talep-haritasi?il=Izmir&ilce=Bornova')).govde.talepler.length, 0)
   })
 
+  it('talep haritasi satirina ilcenin eczane konumlarindan merkez konumu eklenir; eczanesiz ilcede alan yoktur', async () => {
+    await getir(`/stok?barkod=${GLIFOR}&il=Istanbul&ilce=Kadikoy`)
+    await getir(`/stok?barkod=${GLIFOR}&il=Istanbul&ilce=Besiktas`) // katalogda Besiktas eczanesi yok
+    const { govde } = await getir('/talep-haritasi?il=Istanbul')
+    const kadikoy = govde.talepler.find((t) => t.ilce === 'Kadıköy')
+    assert.deepEqual([kadikoy.merkezEnlem, kadikoy.merkezBoylam], [40.9869, 29.0256])
+    const besiktas = govde.talepler.find((t) => t.ilce === 'Besiktas')
+    assert.equal('merkezEnlem' in besiktas, false)
+    assert.equal('merkezBoylam' in besiktas, false)
+  })
+
   it('gecersiz il (cok uzun) ve ilce 400 doner', async () => {
     assert.equal((await getir(`/talep-haritasi?il=${'a'.repeat(41)}`)).durum, 400)
     assert.equal((await getir(`/stok?barkod=${GLIFOR}&il=Istanbul&ilce=${'a'.repeat(61)}`)).durum, 400)

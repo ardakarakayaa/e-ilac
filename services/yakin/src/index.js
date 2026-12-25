@@ -13,7 +13,8 @@ sunucu.on('error', (e) => {
   jsonLog('error', { olay: 'baslatilamadi', hata: e?.message })
   process.exit(1)
 })
-sunucu.listen(port, () => jsonLog('info', { olay: 'basladi', port }))
+const host = process.env.YAKIN_HOST?.trim() || '127.0.0.1'
+sunucu.listen(port, host, () => jsonLog('info', { olay: 'basladi', host, port }))
 
 function kapan(sinyal) {
   jsonLog('info', { olay: 'kapaniyor', sinyal })

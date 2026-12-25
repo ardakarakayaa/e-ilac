@@ -100,6 +100,19 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     assert.equal(await ankaraGlifor(), onceki)
   })
 
+  it('ayirt receteKalemId hastaya ve barkoda aitse dbo.IlacAyirtma.ReceteKalemId yazar', async () => {
+    const { durum, govde } = await ayirt({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet: 1, hastaId: 1, receteKalemId: 1 })
+    assert.equal(durum, 201, JSON.stringify(govde))
+    assert.equal(govde.receteKalemId, 1)
+    const [satir] = await sorgu(`SELECT ReceteKalemId AS kalem FROM dbo.IlacAyirtma WHERE AyirtmaKodu = @k`, {
+      k: [sql.VarChar(20), govde.ayirtmaKodu],
+    })
+    assert.equal(Number(satir.kalem), 1)
+    const uyumsuz = await ayirt({ barkod: PAROL, eczaneKodu: 'ECZ-06-001', receteKalemId: 1 })
+    assert.equal(uyumsuz.durum, 409)
+    assert.equal(uyumsuz.govde.kod, 'RECETE_KALEM_UYUMSUZ')
+  })
+
   it('yetersiz stok 409, bilinmeyen hasta (ADMIN ile) 404, gecersiz hastaId 400 doner', async () => {
     const onceki = await ankaraGlifor()
     assert.equal((await ayirt({ barkod: GLIFOR, eczaneKodu: 'ECZ-06-001', adet: onceki + 1, hastaId: 1 })).durum, 409)
@@ -147,6 +160,8 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     assert.equal(harita.govde.talepler.length, 1)
     assert.equal(harita.govde.talepler[0].karsilanmayanSayisi, 1)
     assert.match(harita.govde.talepler[0].ilacAd, /^GLIFOR 1000 MG/i)
+    // Katalogda eczanesi olmayan ilcede merkez konumu alanlari yoktur (OUTER APPLY bos doner)
+    assert.equal('merkezEnlem' in harita.govde.talepler[0], false)
     // stoklu arama talep yazmaz
     await getir(`/stok?barkod=${GLUKOFEN}&il=Istanbul&ilce=${ilce}`)
     assert.equal((await getir(`/talep-haritasi?il=Istanbul&ilce=${ilce}`)).govde.talepler[0].talepSayisi, 1)

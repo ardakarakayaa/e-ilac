@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { after, afterEach, describe, it } from 'node:test'
 import * as depo from '../src/veri/depo.js'
 import { kapat, sorgu, sql } from '../src/veri/baglanti.js'
+import { yerelStokYenile } from '../src/veri/stokKaynagi.js'
 import { AYSE, ECZACI1, ECZACI2, etiket, kimlikBasligi, soapCagir, sunucuBaslat } from './yardimci.js'
 
 const DELIX = '8699540090019' // Hasta 1'in ReceteKalemId = 2 kalemi (08_ornek_veri.sql); ECZ-45-001'de 4 adet
@@ -38,7 +39,10 @@ describe('Eczaci onayi (MSSQL)', { skip: atla }, async () => {
       })
     }
   }
-  afterEach(temizle)
+  afterEach(async () => {
+    await temizle()
+    yerelStokYenile() // teslim eczane stogunu dusurur; sonraki testler ornek veriye doner
+  })
   after(async () => {
     await temizle()
     await s?.kapat()
@@ -188,7 +192,7 @@ describe('Eczaci onayi (MSSQL)', { skip: atla }, async () => {
     assert.equal(kodlar.includes(iptal) || kodlar.includes(baska), false)
     assert.equal(govde.ayirtmalar.every((a) => a.eczaneKodu === 'ECZ-45-001' && ['BEKLIYOR', 'ONAYLANDI'].includes(a.durum)), true)
     const kayit = govde.ayirtmalar.find((a) => a.ayirtmaKodu === onayli)
-    assert.deepEqual([kayit.barkod, kayit.ilacAd, kayit.adet, kayit.hastaId, kayit.durum], [DELIX, 'Delix 5 mg', 1, 1, 'ONAYLANDI'])
+    assert.deepEqual([kayit.barkod, kayit.ilacAd, kayit.adet, kayit.hastaId, kayit.hastaAdSoyad, kayit.durum], [DELIX, 'Delix 5 mg', 1, 1, 'Ayşe Yılmaz', 'ONAYLANDI'])
     assert.equal(kayit.kalanDakika > 0 && kayit.kalanDakika <= 60, true)
     assert.equal((await cagir('GET', '/eczane/ayirtmalar', AYSE, 'HASTA')).durum, 403)
   })

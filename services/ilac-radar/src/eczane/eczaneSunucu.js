@@ -56,11 +56,45 @@ export function eczaneSunucuOlustur({ eczaneKodu, stokDosyasi = VARSAYILAN_STOK_
     return `<StokSorgulaResponse xmlns="${AD_ALANI}">${el('eczaneKodu', eczaneKodu)}${el('barkod', barkod)}${el('adet', adet)}</StokSorgulaResponse>`
   }
 
+  function stokDus(xml) {
+    const barkod = alan(xml, 'barkod')
+    const adet = Number(alan(xml, 'adet'))
+    if (typeof barkod !== 'string' || !BARKOD_DESENI.test(barkod)) {
+      throw new EczaneHatasi('GECERSIZ_BARKOD', 'Barkod 8-14 haneli rakamlardan olusmalidir.')
+    }
+    if (!Number.isInteger(adet) || adet < 1) throw new EczaneHatasi('GECERSIZ_ISTEK', 'adet 1 veya daha buyuk bir tam sayi olmalidir.')
+    const tum = JSON.parse(fs.readFileSync(stokDosyasi, 'utf8'))
+    const kayit = tum[eczaneKodu]
+    if (!kayit || typeof kayit !== 'object') throw new Error(`${eczaneKodu} icin stok kaydi yok.`)
+    const mevcut = Number(kayit[barkod] ?? 0)
+    if (mevcut < adet) throw new EczaneHatasi('STOK_YOK', 'Eczane stogu teslim icin yetersiz.')
+    kayit[barkod] = mevcut - adet
+    fs.writeFileSync(stokDosyasi, `${JSON.stringify(tum, null, 2)}\n`)
+    return `<StokDusResponse xmlns="${AD_ALANI}">${el('eczaneKodu', eczaneKodu)}${el('barkod', barkod)}${el('adet', kayit[barkod])}</StokDusResponse>`
+  }
+
+  function stokGuncelle(xml) {
+    const barkod = alan(xml, 'barkod')
+    const adet = Number(alan(xml, 'adet'))
+    if (typeof barkod !== 'string' || !BARKOD_DESENI.test(barkod)) {
+      throw new EczaneHatasi('GECERSIZ_BARKOD', 'Barkod 8-14 haneli rakamlardan olusmalidir.')
+    }
+    if (!Number.isInteger(adet) || adet < 0) throw new EczaneHatasi('GECERSIZ_ISTEK', 'adet 0 veya daha buyuk bir tam sayi olmalidir.')
+    const tum = JSON.parse(fs.readFileSync(stokDosyasi, 'utf8'))
+    const kayit = tum[eczaneKodu]
+    if (!kayit || typeof kayit !== 'object') throw new Error(`${eczaneKodu} icin stok kaydi yok.`)
+    kayit[barkod] = adet
+    fs.writeFileSync(stokDosyasi, `${JSON.stringify(tum, null, 2)}\n`)
+    return `<StokGuncelleResponse xmlns="${AD_ALANI}">${el('eczaneKodu', eczaneKodu)}${el('barkod', barkod)}${el('adet', kayit[barkod])}</StokGuncelleResponse>`
+  }
+
   function soapIsle(govde, hataLogu) {
     try {
       const ad = islemAdi(govde)
-      if (ad !== 'StokSorgula') throw new EczaneHatasi('GECERSIZ_ISTEK', `Bilinmeyen veya eksik SOAP islemi: ${ad ?? '(yok)'}.`)
-      return { durum: 200, xml: zarf(stokSorgula(govde)) }
+      if (ad === 'StokSorgula') return { durum: 200, xml: zarf(stokSorgula(govde)) }
+      if (ad === 'StokDus') return { durum: 200, xml: zarf(stokDus(govde)) }
+      if (ad === 'StokGuncelle') return { durum: 200, xml: zarf(stokGuncelle(govde)) }
+      throw new EczaneHatasi('GECERSIZ_ISTEK', `Bilinmeyen veya eksik SOAP islemi: ${ad ?? '(yok)'}.`)
     } catch (e) {
       if (e instanceof EczaneHatasi) return { durum: 500, xml: fault(e) }
       hataLogu('error', e)

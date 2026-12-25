@@ -2,10 +2,11 @@
 <!--
   IlacRadar SOAP 1.1 kontrati (document/literal).
   Islemler: StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal (hasta/yakin tarafi);
-  AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari (eczaci tarafi).
+  AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari,
+  EczaneStokOku, EczaneStokGuncelle (eczaci tarafi).
   Hatalar soap:Fault olarak doner; detail icinde IlacRadarHata elemani bulunur.
   Hata kodlari: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI,
-  STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, KIMLIK_YOK, YETKISIZ_ISLEM, VERITABANI_YOK, ECZANE_ERISILEMEZ, SUNUCU_HATASI.
+  STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, RECETE_KALEM_UYUMSUZ, KIMLIK_YOK, YETKISIZ_ISLEM, VERITABANI_YOK, ECZANE_ERISILEMEZ, SUNUCU_HATASI.
 
   ECZANE_ERISILEMEZ (soap:Server, HTTP 503 karsiligi): Ayirt'ta hedef eczane servisine ulasilamadi (stok dogrulanamadi);
   ayirtma acilmaz. StokSorgula ve MuadilOner'de ulasilamayan eczane hata dondurmez, sonuctan atlanir.
@@ -21,7 +22,8 @@
       Aksi halde soap:Fault YETKISIZ_ISLEM (HTTP 403 karsiligi).
   StokSorgula ve MuadilOner kimlik istemez.
 
-  Eczaci islemleri (AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari):
+  Eczaci islemleri (AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari,
+  EczaneStokOku, EczaneStokGuncelle):
     - Kimlik gerekir (X-Kullanici-Id); yoksa KIMLIK_YOK (HTTP 401 karsiligi).
     - X-Kullanici-Rol basligi ECZACI olmalidir; degilse YETKISIZ_ISLEM (HTTP 403 karsiligi).
     - Asil yetki karari veritabanindadir: dbo.fn_EczaciEczaneYetkisi(kullaniciId, ayirtmanin eczaneId'si) = 1 olmalidir
@@ -35,6 +37,10 @@
     - AyirtmaTeslimEt: ayirtma bir recete kalemine bagliysa hastanin stok defterine ALIM hareketi yazilir
       (dbo.sp_IlacStokHareketKaydet); stokHareketiYazildi true olur. Bagli degilse yalniz durum degisir.
       Durum degisimi ve stok hareketi tek transaction'dadir.
+    - EczaneStokOku / EczaneStokGuncelle: eczacinin aktif eczanesindeki fiziksel stok.
+      Stok merkezi tabloda tutulmaz; yerel kaynak veya eczane SOAP StokGuncelle kullanilir.
+      eczaneKodu istege baglidir; verilmezse eczacinin tek aktif eczanesi kullanilir.
+      Asil yetki dbo.fn_EczaciEczaneYetkisi iledir. EczaneStokGuncelle adedi 0 veya daha buyuk yazar.
 -->
 <definitions name="IlacRadar"
   targetNamespace="http://eilac.local/ilacradar"
@@ -55,7 +61,9 @@
       </xsd:complexType>
 
       <!-- guvenSkoru: 0-5 arasi (dbo.Eczane.GuvenSkoru); bilinmiyorsa eleman yok.
-           mesafeKm: yalniz istekte enlem ve boylam verilirse dolar. -->
+           mesafeKm: yalniz istekte enlem ve boylam verilirse dolar.
+           onerilenMi: stok > 0 adaylar icinden mesafe, nobet ve guven ile secilen tek oneri.
+           enlem/boylam: eczanenin konumu (dbo.Eczane.Enlem/Boylam); katalogda yoksa eleman yok. -->
       <xsd:complexType name="Eczane">
         <xsd:sequence>
           <xsd:element name="eczaneKodu" type="xsd:string"/>
@@ -66,6 +74,9 @@
           <xsd:element name="guvenSkoru" type="xsd:decimal" minOccurs="0"/>
           <xsd:element name="mesafeKm" type="xsd:decimal" minOccurs="0"/>
           <xsd:element name="adet" type="xsd:int"/>
+          <xsd:element name="onerilenMi" type="xsd:boolean"/>
+          <xsd:element name="enlem" type="xsd:decimal" minOccurs="0"/>
+          <xsd:element name="boylam" type="xsd:decimal" minOccurs="0"/>
         </xsd:sequence>
       </xsd:complexType>
 
@@ -92,7 +103,9 @@
         </xsd:sequence>
       </xsd:complexType>
 
-      <!-- StokSorgula: ilce istege baglidir; verilirse ve hicbir eczanede stok yoksa karsilanamayan talep olarak kaydedilir. -->
+      <!-- StokSorgula: ilce istege baglidir; verilirse ve hicbir eczanede stok yoksa karsilanamayan talep olarak kaydedilir.
+           Broker ildeki eczanelere sorar; stok > 0 adaylar mesafe (konum varsa), nobet ve guven ile siralanir,
+           listedeki ilk uygun eczane onerilenMi=true olur. Kullanici listeden baska eczane secebilir. -->
       <xsd:element name="StokSorgula">
         <xsd:complexType>
           <xsd:sequence>
@@ -115,6 +128,8 @@
 
       <!-- Ayirt: adet verilmezse 1. hastaId istege baglidir ve yalniz yakin senaryosu icindir: bos ise ayirtma
            oturumdaki kullanicinin kendi hastasi adina acilir (kimlik kurallari dosya basinda).
+           receteKalemId istege baglidir: verilirse kalem hastaya, barkoda ve etkin receteye ait olmalidir;
+           uyumsuz kalem GECERSIZ_ISTEK (400) veya RECETE_KALEM_UYUMSUZ (409) doner. Verilmezse ReceteKalemId bos kalir.
            Ayirtma BEKLIYOR durumunda acilir, en fazla 60 dakika gecerlidir. -->
       <xsd:element name="Ayirt">
         <xsd:complexType>
@@ -123,6 +138,7 @@
             <xsd:element name="eczaneKodu" type="xsd:string"/>
             <xsd:element name="adet" type="xsd:int" minOccurs="0"/>
             <xsd:element name="hastaId" type="xsd:int" minOccurs="0"/>
+            <xsd:element name="receteKalemId" type="xsd:int" minOccurs="0"/>
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
@@ -137,6 +153,7 @@
             <xsd:element name="baslangicZamani" type="xsd:dateTime"/>
             <xsd:element name="bitisZamani" type="xsd:dateTime"/>
             <xsd:element name="sureDakika" type="xsd:int"/>
+            <xsd:element name="receteKalemId" type="xsd:int" minOccurs="0"/>
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
@@ -270,7 +287,7 @@
 
       <!-- EczaneAyirtmalari: eczacinin yetkili oldugu (aktif calistigi) eczanenin BEKLIYOR/ONAYLANDI ve suresi
            dolmamis ayirtmalari, bitisZamani'na gore artan sirada. Yetkili eczane yoksa liste bos doner.
-           hastaId yalniz teslimde kimlik dogrulamak icindir. -->
+           hastaId yalniz teslimde kimlik dogrulamak icindir. hastaAdSoyad kuyrukta gosterilir. -->
       <xsd:complexType name="EczaneAyirtma">
         <xsd:sequence>
           <xsd:element name="ayirtmaKodu" type="xsd:string"/>
@@ -280,6 +297,7 @@
           <xsd:element name="ilacAd" type="xsd:string"/>
           <xsd:element name="adet" type="xsd:int"/>
           <xsd:element name="hastaId" type="xsd:int"/>
+          <xsd:element name="hastaAdSoyad" type="xsd:string"/>
           <xsd:element name="baslangicZamani" type="xsd:dateTime"/>
           <xsd:element name="bitisZamani" type="xsd:dateTime"/>
           <xsd:element name="kalanDakika" type="xsd:int"/>
@@ -299,6 +317,48 @@
         <xsd:complexType>
           <xsd:sequence>
             <xsd:element name="ayirtmalar" type="tns:EczaneAyirtmaListesi"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <!-- EczaneStokOku: eczacinin eczanesindeki fiziksel stok (ayirtmalar dusulmemis).
+           eczaneKodu istege baglidir; verilmezse tek aktif eczane kullanilir. -->
+      <xsd:element name="EczaneStokOku">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="barkod" type="xsd:string"/>
+            <xsd:element name="eczaneKodu" type="xsd:string" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="EczaneStokOkuResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="eczaneKodu" type="xsd:string"/>
+            <xsd:element name="eczaneAd" type="xsd:string"/>
+            <xsd:element name="barkod" type="xsd:string"/>
+            <xsd:element name="ilacAd" type="xsd:string"/>
+            <xsd:element name="adet" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <!-- EczaneStokGuncelle: eczaci kendi eczanesinin fiziksel stogunu yazar.
+           Broker, eczane SOAP StokGuncelle (veya yerel stok kaynagi) cagirir. -->
+      <xsd:element name="EczaneStokGuncelle">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="barkod" type="xsd:string"/>
+            <xsd:element name="adet" type="xsd:int"/>
+            <xsd:element name="eczaneKodu" type="xsd:string" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="EczaneStokGuncelleResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="eczaneKodu" type="xsd:string"/>
+            <xsd:element name="barkod" type="xsd:string"/>
+            <xsd:element name="adet" type="xsd:int"/>
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
@@ -333,6 +393,10 @@
   <message name="AyirtmaTeslimEtResponse"><part name="parameters" element="tns:AyirtmaTeslimEtResponse"/></message>
   <message name="EczaneAyirtmalariRequest"><part name="parameters" element="tns:EczaneAyirtmalari"/></message>
   <message name="EczaneAyirtmalariResponse"><part name="parameters" element="tns:EczaneAyirtmalariResponse"/></message>
+  <message name="EczaneStokOkuRequest"><part name="parameters" element="tns:EczaneStokOku"/></message>
+  <message name="EczaneStokOkuResponse"><part name="parameters" element="tns:EczaneStokOkuResponse"/></message>
+  <message name="EczaneStokGuncelleRequest"><part name="parameters" element="tns:EczaneStokGuncelle"/></message>
+  <message name="EczaneStokGuncelleResponse"><part name="parameters" element="tns:EczaneStokGuncelleResponse"/></message>
   <message name="IlacRadarHataMesaji"><part name="detail" element="tns:IlacRadarHata"/></message>
 
   <portType name="IlacRadarPort">
@@ -379,6 +443,16 @@
     <operation name="EczaneAyirtmalari">
       <input message="tns:EczaneAyirtmalariRequest"/>
       <output message="tns:EczaneAyirtmalariResponse"/>
+      <fault name="IlacRadarHata" message="tns:IlacRadarHataMesaji"/>
+    </operation>
+    <operation name="EczaneStokOku">
+      <input message="tns:EczaneStokOkuRequest"/>
+      <output message="tns:EczaneStokOkuResponse"/>
+      <fault name="IlacRadarHata" message="tns:IlacRadarHataMesaji"/>
+    </operation>
+    <operation name="EczaneStokGuncelle">
+      <input message="tns:EczaneStokGuncelleRequest"/>
+      <output message="tns:EczaneStokGuncelleResponse"/>
       <fault name="IlacRadarHata" message="tns:IlacRadarHataMesaji"/>
     </operation>
   </portType>
@@ -435,6 +509,18 @@
     </operation>
     <operation name="EczaneAyirtmalari">
       <soap:operation soapAction="EczaneAyirtmalari"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="IlacRadarHata"><soap:fault name="IlacRadarHata" use="literal"/></fault>
+    </operation>
+    <operation name="EczaneStokOku">
+      <soap:operation soapAction="EczaneStokOku"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+      <fault name="IlacRadarHata"><soap:fault name="IlacRadarHata" use="literal"/></fault>
+    </operation>
+    <operation name="EczaneStokGuncelle">
+      <soap:operation soapAction="EczaneStokGuncelle"/>
       <input><soap:body use="literal"/></input>
       <output><soap:body use="literal"/></output>
       <fault name="IlacRadarHata"><soap:fault name="IlacRadarHata" use="literal"/></fault>

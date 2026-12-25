@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
     plugins: [vue(), tailwindcss()],
     server: {
       port: 5173,
-      proxy: { '/api': env.GATEWAY_ADRES || 'http://localhost:8080' },
+      proxy: { '/api': process.env.GATEWAY_ADRES || env.GATEWAY_ADRES || 'http://localhost:8080' },
     },
   }
 })
