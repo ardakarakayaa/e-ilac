@@ -163,3 +163,46 @@ jobs:
 
       - name: Test
         run: npm test
+
+  prospektus:
+    name: Prospektus servisi testleri
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/prospektus
+    steps:
+      - uses: actions/checkout@v4
+
+      # Sahte sorgu; veritabani ve OpenFDA gerektirmez.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/prospektus/package-lock.json
+
+      - name: Bagimliliklari kur
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+  frontend:
+    name: Frontend derleme
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Bagimliliklari kur
+        run: npm ci
+
+      - name: Derle
+        run: npm run build

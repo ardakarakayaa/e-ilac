@@ -18,6 +18,9 @@ function eczaneXml(e) {
     el('guvenSkoru', e.guvenSkoru) +
     el('mesafeKm', e.mesafeKm) +
     el('adet', e.adet) +
+    el('onerilenMi', e.onerilenMi) +
+    el('enlem', e.enlem) +
+    el('boylam', e.boylam) +
     '</eczane>'
   )
 }
@@ -34,6 +37,7 @@ const eczaneAyirtmaXml = (a) =>
   el('ilacAd', a.ilacAd) +
   el('adet', a.adet) +
   el('hastaId', a.hastaId) +
+  el('hastaAdSoyad', a.hastaAdSoyad) +
   el('baslangicZamani', a.baslangicZamani) +
   el('bitisZamani', a.bitisZamani) +
   el('kalanDakika', a.kalanDakika) +
@@ -57,6 +61,7 @@ const ISLEMLER = {
       eczaneKodu: alan(xml, 'eczaneKodu'),
       adet: sayi(alan(xml, 'adet')),
       hastaId: sayi(alan(xml, 'hastaId')),
+      receteKalemId: sayi(alan(xml, 'receteKalemId')),
     }, kimlik)
     return (
       `<AyirtResponse xmlns="${AD_ALANI}">` +
@@ -68,6 +73,7 @@ const ISLEMLER = {
       el('baslangicZamani', s.baslangicZamani) +
       el('bitisZamani', s.bitisZamani) +
       el('sureDakika', s.sureDakika) +
+      el('receteKalemId', s.receteKalemId) +
       '</AyirtResponse>'
     )
   },
@@ -141,6 +147,34 @@ const ISLEMLER = {
   async EczaneAyirtmalari(radar, _xml, kimlik) {
     const { ayirtmalar } = await radar.eczaneAyirtmalari(kimlik)
     return `<EczaneAyirtmalariResponse xmlns="${AD_ALANI}"><ayirtmalar>${ayirtmalar.map(eczaneAyirtmaXml).join('')}</ayirtmalar></EczaneAyirtmalariResponse>`
+  },
+
+  async EczaneStokOku(radar, xml, kimlik) {
+    const s = await radar.eczaneStokOku({ barkod: alan(xml, 'barkod'), eczaneKodu: alan(xml, 'eczaneKodu') }, kimlik)
+    return (
+      `<EczaneStokOkuResponse xmlns="${AD_ALANI}">` +
+      el('eczaneKodu', s.eczaneKodu) +
+      el('eczaneAd', s.eczaneAd) +
+      el('barkod', s.barkod) +
+      el('ilacAd', s.ilacAd) +
+      el('adet', s.adet) +
+      '</EczaneStokOkuResponse>'
+    )
+  },
+
+  async EczaneStokGuncelle(radar, xml, kimlik) {
+    const s = await radar.eczaneStokGuncelle({
+      barkod: alan(xml, 'barkod'),
+      adet: sayi(alan(xml, 'adet')),
+      eczaneKodu: alan(xml, 'eczaneKodu'),
+    }, kimlik)
+    return (
+      `<EczaneStokGuncelleResponse xmlns="${AD_ALANI}">` +
+      el('eczaneKodu', s.eczaneKodu) +
+      el('barkod', s.barkod) +
+      el('adet', s.adet) +
+      '</EczaneStokGuncelleResponse>'
+    )
   },
 }
 

@@ -7,6 +7,7 @@ import { DozHatasi, hataCevir } from '../src/is/hatalar.js'
 import { uyariAyarlari } from '../src/is/doz.js'
 import { zamanlayiciOlustur } from '../src/is/zamanlayici.js'
 import { yapilandirma } from '../src/veri/baglanti.js'
+import { dinlemeAdresi, VARSAYILAN_HOST } from '../src/sunucu.js'
 
 describe('zaman', () => {
   test('yerel biçim aynen, saniyesiz biçim tamamlanır, boş -> null', () => {
@@ -98,5 +99,15 @@ describe('bağlantı yapılandırması', () => {
     assert.equal(p.port, 1433)
     assert.equal(p.options.encrypt, false)
     assert.throws(() => yapilandirma({}), { kod: 'VERITABANI_YOK' })
+  })
+})
+
+describe('dinleme adresi', () => {
+  test('varsayılan yalnız 127.0.0.1 (DOZ_HOST verilmezse)', () => {
+    assert.equal(VARSAYILAN_HOST, '127.0.0.1')
+    assert.equal(dinlemeAdresi(undefined), '127.0.0.1')
+    assert.equal(dinlemeAdresi(''), '127.0.0.1')
+    assert.equal(dinlemeAdresi('  '), '127.0.0.1')
+    assert.equal(dinlemeAdresi('0.0.0.0'), '0.0.0.0')
   })
 })

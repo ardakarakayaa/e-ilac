@@ -60,8 +60,14 @@ export function sunucuOlustur({ depo, ayarlar = uyariAyarlari(), log = jsonLog }
   return { sunucu, isler }
 }
 
+export const VARSAYILAN_HOST = '127.0.0.1'
+
+export function dinlemeAdresi(deger) {
+  return typeof deger === 'string' && deger.trim() !== '' ? deger.trim() : VARSAYILAN_HOST
+}
+
 // Promise döndürür: dinlenen port (0 verilirse işletim sisteminin atadığı port).
-export function dinle(sunucu, port, adres = '0.0.0.0') {
+export function dinle(sunucu, port, adres = VARSAYILAN_HOST) {
   return new Promise((coz, reddet) => {
     sunucu.bindAsync(`${adres}:${port}`, grpc.ServerCredentials.createInsecure(), (err, atanan) => {
       if (err) reddet(err)

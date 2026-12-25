@@ -99,8 +99,8 @@ Hata kodlari: `GECERSIZ_ISTEK`/`GECERSIZ_BARKOD` 400, `KIMLIK_YOK` 401, `YETKI_Y
 
 | SOAP | REST | Not |
 |---|---|---|
-| `StokSorgula` | `GET /api/ilacradar/stok` | Istege bagli `ilce`; ildeki tum eczanelere ulasilmis ve stok yoksa `dbo.IlacTalep` (KARSILANAMADI). Ildeki eczanelerden biri bile ulasilamazsa talep kaydedilmez |
-| `Ayirt` | `POST /api/ilacradar/ayirt` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_IlacEklemeYetkisi`; kayit `dbo.IlacAyirtma` |
+| `StokSorgula` | `GET /api/ilacradar/stok` | Istege bagli `ilce`; ildeki tum eczanelere ulasilmis ve stok yoksa `dbo.IlacTalep` (KARSILANAMADI). Ildeki eczanelerden biri bile ulasilamazsa talep kaydedilmez. Stok > 0 adaylar mesafe, nobet ve guven ile siralanir; listedeki ilk uygun eczane `onerilenMi` ile isaretlenir. Katalogda varsa eczane `enlem`/`boylam` doner |
+| `Ayirt` | `POST /api/ilacradar/ayirt` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_IlacEklemeYetkisi`; kayit `dbo.IlacAyirtma`. Istege bagli `receteKalemId` hastaya, barkoda ve etkin receteye aitse yazilir; uyumsuz kalem 400/409 `RECETE_KALEM_UYUMSUZ` |
 | `MuadilOner` | `GET /api/ilacradar/muadil` | `dbo.fn_MuadilIlaclar` |
 | `AyirtmaDurum` | `GET /api/ilacradar/ayirt/{kod}?hastaId=` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_HastaErisimVarMi` |
 | `AyirtmaIptal` | `POST /api/ilacradar/ayirt/{kod}/iptal` | Yalniz BEKLIYOR/ONAYLANDI; hasta `X-Kullanici-Id` ile belirlenir; baska hasta icin `dbo.fn_IlacEklemeYetkisi` |
@@ -108,11 +108,15 @@ Hata kodlari: `GECERSIZ_ISTEK`/`GECERSIZ_BARKOD` 400, `KIMLIK_YOK` 401, `YETKI_Y
 | `AyirtmaOnayla` | `POST /api/ilacradar/ayirt/{kod}/onayla` | ECZACI rolu; BEKLIYOR -> ONAYLANDI; yetki `dbo.fn_EczaciEczaneYetkisi` ile ayirtmanin eczanesindeki aktif eczacida |
 | `AyirtmaReddet` | `POST /api/ilacradar/ayirt/{kod}/reddet` | ECZACI rolu; BEKLIYOR veya ONAYLANDI -> IPTAL; yetki `dbo.fn_EczaciEczaneYetkisi` ile ayirtmanin eczanesindeki aktif eczacida |
 | `AyirtmaTeslimEt` | `POST /api/ilacradar/ayirt/{kod}/teslim` | ECZACI rolu; ONAYLANDI -> TESLIM_EDILDI; yetki `dbo.fn_EczaciEczaneYetkisi` ile ayirtmanin eczanesindeki aktif eczacida; recete kalemine bagliysa `dbo.sp_IlacStokHareketKaydet` ile ALIM |
-| — | `GET /api/ilacradar/talep-haritasi` | Yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi` |
+| `EczaneStokOku` | `GET /api/ilacradar/eczane/stok` | ECZACI rolu; eczacinin aktif eczanesindeki fiziksel stok; `dbo.fn_EczaciEczaneYetkisi` |
+| `EczaneStokGuncelle` | `POST /api/ilacradar/eczane/stok` | ECZACI rolu; fiziksel adet yazilir; merkezi EczaneStok tablosu yoktur; eczane SOAP `StokGuncelle` veya yerel kaynak |
+| — | `GET /api/ilacradar/talep-haritasi` | Yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi`. Il/ilce eczane ortalamasi `merkezEnlem`/`merkezBoylam` |
+| — | `GET /api/ilacradar/ayirtmalar` | Yalniz REST; hastanin son 30 gundeki ayirtmalari, en yeni ustte; `ilacAd` ve `eczaneAd` |
+| — | `GET/POST /api/ilacradar/haber-ver`, `POST /api/ilacradar/haber-ver/{id}/iptal` | Yalniz REST; `dbo.StokHaberVer`; stok gorununce `dbo.Bildirim` |
 
 Eczaci islemlerinde `X-Kullanici-Rol` ECZACI degilse 403 `YETKISIZ_ISLEM` doner. Asil yetki karari `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayirtmanin EczaneId'si)` fonksiyonundadir. Pasif `EczaneCalisan` baglantisi yetki vermez. ADMIN dahil diger roller bu islemlerde yetkisizdir. Kimlik yoksa 401 `KIMLIK_YOK`, ayirtma yoksa 404 `AYIRTMA_BULUNAMADI`, durum gecisi uygun degilse 409 `AYIRTMA_DURUMU_UYGUN_DEGIL` doner. Gateway `/api/ilacradar/**` yolunu rol bazinda ayirmaz; eczaci yetkisi IlacRadar servisinde denetlenir. SOAP istegi ayni `/api/ilacradar/soap` yolundan geldigi icin gateway yolu tek basina eczaci islemini ayirt edemez.
 
-Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `KIMLIK_YOK` (401), `YETKISIZ_ISLEM` (403), `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `VERITABANI_YOK` (503), `ECZANE_ERISILEMEZ` (503), `SUNUCU_HATASI`.
+Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `KIMLIK_YOK` (401), `YETKISIZ_ISLEM` (403), `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `RECETE_KALEM_UYUMSUZ` (409), `VERITABANI_YOK` (503), `ECZANE_ERISILEMEZ` (503), `SUNUCU_HATASI`.
 
 `ECZANE_ERISILEMEZ`, dagitik stok kaynaginda (`RADAR_STOK_KAYNAGI=uzak`) kullanilir. Kayit defterine ulasilamazsa `StokSorgula`, `MuadilOner` ve `Ayirt` 503 doner. `Ayirt` isleminde hedef eczane servisine ulasilamazsa veya eczane kayit defterinde yoksa da 503 doner ve ayirtma acilmaz. Aramada ulasilamayan tek bir eczane hata uretmez; sonuctan cikarilir.
 

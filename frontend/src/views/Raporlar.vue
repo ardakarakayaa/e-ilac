@@ -1,27 +1,31 @@
 <script setup>
 // Hasta raporları doz geçmişi, aşı takvimi ve randevulardan hesaplanır.
 // ADMIN / DOKTOR ayrıca /api/raporlar/kpi ile veri ambarı panosunu görür.
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import Kart from '../components/Kart.vue'
 import Buton from '../components/Buton.vue'
+import AnalizKart from '../components/AnalizKart.vue'
+import KilitKatman from '../components/KilitKatman.vue'
 import { dozGecmisi } from '../api/doz'
 import { asiTakviminiGetir } from '../api/asi'
 import { randevulariGetir } from '../api/randevu'
-import { aktifKullanici, kpiGorebilir } from '../api/istemci'
+import { aktifKullanici, bugunYerel, kpiGorebilir, oturumKullanici, oturumVar } from '../api/istemci'
 import { kpiGetir, kpiYenile } from '../api/kpi'
+import { raporAnalizi } from '../yardimci/analiz'
+import { bugunDosya, pdfKaydet } from '../yardimci/pdf'
 
 // Durum renkleri (renk körlüğü denetiminden geçti; yanlarında her zaman etiket/legend var)
-const RENK = { ALINDI: '#0f8a5f', GEC_ALINDI: '#e9a320', KACIRILDI: '#c5283d' }
+const RENK = { ALINDI: '#2f6b4f', GEC_ALINDI: '#b45309', KACIRILDI: '#9f1239' }
 const DOZ_SERILERI = [
   { anahtar: 'ALINDI', etiket: 'Zamanında' },
   { anahtar: 'GEC_ALINDI', etiket: 'Geç alındı' },
   { anahtar: 'KACIRILDI', etiket: 'Kaçırıldı' },
 ]
 const ASI_SERILERI = [
-  { anahtar: 'yapildi', etiket: 'Yapıldı', renk: '#0f8a5f' },
-  { anahtar: 'geciken', etiket: 'Gecikti', renk: '#c5283d' },
-  { anahtar: 'yaklasan', etiket: 'Yaklaşıyor', renk: '#e9a320' },
-  { anahtar: 'planlanan', etiket: 'Planlandı', renk: '#b8bec7' },
+  { anahtar: 'yapildi', etiket: 'Yapıldı', renk: '#2f6b4f' },
+  { anahtar: 'geciken', etiket: 'Gecikti', renk: '#9f1239' },
+  { anahtar: 'yaklasan', etiket: 'Yaklaşıyor', renk: '#b45309' },
+  { anahtar: 'planlanan', etiket: 'Planlandı', renk: '#9ca3af' },
 ]
 
 const doz = ref({ kaynak: 'yukleniyor', liste: [] })
@@ -31,7 +35,9 @@ const kpiPano = ref(null)
 const kpiHata = ref('')
 const kpiNot = ref('')
 const kpiYukleniyor = ref(false)
-const adminMi = computed(() => aktifKullanici()?.rol === 'ADMIN')
+const pdfYukleniyor = ref(false)
+const adminMi = computed(() => oturumKullanici.value?.rol === 'ADMIN')
+const girisVar = computed(() => !!oturumKullanici.value || oturumVar())
 
 async function kpiYukle() {
   if (!kpiGorebilir()) return
@@ -58,10 +64,20 @@ async function kpiTazele() {
   }
 }
 
-onMounted(async () => {
+async function raporlariYukle() {
+  if (!girisVar.value) {
+    doz.value = { kaynak: 'kilit', liste: [] }
+    asi.value = { kaynak: 'kilit', liste: [], ozet: {} }
+    randevu.value = { kaynak: 'kilit', liste: [] }
+    kpiPano.value = null
+    return
+  }
   ;[doz.value, asi.value, randevu.value] = await Promise.all([dozGecmisi(14), asiTakviminiGetir(), randevulariGetir()])
   await kpiYukle()
-})
+}
+
+onMounted(raporlariYukle)
+watch(oturumKullanici, raporlariYukle)
 
 const ayEtiket = (y, a) => new Date(y, a - 1, 1).toLocaleDateString('tr-TR', { month: 'short', year: '2-digit' })
 const kpiEnFazla = computed(() => Math.max(1, ...(kpiPano.value?.aylik ?? []).map((a) => a.tedaviUyumOrani ?? 0)))
@@ -95,7 +111,7 @@ const ilacBazli = computed(() => {
 const kpi = computed(() => {
   const s = sonuclanan.value
   const alinan = s.filter((d) => d.durum !== 'KACIRILDI').length
-  const bugun = new Date().toISOString().slice(0, 10)
+  const bugun = bugunYerel()
   return {
     uyum: yuzde(alinan, s.length),
     kacirilan: s.filter((d) => d.durum === 'KACIRILDI').length,
@@ -111,15 +127,109 @@ const asiToplam = computed(() => ASI_SERILERI.reduce((t, s) => t + (asi.value.oz
 const seciliGun = ref(null)
 const gunEtiket = (g, uzun = false) =>
   new Date(g + 'T00:00').toLocaleDateString('tr-TR', uzun ? { day: 'numeric', month: 'long', weekday: 'long' } : { day: 'numeric' })
-const tabloAcik = ref(false)
+const uyumRenk = (oran) => (oran >= 90 ? 'bg-basari' : oran >= 70 ? 'bg-uyari' : 'bg-hata')
+const uyumYazi = (oran) => (oran >= 90 ? 'text-basari' : oran >= 70 ? 'text-uyari' : 'text-hata')
 
 const ornekNotu = computed(() => {
   const n = [doz.value, asi.value, randevu.value].find((v) => v.kaynak === 'ornek')
   return n ? `Örnek veri gösteriliyor (${n.neden}).` : null
 })
+const hataNotu = computed(() => {
+  const n = [doz.value, asi.value, randevu.value].find((v) => v.kaynak === 'hata')
+  return n?.neden ?? null
+})
+const analiz = computed(() => raporAnalizi({
+  kpi: kpi.value,
+  gunler: gunler.value,
+  ilacBazli: ilacBazli.value,
+  asi: asi.value,
+  ornekMi: !!ornekNotu.value,
+}))
+const veriHazir = computed(() => ![doz.value, asi.value, randevu.value].some((v) => v.kaynak === 'yukleniyor'))
+
+async function raporPdf() {
+  pdfYukleniyor.value = true
+  try {
+    await pdfKaydet({
+      dosyaAdi: `e-ilac-rapor-${bugunDosya()}.pdf`,
+      baslik: 'Sağlık raporu',
+      altBaslik: `${new Date().toLocaleString('tr-TR')}${ornekNotu.value ? ' · örnek veri' : ''}`,
+      analiz: analiz.value,
+      bolumler: [
+        {
+          tur: 'gosterge',
+          ogeler: [
+            { etiket: 'İlaç uyumu (14 gün)', deger: kpi.value.uyum == null ? '–' : `%${kpi.value.uyum}` },
+            { etiket: 'Kaçırılan doz', deger: kpi.value.kacirilan },
+            { etiket: 'Aşı tamamlanma', deger: kpi.value.asi == null ? '–' : `%${kpi.value.asi}` },
+            { etiket: 'Yaklaşan randevu', deger: kpi.value.randevu },
+          ],
+        },
+        kpiPano.value ? {
+          tur: 'gosterge',
+          ogeler: [
+            { etiket: 'KPI tedavi uyumu', deger: `${kpiPano.value.panel.tedaviUyumOrani ?? '–'}%` },
+            { etiket: 'KPI geciken doz', deger: kpiPano.value.panel.gecikenDozSayisi },
+            { etiket: 'KPI aşı tamamlanma', deger: `${kpiPano.value.panel.asiTamamlanmaOrani ?? '–'}%` },
+            { etiket: 'Karşılanmayan talep', deger: kpiPano.value.panel.karsilanmayanTalep },
+          ],
+        } : null,
+        {
+          tur: 'yigin',
+          baslik: 'Günlük doz durumu',
+          gunler: gunler.value.map((g) => ({
+            etiket: gunEtiket(g.gun),
+            parcalar: DOZ_SERILERI.map((s) => ({ deger: g[s.anahtar], renk: RENK[s.anahtar] })),
+          })),
+        },
+        {
+          tur: 'tablo',
+          baslik: 'Günlük doz tablosu',
+          basliklar: ['Gün', 'Zamanında', 'Geç', 'Kaçırıldı'],
+          satirlar: gunler.value.map((g) => [gunEtiket(g.gun, true), g.ALINDI, g.GEC_ALINDI, g.KACIRILDI]),
+        },
+        {
+          tur: 'cubuk',
+          baslik: 'İlaç bazında uyum (%)',
+          ogeler: ilacBazli.value.map((i) => ({ etiket: `${i.ad} · %${i.oran}`, deger: i.oran, renk: '#c41e3a' })),
+        },
+        asi.value.tur === 'COCUK' && asiToplam.value ? {
+          tur: 'cubuk',
+          baslik: 'Aşı takvimi durumu',
+          ogeler: ASI_SERILERI.map((s) => ({ etiket: s.etiket, deger: asi.value.ozet?.[s.anahtar] ?? 0, renk: s.renk })),
+        } : null,
+      ].filter(Boolean),
+    })
+  } finally {
+    pdfYukleniyor.value = false
+  }
+}
 </script>
 
 <template>
+  <KilitKatman v-if="!girisVar"
+    baslik="Raporlar kilitli"
+    mesaj="İlaç uyumu, aşı durumu ve rapor grafiklerini görüntülemek için giriş yap.">
+    <div class="rounded-2xl bg-yuzey p-4 shadow-sm">
+      <div class="h-4 w-28 rounded bg-zemin" />
+      <div class="mt-3 grid grid-cols-2 gap-2">
+        <div class="h-16 rounded-xl bg-hata-acik" />
+        <div class="h-16 rounded-xl bg-zemin" />
+      </div>
+    </div>
+    <div class="rounded-2xl bg-yuzey p-4 shadow-sm">
+      <div class="flex h-28 items-end gap-1">
+        <div class="h-20 flex-1 rounded-t bg-hata/60" />
+        <div class="h-24 flex-1 rounded-t bg-hata/60" />
+        <div class="h-16 flex-1 rounded-t bg-uyari/60" />
+        <div class="h-20 flex-1 rounded-t bg-hata/60" />
+      </div>
+    </div>
+  </KilitKatman>
+
+  <template v-else>
+  <AnalizKart v-if="veriHazir" :analiz="analiz" :pdf-yukleniyor="pdfYukleniyor" @pdf="raporPdf" />
+
   <template v-if="kpiGorebilir()">
     <Kart baslik="KPI panosu" :alt-baslik="kpiPano ? `${kpiPano.donem}${kpiPano.veri?.guncelMi ? '' : ' · veri eski'}` : 'Veri ambarı göstergeleri'">
       <p v-if="kpiHata" class="text-sm text-hata">{{ kpiHata }}</p>
@@ -132,11 +242,23 @@ const ornekNotu = computed(() => {
           <div><p class="text-xs text-soluk">Karşılanmayan talep</p><p class="text-2xl font-semibold">{{ kpiPano.panel.karsilanmayanTalep }}</p></div>
           <div><p class="text-xs text-soluk">Kritik vital uyarı</p><p class="text-2xl font-semibold">{{ kpiPano.panel.kritikVitalUyari }}</p></div>
         </div>
-        <div v-if="kpiPano.aylik?.length" class="mt-4 flex h-28 items-end gap-1 border-b border-gray-200">
-          <div v-for="a in kpiPano.aylik" :key="`${a.yil}-${a.ay}`" class="flex flex-1 flex-col items-center justify-end">
-            <div class="w-full rounded-t bg-ana" :style="{ height: `${Math.max(6, ((a.tedaviUyumOrani ?? 0) / kpiEnFazla) * 90)}px` }"
-              :title="`${ayEtiket(a.yil, a.ay)} uyum %${a.tedaviUyumOrani ?? '–'}`" />
-            <span class="mt-1 text-[10px] text-soluk">{{ ayEtiket(a.yil, a.ay) }}</span>
+        <div v-if="kpiPano.aylik?.length" class="mt-4">
+          <div class="flex gap-2">
+            <div class="flex h-32 flex-col justify-between text-[11px] text-soluk">
+              <span>%{{ Math.round(kpiEnFazla) }}</span>
+              <span>%{{ Math.round(kpiEnFazla / 2) }}</span>
+              <span>%0</span>
+            </div>
+            <div class="flex h-32 flex-1 items-end gap-1 border-b border-l border-cizgi pl-1">
+              <div v-for="a in kpiPano.aylik" :key="`${a.yil}-${a.ay}`" class="flex flex-1 flex-col items-center justify-end">
+                <span class="mb-0.5 text-[10px] font-medium">{{ a.tedaviUyumOrani ?? '–' }}</span>
+                <div class="w-full rounded-t bg-ana" :style="{ height: `${Math.max(6, ((a.tedaviUyumOrani ?? 0) / kpiEnFazla) * 96)}px` }"
+                  :title="`${ayEtiket(a.yil, a.ay)} uyum %${a.tedaviUyumOrani ?? '–'}`" />
+              </div>
+            </div>
+          </div>
+          <div class="mt-1 flex gap-1 pl-8 text-center text-[11px] text-soluk">
+            <span v-for="a in kpiPano.aylik" :key="`ay-${a.yil}-${a.ay}`" class="flex-1">{{ ayEtiket(a.yil, a.ay) }}</span>
           </div>
         </div>
         <p class="mt-2 text-xs text-soluk">Son ETL: {{ kpiPano.veri?.sonEtlZamani || 'yok' }}</p>
@@ -148,18 +270,20 @@ const ornekNotu = computed(() => {
 
   <!-- Göstergeler -->
   <div class="grid grid-cols-2 gap-3">
-    <div class="rounded-2xl bg-yuzey p-4 shadow-sm">
+    <div class="rounded-2xl p-4 shadow-sm" :class="kpi.uyum != null && kpi.uyum < 70 ? 'bg-hata-acik' : 'bg-yuzey'">
       <p class="text-xs text-soluk">İlaç uyumu (14 gün)</p>
-      <p class="mt-1 text-3xl font-semibold">{{ kpi.uyum ?? '–' }}<span class="text-lg">%</span></p>
+      <p class="mt-1 text-3xl font-semibold" :class="kpi.uyum != null && kpi.uyum < 70 ? 'text-hata' : ''">{{ kpi.uyum ?? '–' }}<span class="text-lg">%</span></p>
     </div>
-    <div class="rounded-2xl bg-yuzey p-4 shadow-sm">
-      <p class="text-xs text-soluk">Kaçırılan doz</p>
-      <p class="mt-1 text-3xl font-semibold">{{ kpi.kacirilan }}</p>
+    <div class="rounded-2xl p-4 shadow-sm" :class="kpi.kacirilan ? 'bg-hata-acik' : 'bg-yuzey'">
+      <p class="text-xs" :class="kpi.kacirilan ? 'text-hata' : 'text-soluk'">Kaçırılan doz</p>
+      <p class="mt-1 text-3xl font-semibold" :class="kpi.kacirilan ? 'text-hata' : ''">{{ kpi.kacirilan }}</p>
     </div>
-    <div class="rounded-2xl bg-yuzey p-4 shadow-sm">
-      <p class="text-xs text-soluk">Aşı tamamlanma</p>
+    <div class="rounded-2xl p-4 shadow-sm" :class="kpi.gecikenAsi ? 'bg-hata-acik' : asi.tur === 'ERISKIN' ? 'bg-eriskin-acik' : asi.tur === 'COCUK' ? 'bg-cocuk-acik' : 'bg-yuzey'">
+      <p class="text-xs" :class="asi.tur === 'ERISKIN' ? 'text-eriskin' : asi.tur === 'COCUK' ? 'text-cocuk' : 'text-soluk'">
+        {{ asi.tur === 'ERISKIN' ? 'Erişkin aşı' : asi.tur === 'COCUK' ? 'Çocuk aşı tamamlanma' : 'Aşı tamamlanma' }}
+      </p>
       <p class="mt-1 text-3xl font-semibold">{{ kpi.asi ?? '–' }}<span class="text-lg">%</span></p>
-      <p v-if="kpi.gecikenAsi" class="text-xs text-hata">{{ kpi.gecikenAsi }} aşı gecikti</p>
+      <p v-if="kpi.gecikenAsi" class="text-xs font-medium text-hata">{{ kpi.gecikenAsi }} aşı gecikti</p>
     </div>
     <div class="rounded-2xl bg-yuzey p-4 shadow-sm">
       <p class="text-xs text-soluk">Yaklaşan randevu</p>
@@ -169,79 +293,118 @@ const ornekNotu = computed(() => {
 
   <!-- Günlük doz durumu: yığılmış sütun -->
   <Kart baslik="Günlük doz durumu" alt-baslik="Son 14 gün, sonuçlanan dozlar">
-    <div class="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-soluk">
+    <div class="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-soluk">
       <span v-for="s in DOZ_SERILERI" :key="s.anahtar" class="flex items-center gap-1.5">
-        <span class="h-2.5 w-2.5 rounded-sm" :style="{ background: RENK[s.anahtar] }" />{{ s.etiket }}
+        <span class="h-3 w-3 rounded-sm" :style="{ background: RENK[s.anahtar] }" />{{ s.etiket }}
       </span>
     </div>
 
     <div v-if="gunler.length" class="relative">
-      <div class="flex h-40 items-end gap-1 border-b border-gray-200">
-        <button v-for="g in gunler" :key="g.gun" type="button"
-          class="flex h-full flex-1 flex-col justify-end px-[3px] focus:outline-none"
-          :class="seciliGun?.gun === g.gun ? 'bg-gray-100' : ''"
-          :aria-label="`${gunEtiket(g.gun, true)}: ${g.ALINDI} zamanında, ${g.GEC_ALINDI} geç, ${g.KACIRILDI} kaçırıldı`"
-          @mouseenter="seciliGun = g" @focus="seciliGun = g" @click="seciliGun = g">
-          <div class="flex flex-col-reverse gap-[2px] overflow-hidden rounded-t-[4px]">
-            <div v-for="s in DOZ_SERILERI" v-show="g[s.anahtar]" :key="s.anahtar"
-              class="w-full"
-              :style="{ height: `${(g[s.anahtar] / gunEnFazla) * 140}px`, background: RENK[s.anahtar] }" />
+      <div class="flex gap-2">
+        <div class="flex h-48 flex-col justify-between text-[11px] text-soluk">
+          <span>{{ gunEnFazla }}</span>
+          <span>{{ Math.round(gunEnFazla / 2) }}</span>
+          <span>0</span>
+        </div>
+        <div class="relative min-w-0 flex-1">
+          <div class="pointer-events-none absolute inset-x-0 top-0 h-48">
+            <div class="absolute inset-x-0 top-0 border-t border-dashed border-cizgi" />
+            <div class="absolute inset-x-0 top-1/2 border-t border-dashed border-cizgi" />
           </div>
-        </button>
+          <div class="flex h-48 items-end gap-1 border-b border-l border-cizgi pl-1">
+            <button v-for="g in gunler" :key="g.gun" type="button"
+              class="flex h-full flex-1 flex-col justify-end px-[2px] focus:outline-none"
+              :class="seciliGun?.gun === g.gun ? 'bg-zemin' : ''"
+              :aria-label="`${gunEtiket(g.gun, true)}: ${g.ALINDI} zamanında, ${g.GEC_ALINDI} geç, ${g.KACIRILDI} kaçırıldı`"
+              @mouseenter="seciliGun = g" @focus="seciliGun = g" @click="seciliGun = g">
+              <div class="flex flex-col-reverse gap-[2px] overflow-hidden rounded-t-[4px]">
+                <div v-for="s in DOZ_SERILERI" v-show="g[s.anahtar]" :key="s.anahtar"
+                  class="w-full"
+                  :style="{ height: `${(g[s.anahtar] / gunEnFazla) * 168}px`, background: RENK[s.anahtar] }" />
+              </div>
+            </button>
+          </div>
+        </div>
       </div>
-      <div class="mt-1 flex gap-1 text-center text-[10px] text-soluk">
-        <span v-for="(g, i) in gunler" :key="g.gun" class="flex-1">{{ i % 2 === gunler.length % 2 ? '' : gunEtiket(g.gun) }}</span>
+      <div class="mt-1 flex gap-1 pl-7 text-center text-[11px] text-soluk">
+        <span v-for="g in gunler" :key="g.gun" class="flex-1">{{ gunEtiket(g.gun) }}</span>
       </div>
-      <p class="mt-2 min-h-5 text-sm">
+      <div class="mt-3 rounded-xl bg-zemin px-3 py-2 text-sm">
         <template v-if="seciliGun">
-          <span class="font-medium">{{ gunEtiket(seciliGun.gun, true) }}:</span>
-          {{ seciliGun.ALINDI }} zamanında · {{ seciliGun.GEC_ALINDI }} geç · {{ seciliGun.KACIRILDI }} kaçırıldı
+          <p class="font-medium">{{ gunEtiket(seciliGun.gun, true) }}</p>
+          <p class="mt-1 text-soluk">{{ seciliGun.ALINDI }} zamanında · {{ seciliGun.GEC_ALINDI }} geç · {{ seciliGun.KACIRILDI }} kaçırıldı</p>
         </template>
-        <span v-else class="text-soluk">Ayrıntı için bir güne dokun.</span>
-      </p>
+        <p v-else class="text-soluk">Ayrıntı için bir güne dokun. Sütun yüksekliği o günkü doz sayısıdır.</p>
+      </div>
+      <div class="mt-3 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-soluk">
+            <tr><th class="py-2 font-medium">Gün</th><th class="font-medium">Zamanında</th><th class="font-medium">Geç</th><th class="font-medium">Kaçırıldı</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="g in gunler" :key="g.gun" class="border-t border-cizgi"
+              :class="g.KACIRILDI ? 'bg-hata-acik/70' : g.GEC_ALINDI ? 'bg-uyari-acik/70' : seciliGun?.gun === g.gun ? 'bg-zemin' : ''">
+              <td class="py-2">{{ gunEtiket(g.gun, true) }}</td>
+              <td>{{ g.ALINDI }}</td>
+              <td :class="g.GEC_ALINDI ? 'font-medium text-uyari' : ''">{{ g.GEC_ALINDI }}</td>
+              <td :class="g.KACIRILDI ? 'font-medium text-hata' : ''">{{ g.KACIRILDI }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
     <p v-else class="py-6 text-center text-sm text-soluk">Bu dönemde doz kaydı yok.</p>
-
-    <button type="button" class="mt-2 text-xs font-medium text-ana" @click="tabloAcik = !tabloAcik">
-      {{ tabloAcik ? 'Tabloyu gizle' : 'Tablo olarak göster' }}
-    </button>
-    <table v-if="tabloAcik" class="mt-2 w-full text-left text-xs">
-      <thead class="text-soluk"><tr><th class="py-1">Gün</th><th>Zamanında</th><th>Geç</th><th>Kaçırıldı</th></tr></thead>
-      <tbody>
-        <tr v-for="g in gunler" :key="g.gun" class="border-t border-gray-100">
-          <td class="py-1">{{ gunEtiket(g.gun, true) }}</td><td>{{ g.ALINDI }}</td><td>{{ g.GEC_ALINDI }}</td><td>{{ g.KACIRILDI }}</td>
-        </tr>
-      </tbody>
-    </table>
   </Kart>
 
   <!-- İlaç bazında uyum: yatay çubuk -->
   <Kart v-if="ilacBazli.length" baslik="İlaç bazında uyum" alt-baslik="Alınan doz / toplam doz">
-    <ul class="space-y-3">
+    <ul class="space-y-4">
       <li v-for="i in ilacBazli" :key="i.ad">
-        <div class="flex justify-between text-sm"><span>{{ i.ad }}</span><span class="font-medium">%{{ i.oran }}</span></div>
-        <div class="mt-1 h-2.5 rounded-full bg-gray-100" :title="`${i.alinan} / ${i.toplam} doz`">
-          <div class="h-full rounded-full bg-ana" :style="{ width: `${i.oran}%` }" />
+        <div class="flex items-baseline justify-between gap-2 text-sm">
+          <span class="min-w-0 truncate">{{ i.ad }}</span>
+          <span class="font-semibold" :class="uyumYazi(i.oran)">%{{ i.oran }}</span>
         </div>
-        <p class="mt-0.5 text-xs text-soluk">{{ i.alinan }} / {{ i.toplam }} doz</p>
+        <div class="mt-1.5 h-3.5 rounded-full bg-zemin" :title="`${i.alinan} / ${i.toplam} doz`">
+          <div class="h-full rounded-full" :class="uyumRenk(i.oran)" :style="{ width: `${Math.max(i.oran, 2)}%` }" />
+        </div>
+        <p class="mt-1 text-xs text-soluk">{{ i.alinan }} alınan / {{ i.toplam }} doz · {{ i.toplam - i.alinan }} kaçırılan</p>
       </li>
     </ul>
   </Kart>
 
   <!-- Aşı durumu: tek yığılmış çubuk -->
-  <Kart v-if="asi.tur === 'COCUK' && asiToplam" baslik="Aşı takvimi durumu" :alt-baslik="asi.hasta?.adSoyad">
-    <div class="flex h-4 gap-[2px] overflow-hidden rounded-[4px]">
+  <Kart v-if="asi.tur === 'COCUK' && asiToplam" baslik="Çocuk aşı takvimi durumu" :alt-baslik="asi.hasta?.adSoyad"
+    class="border-l-4 border-cocuk">
+    <p class="mb-3 inline-flex rounded-full bg-cocuk-acik px-2.5 py-0.5 text-xs font-medium text-cocuk">Çocuk aşıları</p>
+    <div class="flex h-5 gap-[2px] overflow-hidden rounded-md">
       <div v-for="s in ASI_SERILERI" v-show="asi.ozet[s.anahtar]" :key="s.anahtar"
         :title="`${s.etiket}: ${asi.ozet[s.anahtar]}`"
         :style="{ flex: asi.ozet[s.anahtar], background: s.renk }" />
     </div>
     <ul class="mt-3 grid grid-cols-2 gap-2 text-sm">
-      <li v-for="s in ASI_SERILERI" :key="s.anahtar" class="flex items-center gap-2">
-        <span class="h-2.5 w-2.5 rounded-sm" :style="{ background: s.renk }" />
-        {{ s.etiket }} <span class="ml-auto font-medium">{{ asi.ozet[s.anahtar] ?? 0 }}</span>
+      <li v-for="s in ASI_SERILERI" :key="s.anahtar" class="flex items-center gap-2 rounded-xl px-3 py-2"
+        :class="s.anahtar === 'geciken' && asi.ozet.geciken ? 'bg-hata-acik text-hata' : 'bg-cocuk-acik/70'">
+        <span class="h-3 w-3 rounded-sm" :style="{ background: s.renk }" />
+        <span>{{ s.etiket }}</span>
+        <span class="ml-auto font-semibold">{{ asi.ozet[s.anahtar] ?? 0 }}</span>
+        <span class="text-xs opacity-80">%{{ Math.round((100 * (asi.ozet[s.anahtar] ?? 0)) / asiToplam) }}</span>
       </li>
     </ul>
   </Kart>
 
-  <p class="text-center text-xs text-soluk">{{ ornekNotu ?? 'Veriler sunucudan geliyor.' }}</p>
+  <Kart v-else-if="asi.tur === 'ERISKIN'" baslik="Erişkin aşı önerileri" :alt-baslik="asi.hasta?.adSoyad"
+    class="border-l-4 border-eriskin">
+    <p class="mb-3 inline-flex rounded-full bg-eriskin-acik px-2.5 py-0.5 text-xs font-medium text-eriskin">Erişkin aşıları</p>
+    <ul class="space-y-2 text-sm">
+      <li v-if="asi.oneriler?.saglikliEriskin?.length" class="rounded-xl bg-eriskin-acik/70 px-3 py-2">Sağlıklı erişkin: {{ asi.oneriler.saglikliEriskin.join(', ') }}</li>
+      <li v-if="asi.oneriler?.yas65VeUzeri?.length" class="rounded-xl bg-eriskin-acik/70 px-3 py-2">65 yaş ve üzeri: {{ asi.oneriler.yas65VeUzeri.join(', ') }}</li>
+      <li v-if="asi.oneriler?.gebeler?.length" class="rounded-xl bg-eriskin-acik/70 px-3 py-2">Gebeler: {{ asi.oneriler.gebeler.join(', ') }}</li>
+      <li v-if="asi.oneriler?.riskGrubu?.length" class="rounded-xl bg-eriskin-acik/70 px-3 py-2">Risk grubu: {{ asi.oneriler.riskGrubu.join(', ') }}</li>
+    </ul>
+    <p v-if="asi.oneriler?.not" class="mt-2 text-xs text-soluk">{{ asi.oneriler.not }}</p>
+  </Kart>
+
+  <p v-if="hataNotu" class="text-center text-sm text-hata">{{ hataNotu }}</p>
+  <p v-else class="text-center text-xs text-soluk">Veriler sunucudan geliyor.</p>
+  </template>
 </template>

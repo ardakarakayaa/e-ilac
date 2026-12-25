@@ -19,7 +19,7 @@ Is kurallari veritabanindadir (CONTRIBUTING: "Is kurallari SP/UDF/View uzerinden
 ```bash
 cd services/doz
 npm ci
-npm start          # DOZ_GRPC_PORT (varsayilan 50051)
+npm start          # DOZ_GRPC_PORT (varsayilan 50051), DOZ_HOST (varsayilan 127.0.0.1)
 ```
 
 Veritabani: IlacRadar ile ayni sekilde uygulama login'i `eilac_app` ile baglanir; ayarlar kok `.env`'den okunur (`MSSQL_SERVER`, `MSSQL_DATABASE`, `MSSQL_JDBC_USER`, `MSSQL_JDBC_PASSWORD`, `MSSQL_ENCRYPT`, `MSSQL_TRUST_CERT`). Once `npm run db:kur` (kok klasorde) ile `database/11_doz_rapor_takip.sql` dahil kurulum yapilmalidir. SQL Server'da TCP/IP acik olmalidir (bkz. `docs/KURULUM.md`).
@@ -31,6 +31,7 @@ Veritabani yoksa servis yine baslar: `Ping` -> `veritabani-yok`, diger RPC'ler `
 | Degisken | Varsayilan | Anlami |
 |---|---|---|
 | `DOZ_GRPC_PORT` | 50051 | gRPC portu |
+| `DOZ_HOST` | 127.0.0.1 | Dinleme adresi. Servis gateway arkasındadır; dışarı açmak için örn. `0.0.0.0` |
 | `DOZ_ZAMANLAYICI_SN` | 60 | Hatirlatma + uyari turu araligi (sn). `0` = kapali (yalniz `UyarilariCalistir`) |
 | `DOZ_HATIRLATMA_ONCE_DK` | 5 | Doz saatinden kac dk once hatirlatilir (0-60) |
 | `DOZ_TOLERANS_DK` | 30 | Bu sureden gec alinan doz `GEC_ALINDI` olur ve sonraki dozlar kaydirilir; ayni sure asilinca tekrarlayan uyari baslar (1-240). Alim ve uyari turu ayni degeri kullanir |

@@ -23,8 +23,19 @@ describe('SOAP', () => {
     assert.equal(etiket(xml, 'nobetciMi'), 'true')
     assert.equal(etiket(xml, 'guvenSkoru'), '4.8')
     assert.equal(etiket(xml, 'adet'), '6')
+    assert.equal(etiket(xml, 'onerilenMi'), 'true')
+    assert.equal(etiket(xml, 'enlem'), '40.9869')
+    assert.equal(etiket(xml, 'boylam'), '29.0256')
     assert.doesNotMatch(xml, /&quot;|\{"/) // icinde JSON yok
     assert.equal(etiket(xml, 'mesafeKm'), undefined) // konum verilmedi
+  })
+
+  it('Ayirt receteKalemId ile baglar; uyumsuz kalem RECETE_KALEM_UYUMSUZ doner', async () => {
+    const bagli = await soapCagir(s.taban, 'Ayirt', { barkod: '8699540090019', eczaneKodu: 'ECZ-45-001', receteKalemId: 2 })
+    assert.equal(bagli.durum, 200)
+    assert.equal(etiket(bagli.xml, 'receteKalemId'), '2')
+    const uyumsuz = await soapCagir(s.taban, 'Ayirt', { barkod: PAROL, eczaneKodu: 'ECZ-45-001', receteKalemId: 2 })
+    assert.equal(etiket(uyumsuz.xml, 'kod'), 'RECETE_KALEM_UYUMSUZ')
   })
 
   it('StokSorgula enlem/boylam verilirse mesafeKm hesaplar; guven skoru bilinmeyen eczanede eleman yoktur', async () => {

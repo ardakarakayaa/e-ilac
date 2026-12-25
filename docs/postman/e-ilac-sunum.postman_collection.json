@@ -1,0 +1,167 @@
+{
+  "info": {
+    "name": "e-İlaç sunum",
+    "description": "Yerel sunum koleksiyonu. Gateway 8090, demo hesap ayse@eilac.local. Sıra: giriş, SOAP StokSorgula, REST /api/doz (gRPC köprüsü), OpenFDA. Python test göçü yoktur; mevcut Node/Maven/CI testleri kalır.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8090" },
+    { "key": "eposta", "value": "ayse@eilac.local" },
+    { "key": "sifre", "value": "Demo123!" },
+    { "key": "token", "value": "" },
+    { "key": "hastaId", "value": "1" },
+    { "key": "barkod", "value": "8699569090717" },
+    { "key": "il", "value": "Ankara" }
+  ],
+  "item": [
+    {
+      "name": "1. Giriş",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('giriş 200', function () { pm.response.to.have.status(200); });",
+              "const govde = pm.response.json();",
+              "pm.test('JWT ve HASTA rolü', function () {",
+              "  pm.expect(govde.token).to.be.a('string').and.not.empty;",
+              "  pm.expect(govde.rol).to.eql('HASTA');",
+              "});",
+              "pm.collectionVariables.set('token', govde.token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eposta\": \"{{eposta}}\",\n  \"sifre\": \"{{sifre}}\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/giris"
+      }
+    },
+    {
+      "name": "2. Hasta listesi",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('hastalar 200', function () { pm.response.to.have.status(200); });",
+              "const govde = pm.response.json();",
+              "pm.test('en az bir hasta', function () {",
+              "  pm.expect(govde.hastalar).to.be.an('array').that.is.not.empty;",
+              "});",
+              "pm.collectionVariables.set('hastaId', String(govde.hastalar[0].hastaId));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+        },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/auth/hastalar"
+      }
+    },
+    {
+      "name": "3. SOAP StokSorgula",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('SOAP 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('StokSorgulaResponse', function () {",
+              "  pm.expect(pm.response.text()).to.include('StokSorgulaResponse');",
+              "  pm.expect(pm.response.text()).to.include('ECZ-06-001');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "text/xml; charset=utf-8" },
+          { "key": "SOAPAction", "value": "StokSorgula" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">\n  <soap:Body>\n    <StokSorgula xmlns=\"http://eilac.local/ilacradar\">\n      <barkod>{{barkod}}</barkod>\n      <il>{{il}}</il>\n    </StokSorgula>\n  </soap:Body>\n</soap:Envelope>"
+        },
+        "url": "{{baseUrl}}/api/ilacradar/soap"
+      }
+    },
+    {
+      "name": "4. REST /api/doz (gRPC köprüsü)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('doz 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('bugünkü doz listesi', function () {",
+              "  pm.expect(pm.response.json()).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+        },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/doz/hasta/{{hastaId}}/bugun"
+      }
+    },
+    {
+      "name": "5. OpenFDA",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('OpenFDA 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('hazır API yanıtı', function () {",
+              "  const govde = pm.response.json();",
+              "  pm.expect(govde.results || govde.meta).to.exist;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+        },
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/dis/openfda/drug/label.json?search=openfda.generic_name:metformin&limit=1",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "dis", "openfda", "drug", "label.json"],
+          "query": [
+            { "key": "search", "value": "openfda.generic_name:metformin" },
+            { "key": "limit", "value": "1" }
+          ]
+        }
+      }
+    }
+  ]
+}

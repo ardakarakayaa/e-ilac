@@ -8,8 +8,8 @@ Anlik eczane stogu, ayirtma ve muadil onerisi. SOAP 1.1 (contract-first) ve on y
 
 - Eczane stok servisi kontrati: [`wsdl/eczane-stok.wsdl`](wsdl/eczane-stok.wsdl); kayit defteri kontrati: [`openapi/kayit-defteri.yaml`](openapi/kayit-defteri.yaml).
 - WSDL: [`wsdl/ilacradar.wsdl`](wsdl/ilacradar.wsdl) (calisan servis: `GET /wsdl`). Kod bu kontrata uyar, once kontrat degisir.
-- Islemler: `StokSorgula`, `Ayirt`, `MuadilOner`, `AyirtmaDurum`, `AyirtmaIptal` (hasta tarafi); `AyirtmaOnayla`, `AyirtmaReddet`, `AyirtmaTeslimEt`, `EczaneAyirtmalari` (eczaci tarafi). Hatalar `soap:Fault` olarak doner; `detail` icinde `IlacRadarHata{kod, mesaj}`.
-- Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `VERITABANI_YOK`, `ECZANE_ERISILEMEZ`, `SUNUCU_HATASI`.
+- Islemler: `StokSorgula`, `Ayirt`, `MuadilOner`, `AyirtmaDurum`, `AyirtmaIptal` (hasta tarafi); `AyirtmaOnayla`, `AyirtmaReddet`, `AyirtmaTeslimEt`, `EczaneAyirtmalari`, `EczaneStokOku`, `EczaneStokGuncelle` (eczaci tarafi). Hatalar `soap:Fault` olarak doner; `detail` icinde `IlacRadarHata{kod, mesaj}`.
+- Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `RECETE_KALEM_UYUMSUZ`, `VERITABANI_YOK`, `ECZANE_ERISILEMEZ`, `SUNUCU_HATASI`.
 
 ## Calistirma
 
@@ -77,16 +77,19 @@ Tek tek: `node src/kayit/index.js`, `ECZANE_KODU=ECZ-34-001 ECZANE_PORT=4101 ECZ
 | `GET /wsdl` | WSDL kontrati |
 | `GET /saglik` | Saglik ucu (`{"durum":"hazir"}`) |
 | `POST /soap` | SOAP 1.1 uc noktasi |
-| `GET /stok?barkod=&il=[&ilce=&enlem=&boylam=]` | StokSorgula (REST). Stok yoksa ve `ilce` verilmisse karsilanamayan talep kaydedilir |
-| `POST /ayirt` | Ayirt (REST, JSON govde: `barkod`, `eczaneKodu`; istege bagli `adet`, `hastaId` (yalniz yakin icin)). **Kimlik ister** |
+| `GET /stok?barkod=&il=[&ilce=&enlem=&boylam=]` | StokSorgula (REST). Her eczane icin katalogda varsa `enlem`/`boylam` (eczanenin konumu, harita icin) doner; istekteki `enlem`/`boylam` ise `mesafeKm` icindir. Stok yoksa ve `ilce` verilmisse karsilanamayan talep kaydedilir. Stok > 0 adaylardan biri `onerilenMi` ile isaretlenir |
+| `POST /ayirt` | Ayirt (REST, JSON govde: `barkod`, `eczaneKodu`; istege bagli `adet`, `hastaId` (yalniz yakin icin), `receteKalemId`). **Kimlik ister** |
 | `GET /ayirt/{kod}[?hastaId=]` | AyirtmaDurum (REST). **Kimlik ister** |
 | `POST /ayirt/{kod}/iptal` | AyirtmaIptal (REST, istege bagli govde `{"hastaId":1}`). **Kimlik ister** |
 | `GET /eczane/ayirtmalar` | EczaneAyirtmalari (REST): eczacinin aktif eczanesindeki `BEKLIYOR`/`ONAYLANDI` ayirtmalar. **Kimlik + ECZACI rolu** |
 | `POST /ayirt/{kod}/onayla` | AyirtmaOnayla (REST, govde yok): `BEKLIYOR -> ONAYLANDI`. **Kimlik + ECZACI rolu** |
 | `POST /ayirt/{kod}/reddet` | AyirtmaReddet (REST, govde yok): `BEKLIYOR`/`ONAYLANDI -> IPTAL`. **Kimlik + ECZACI rolu** |
 | `POST /ayirt/{kod}/teslim` | AyirtmaTeslimEt (REST, govde yok): `ONAYLANDI -> TESLIM_EDILDI`; recete kalemine bagliysa stok defterine `ALIM`. **Kimlik + ECZACI rolu** |
+| `GET /eczane/stok?barkod=[&eczaneKodu=]` | EczaneStokOku (REST): eczacinin eczanesindeki fiziksel stok. **Kimlik + ECZACI rolu** |
+| `POST /eczane/stok` | EczaneStokGuncelle (REST, JSON: `barkod`, `adet`; istege bagli `eczaneKodu`). **Kimlik + ECZACI rolu** |
 | `GET /muadil?barkod=&il=[&enlem=&boylam=]` | MuadilOner (REST) |
-| `GET /talep-haritasi[?il=&ilce=]` | Karsilanmayan talep haritasi (yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi`) |
+| `GET /ayirtmalar[?hastaId=]` | Hastanin son 30 gundeki ayirtmalari, en yeni ustte (yalniz REST). `ilacAd` ve `eczaneAd` doner. Suresi dolanlar bu istekte `SURESI_DOLDU` yapilir. **Kimlik ister** |
+| `GET /talep-haritasi[?il=&ilce=]` | Karsilanmayan talep listesi (yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi`). Il/ilce eczane ortalamasi `merkezEnlem`/`merkezBoylam` |
 
 Gateway uzerinden: `/api/ilacradar/<uc>` (ornek `/api/ilacradar/stok`). `wsdl` ve `saglik` disindaki uclar gateway'de JWT ister.
 
@@ -105,8 +108,8 @@ Ayirt, AyirtmaDurum ve AyirtmaIptal (REST ve SOAP) hasta adina, AyirtmaOnayla/Ay
 
 - `X-Kullanici-Rol` `ECZACI` degilse hemen `403 YETKISIZ_ISLEM` (erken kontrol). Asil karar `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayirtmanin EczaneId'si)`'dedir: kullanici ECZACI rolunde olmali ve `dbo.EczaneCalisan`'da o eczane icin `AktifMi = 1` kaydi olmali. Pasif (gecmis) kayit yetki vermez; aksi halde `403 YETKISIZ_ISLEM`.
 - Gecisler yalniz izinli sirada: onay `BEKLIYOR`'dan, red `BEKLIYOR`/`ONAYLANDI`'dan, teslim `ONAYLANDI`'dan; aksi `409 AYIRTMA_DURUMU_UYGUN_DEGIL`. Suresi dolmus ayirtma `SURESI_DOLDU` sayilir: onaylanamaz, reddedilemez, teslim edilemez.
-- Teslimde ayirtma bir `ReceteKalemId`'ye bagliysa hastanin stok defterine `ALIM` hareketi `dbo.sp_IlacStokHareketKaydet` ile ayni transaction'da yazilir (`stokHareketiYazildi: true`); bagli degilse yalniz durum degisir (`false`). Teslim eczane servisinin stokundan dusulmez (docs/ILACRADAR.md, bilinen sinir).
-- `EczaneAyirtmalari` yaniti: `{"ayirtmalar":[{"ayirtmaKodu","durum","eczaneKodu","barkod","ilacAd","adet","hastaId","baslangicZamani","bitisZamani","kalanDakika"}]}` (bitise gore artan).
+- Teslimde ayirtma bir `ReceteKalemId`'ye bagliysa hastanin stok defterine `ALIM` hareketi `dbo.sp_IlacStokHareketKaydet` ile ayni transaction'da yazilir (`stokHareketiYazildi: true`); bagli degilse yalniz durum degisir (`false`). Teslim eczane stok kaynagindan da adedi dusurur (`stokDus`).
+- `EczaneAyirtmalari` yaniti: `{"ayirtmalar":[{"ayirtmaKodu","durum","eczaneKodu","barkod","ilacAd","adet","hastaId","hastaAdSoyad","baslangicZamani","bitisZamani","kalanDakika"}]}` (bitise gore artan). `hastaAdSoyad` kuyrukta gosterilir; `hastaId` teslimde kimlik icindir.
 
 Ornekler (yerel, gateway disinda baslik elle verilir; eczaci@eilac.local = kullanici 6, `ECZ-45-001`'de aktif):
 
@@ -144,10 +147,10 @@ curl -s -X POST http://127.0.0.1:4003/soap -H "Content-Type: text/xml" -H "SOAPA
 
 Yanit (ozet): `<eczaneler><eczane><eczaneKodu>ECZ-34-001</eczaneKodu><ad>Moda Eczanesi</ad>...<adet>6</adet></eczane></eczaneler>`
 
-Ayirt (kimlik gerekir; `hastaId` istege bagli ve yalniz yakin icin, `adet` istege bagli; ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` durumunda yazilir, en fazla 60 dk):
+Ayirt (kimlik gerekir; `hastaId` istege bagli ve yalniz yakin icin, `adet` istege bagli, `receteKalemId` istege bagli; ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` durumunda yazilir, en fazla 60 dk. Kalem hastaya ve barkoda aitse `ReceteKalemId` yazilir):
 
 ```xml
-<Ayirt xmlns="http://eilac.local/ilacradar"><barkod>8699569090717</barkod><eczaneKodu>ECZ-06-001</eczaneKodu><adet>1</adet><hastaId>1</hastaId></Ayirt>
+<Ayirt xmlns="http://eilac.local/ilacradar"><barkod>8699569090717</barkod><eczaneKodu>ECZ-06-001</eczaneKodu><adet>1</adet><hastaId>1</hastaId><receteKalemId>1</receteKalemId></Ayirt>
 ```
 
 AyirtmaDurum ve AyirtmaIptal (`ayirtmaKodu`; `hastaId` istege bagli ve yalniz yakin icin; ayirtma cozumlenen hastaya ait degilse `AYIRTMA_BULUNAMADI` doner). Asagidaki ornekler yakin olarak Ayse'nin (`hastaId` 1) adina islem yapar; kendi adinaysa `hastaId` yazilmaz:
@@ -173,7 +176,7 @@ curl "http://127.0.0.1:4003/stok?barkod=8699525095015&il=Istanbul"
 curl "http://127.0.0.1:4003/stok?barkod=8699569090717&il=Istanbul&ilce=Kadikoy"   # stok yok -> talep kaydi
 curl "http://127.0.0.1:4003/muadil?barkod=8699514010103&il=Ankara"
 curl -X POST http://127.0.0.1:4003/ayirt -H "Content-Type: application/json" -H "X-Kullanici-Id: 2" \
-  -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","adet":1}'
+  -d '{"barkod":"8699569090717","eczaneKodu":"ECZ-06-001","adet":1,"receteKalemId":1}'
 curl "http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D" -H "X-Kullanici-Id: 2"
 curl -X POST http://127.0.0.1:4003/ayirt/AYR-1A2B3C4D/iptal -H "Content-Type: application/json" -H "X-Kullanici-Id: 3" -d '{"hastaId":1}'   # yakin (Mehmet) Ayse adina
 curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
@@ -186,9 +189,9 @@ curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
  "baslangicZamani":"2026-12-06T12:59:03Z","bitisZamani":"2026-12-06T13:59:03Z","sureDakika":60}
 ```
 
-`GET /ayirt/{kod}` yanitinda `kalanDakika` vardir; suresi dolan ayirtma `SURESI_DOLDU` olarak gorunur. `GET /talep-haritasi` yaniti: `{"talepler":[{"il","ilce","ilacId","ilacAd","etkenMadde","talepSayisi","karsilanmayanSayisi","sonTalepZamani"}]}`.
+`GET /ayirt/{kod}` yanitinda `kalanDakika`, `ilacAd` ve `eczaneAd` vardir; suresi dolan ayirtma `SURESI_DOLDU` olarak gorunur. `GET /ayirtmalar` yaniti: `{"ayirtmalar":[{"ayirtmaKodu","durum","eczaneKodu","eczaneAd","barkod","ilacAd","adet","baslangicZamani","bitisZamani","kalanDakika"}]}`. `GET /talep-haritasi` yaniti: `{"talepler":[{"il","ilce","ilacId","ilacAd","etkenMadde","talepSayisi","karsilanmayanSayisi","sonTalepZamani"[,"merkezEnlem","merkezBoylam"]}]}`; `merkezEnlem`/`merkezBoylam`, o il/ilcedeki konumlu eczanelerin (`dbo.Eczane`) ortalama konumudur ve eczanesi olmayan ilcede yoktur.
 
-Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `KIMLIK_YOK` -> 401, `YETKISIZ_ISLEM` -> 403, `*_BULUNAMADI` -> 404, `STOK_YOK` ve `AYIRTMA_DURUMU_UYGUN_DEGIL` -> 409, `SUNUCU_HATASI` -> 500, `VERITABANI_YOK` ve `ECZANE_ERISILEMEZ` -> 503, yanlis metot -> 405.
+Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `KIMLIK_YOK` -> 401, `YETKISIZ_ISLEM` -> 403, `*_BULUNAMADI` -> 404, `STOK_YOK`, `AYIRTMA_DURUMU_UYGUN_DEGIL` ve `RECETE_KALEM_UYUMSUZ` -> 409, `SUNUCU_HATASI` -> 500, `VERITABANI_YOK` ve `ECZANE_ERISILEMEZ` -> 503, yanlis metot -> 405.
 
 ## Klasor yapisi
 
@@ -214,6 +217,6 @@ Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`.
 - Ilac, eczane ve ayirtma verisi `database/08_ornek_veri.sql` ile yuklenen EIlacDB'den gelir (6 ilac; eczaneler `ECZ-34-001` Istanbul, `ECZ-06-001` Ankara, `ECZ-35-001` Izmir ve Manisa'da `ECZ-45-001..006`, ikincisi `database/18_ilacradar_eczane.sql`'den; eczaci kullanicilari `eczaci@eilac.local` ve `eczaci2@eilac.local`).
 - `data/stoklar.json` **ornek/uydurma** adetlerdir; SQL'de karsiligi yoktur, cunku stok verisinin sahibi eczanedir (bkz. docs/ILACRADAR.md). Kullanilabilir stok = eczane stogu - aktif (suresi dolmamis `BEKLIYOR`/`ONAYLANDI`) ayirtmalar. Manisa stoklari bilerek karisiktir: ayni ilac bazi eczanelerde var, bazilarinda yok; Glifor (`8699569090717`) Manisa'da hicbir eczanede yoktur (talep ve muadil demosu icin; muadili Glukofen vardir).
 
-## Planned (henuz yok)
+## Aktif ek is kurallari
 
-"Gelince haber ver", teslimin eczane servisinin stokuna yansimasi, broker'da uzaklik/nobet/guven ile eczane secimi. (Eczane basina SOAP servisi, registry, broker ve eczaci onay/red/teslim akisi **Aktif**'tir.) (Talep haritasi REST olarak **Aktif**'tir; SOAP karsiligi bilerek yoktur.)
+Broker, stok > 0 adaylar icinden mesafe, nobet ve guven ile tek eczane onerir (`onerilenMi`); kullanici listeden baska eczane secebilir. Ayirt istegindeki istege bagli `receteKalemId` hastaya, barkoda ve etkin receteye aitse `dbo.IlacAyirtma.ReceteKalemId` yazilir; teslimde hasta stok defterine `ALIM` duser. ("Gelince haber ver", teslimde eczane stogunun dusulmesi, eczane basina SOAP servisi, registry, broker, eczaci onay/red/teslim ve talep haritasi da **Aktif**'tir; talep haritasinin SOAP karsiligi bilerek yoktur.)

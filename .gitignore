@@ -20,3 +20,5 @@ gateway/target/
 __pycache__/
 *.pyc
 .venv/
+
+# Teslim APK: debug paketler teslim/ altinda tutulur

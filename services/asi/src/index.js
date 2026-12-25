@@ -22,8 +22,9 @@ sunucu.on('error', (e) => {
   jsonLog('error', { olay: 'baslatilamadi', hata: e?.message })
   process.exit(1)
 })
-sunucu.listen(port, () => {
-  jsonLog('info', { olay: 'basladi', port, zamanlayiciDk: aralikDk > 0 ? aralikDk : 'kapali' })
+const host = process.env.ASI_HOST?.trim() || '127.0.0.1'
+sunucu.listen(port, host, () => {
+  jsonLog('info', { olay: 'basladi', host, port, zamanlayiciDk: aralikDk > 0 ? aralikDk : 'kapali' })
   zamanlayici.baslat()
 })
 

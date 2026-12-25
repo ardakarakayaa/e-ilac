@@ -4,6 +4,7 @@
 import { RadarHatasi } from './hatalar.js'
 
 export const AYIRTMA_SURE_DAKIKA = 60 // dbo.IlacAyirtma CK_IlacAyirtma_Sure: en fazla 60 dk
+export const AYIRTMA_LISTE_GUN = 30 // GET /ayirtmalar: gecmis penceresi
 
 const BARKOD_DESENI = /^\d{8,14}$/ // dbo.Ilac CK_Ilac_Barkod
 // Eczaci tarafi gecis tablosu (BEKLIYOR -> ONAYLANDI -> TESLIM_EDILDI, reddedilirse IPTAL). Gecis kurallarinin tek kaynagi budur;
@@ -79,9 +80,15 @@ function eczaneKaydi(eczane, adet, konum) {
     ilce: eczane.ilce,
     nobetciMi: eczane.nobetciMi,
     adet,
+    onerilenMi: false,
   }
   if (eczane.guvenSkoru !== null && eczane.guvenSkoru !== undefined) kayit.guvenSkoru = eczane.guvenSkoru
   if (konum && eczane.enlem != null && eczane.boylam != null) kayit.mesafeKm = mesafeKm(konum, eczane)
+  // Eczanenin kendi konumu (harita icin); katalogda yoksa alan yoktur.
+  if (eczane.enlem != null && eczane.boylam != null) {
+    kayit.enlem = eczane.enlem
+    kayit.boylam = eczane.boylam
+  }
   return kayit
 }
 
@@ -94,6 +101,25 @@ function eczaneSirala(a, b) {
     (b.guvenSkoru ?? -1) - (a.guvenSkoru ?? -1) ||
     a.ad.localeCompare(b.ad, 'tr')
   )
+}
+
+// Broker: stok > 0 adaylar siralandiktan sonra listedeki ilk uygun eczane tek oneri olur.
+function oneriIsaretle(liste) {
+  const ilk = liste.find((e) => e.adet > 0)
+  return liste.map((e) => ({ ...e, onerilenMi: Boolean(ilk && e.eczaneKodu === ilk.eczaneKodu) }))
+}
+
+function receteKalemIdDogrula(receteKalemId) {
+  if (receteKalemId === undefined || receteKalemId === null || receteKalemId === '') return undefined
+  if (!Number.isInteger(receteKalemId) || receteKalemId < 1) {
+    throw new RadarHatasi('GECERSIZ_ISTEK', 'receteKalemId pozitif bir tam sayi olmalidir.')
+  }
+  return receteKalemId
+}
+
+function bugunYerel() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 const ilacOzeti = (ilac) => ({ barkod: ilac.barkod, ad: ilac.ad, etkenMadde: ilac.etkenMadde })
@@ -152,10 +178,12 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     const liste = await depo.eczaneleriListele(il)
     const stoklar = await depo.kullanilabilirStoklar([barkod], liste.map((e) => e.eczaneKodu), { il })
     // Stok kaynagina ulasilamayan eczane (anahtari yok) sonuctan atlanir.
-    const eczaneler = liste
-      .filter((e) => stoklar[barkod][e.eczaneKodu] !== undefined)
-      .map((e) => eczaneKaydi(e, stoklar[barkod][e.eczaneKodu], konum))
-      .sort(eczaneSirala)
+    const eczaneler = oneriIsaretle(
+      liste
+        .filter((e) => stoklar[barkod][e.eczaneKodu] !== undefined)
+        .map((e) => eczaneKaydi(e, stoklar[barkod][e.eczaneKodu], konum))
+        .sort(eczaneSirala),
+    )
     // Ildeki eczanelerden biri bile erisilemediyse talep kaydedilmez: erisilemeyen eczanenin stogu bilinmedigi icin
     // "karsilanamadi" bilgisi kesin degildir.
     const erisilemeyenVar = eczaneler.length < liste.length
@@ -164,6 +192,13 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
         await depo.talepKaydet({ ilacId: ilac.ilacId, il, ilce: ilceDegeri })
       } catch (e) {
         log('error', { olay: 'talep_yazilamadi', hata: e?.message })
+      }
+    }
+    if (eczaneler.some((e) => e.adet > 0) && typeof depo.haberVerStokGelince === 'function') {
+      try {
+        await depo.haberVerStokGelince({ ilacId: ilac.ilacId, il, ilce: ilceDegeri, eczaneler })
+      } catch (e) {
+        log('error', { olay: 'haber_ver_islenemedi', hata: e?.message })
       }
     }
     return { ilac: ilacOzeti(ilac), eczaneler }
@@ -182,16 +217,18 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
       form: m.form,
       doz: m.doz,
       uretici: m.uretici,
-      eczaneler: liste
-        .map((e) => eczaneKaydi(e, stoklar[m.barkod][e.eczaneKodu] ?? 0, konum))
-        .filter((e) => e.adet > 0)
-        .sort(eczaneSirala),
+      eczaneler: oneriIsaretle(
+        liste
+          .map((e) => eczaneKaydi(e, stoklar[m.barkod][e.eczaneKodu] ?? 0, konum))
+          .filter((e) => e.adet > 0)
+          .sort(eczaneSirala),
+      ),
     }))
     return { ilac: ilacOzeti(ilac), muadiller }
   }
 
   // Ayirtma BEKLIYOR durumunda acilir; eczaci onaylar (ONAYLANDI) ve teslim eder. Sure en fazla 60 dk.
-  async function ayirt({ barkod, eczaneKodu, adet, hastaId: istenenHastaId }, kimlik) {
+  async function ayirt({ barkod, eczaneKodu, adet, hastaId: istenenHastaId, receteKalemId: istenenKalemId }, kimlik) {
     const ilac = await ilacGetir(barkod)
     if (typeof eczaneKodu !== 'string' || !ECZANE_KODU_DESENI.test(eczaneKodu)) {
       throw new RadarHatasi('GECERSIZ_ISTEK', 'eczaneKodu ECZ-xx-xxx bicimde olmalidir.')
@@ -200,19 +237,35 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     if (!Number.isInteger(adetDegeri) || adetDegeri < 1) {
       throw new RadarHatasi('GECERSIZ_ISTEK', 'adet 1 veya daha buyuk bir tam sayi olmalidir.')
     }
+    const receteKalemId = receteKalemIdDogrula(istenenKalemId)
     const hastaId = await hastaCozumle(kimlik, istenenHastaId, 'ekle')
     const eczane = await depo.eczaneBul(eczaneKodu)
     if (!eczane) throw new RadarHatasi('ECZANE_BULUNAMADI', `${eczaneKodu} kodlu eczane bulunamadi.`)
+    if (receteKalemId !== undefined) {
+      const kalem = typeof depo.receteKalemBul === 'function' ? await depo.receteKalemBul(receteKalemId) : null
+      const bugun = bugunYerel()
+      if (
+        !kalem ||
+        kalem.hastaId !== hastaId ||
+        kalem.ilacId !== ilac.ilacId ||
+        !kalem.aktifMi ||
+        String(kalem.bitisTarihi) < bugun ||
+        String(kalem.baslangicTarihi) > bugun
+      ) {
+        throw new RadarHatasi('RECETE_KALEM_UYUMSUZ', 'Recete kalemi bu hasta ve ilac ile uyusmuyor.')
+      }
+    }
     const kayit = await depo.ayirtmaOlustur({
       ilacId: ilac.ilacId,
       barkod,
       eczaneKodu,
       adet: adetDegeri,
       hastaId,
+      receteKalemId,
       sureDakika: AYIRTMA_SURE_DAKIKA,
     })
     if (!kayit) throw new RadarHatasi('STOK_YOK', `${eczane.ad} icin yeterli stok yok, ayirtma acilmadi.`)
-    return {
+    const yanit = {
       ayirtmaKodu: kayit.ayirtmaKodu,
       durum: kayit.durum,
       eczaneKodu: kayit.eczaneKodu,
@@ -222,6 +275,8 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
       bitisZamani: kayit.bitisZamani,
       sureDakika: AYIRTMA_SURE_DAKIKA,
     }
+    if (kayit.receteKalemId) yanit.receteKalemId = kayit.receteKalemId
+    return yanit
   }
 
   async function ayirtmaDurum({ ayirtmaKodu, hastaId: istenenHastaId }, kimlik) {
@@ -277,6 +332,93 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     return { ayirtmalar: await depo.eczaneAyirtmalari(eczaciKullanicisi(kimlik)) }
   }
 
+  async function eczaciEczaneCoz(kullaniciId, eczaneKodu) {
+    if (eczaneKodu !== undefined && eczaneKodu !== null && eczaneKodu !== '') {
+      if (typeof eczaneKodu !== 'string' || !ECZANE_KODU_DESENI.test(eczaneKodu)) {
+        throw new RadarHatasi('GECERSIZ_ISTEK', 'eczaneKodu ECZ-xx-xxx bicimde olmalidir.')
+      }
+      const eczane = await depo.eczaneBul(eczaneKodu)
+      if (!eczane) throw new RadarHatasi('ECZANE_BULUNAMADI', `${eczaneKodu} kodlu eczane bulunamadi.`)
+      if (!(await depo.eczaciEczaneYetkisiVarMi(kullaniciId, eczaneKodu))) {
+        throw new RadarHatasi('YETKISIZ_ISLEM', 'Bu eczanenin stogunu guncelleme yetkiniz yok.')
+      }
+      return eczane
+    }
+    const liste = await depo.eczaciEczaneleri(kullaniciId)
+    if (!liste.length) throw new RadarHatasi('YETKISIZ_ISLEM', 'Aktif eczane baglantiniz yok.')
+    if (liste.length > 1) throw new RadarHatasi('GECERSIZ_ISTEK', 'Birden fazla eczane icin eczaneKodu verilmelidir.')
+    return liste[0]
+  }
+
+  function stokAdediDogrula(adet) {
+    if (!Number.isInteger(adet) || adet < 0 || adet > 99999) {
+      throw new RadarHatasi('GECERSIZ_ISTEK', 'adet 0 ile 99999 arasinda bir tam sayi olmalidir.')
+    }
+  }
+
+  async function eczaneStokOku({ barkod, eczaneKodu }, kimlik) {
+    const kullaniciId = eczaciKullanicisi(kimlik)
+    barkodDogrula(barkod)
+    const eczane = await eczaciEczaneCoz(kullaniciId, eczaneKodu)
+    const ilac = await ilacGetir(barkod)
+    const adet = await depo.eczaneFizikselStok(eczane.eczaneKodu, barkod)
+    return { eczaneKodu: eczane.eczaneKodu, eczaneAd: eczane.ad, barkod, ilacAd: ilac.ad, adet }
+  }
+
+  async function eczaneStokGuncelle({ barkod, adet, eczaneKodu }, kimlik) {
+    const kullaniciId = eczaciKullanicisi(kimlik)
+    barkodDogrula(barkod)
+    stokAdediDogrula(adet)
+    const eczane = await eczaciEczaneCoz(kullaniciId, eczaneKodu)
+    const ilac = await ilacGetir(barkod)
+    const sonraki = await depo.eczaneStokGuncelle(eczane.eczaneKodu, barkod, adet)
+    if (sonraki > 0 && typeof depo.haberVerStokGelince === 'function') {
+      try {
+        await depo.haberVerStokGelince({
+          ilacId: ilac.ilacId,
+          il: eczane.il,
+          ilce: eczane.ilce,
+          eczaneler: [{ eczaneKodu: eczane.eczaneKodu, ilce: eczane.ilce, adet: sonraki }],
+        })
+      } catch (e) {
+        log('error', { olay: 'haber_ver_islenemedi', hata: e?.message })
+      }
+    }
+    return { eczaneKodu: eczane.eczaneKodu, barkod, adet: sonraki }
+  }
+
+  async function hastaAyirtmaListesi({ hastaId: istenenHastaId }, kimlik) {
+    const hastaId = await hastaCozumle(kimlik, istenenHastaId, 'gor')
+    return { ayirtmalar: await depo.hastaAyirtmalari(hastaId, { gun: AYIRTMA_LISTE_GUN }) }
+  }
+
+  function kimlikGerekli(kimlik) {
+    if (!kimlik || !Number.isInteger(kimlik.kullaniciId) || kimlik.kullaniciId < 1) {
+      throw new RadarHatasi('KIMLIK_YOK', 'Kimlik bilgisi yok; istek gateway uzerinden, oturum acilarak gelmelidir.')
+    }
+    return kimlik.kullaniciId
+  }
+
+  async function haberVerKaydet({ barkod, il, ilce }, kimlik) {
+    const kullaniciId = kimlikGerekli(kimlik)
+    const ilac = await ilacGetir(barkod)
+    ilDogrula(il)
+    const ilceDegeri = ilceDogrula(ilce)
+    return depo.haberVerKaydet({ kullaniciId, ilacId: ilac.ilacId, il, ilce: ilceDegeri })
+  }
+
+  async function haberVerListele(kimlik) {
+    return { kayitlar: await depo.haberVerListe(kimlikGerekli(kimlik)) }
+  }
+
+  async function haberVerIptalEt({ haberVerId }, kimlik) {
+    const kullaniciId = kimlikGerekli(kimlik)
+    if (!Number.isInteger(haberVerId) || haberVerId < 1) throw new RadarHatasi('GECERSIZ_ISTEK', 'haberVerId pozitif bir tam sayi olmalidir.')
+    const kayit = await depo.haberVerIptal(haberVerId, kullaniciId)
+    if (!kayit) throw new RadarHatasi('AYIRTMA_BULUNAMADI', 'Aktif haber ver kaydi bulunamadi.')
+    return { haberVerId: kayit.haberVerId, durum: 'IPTAL' }
+  }
+
   async function talepHaritasi({ il, ilce }) {
     if (il !== undefined && il !== null && il !== '') ilDogrula(il)
     const ilceDegeri = ilceDogrula(ilce)
@@ -298,6 +440,12 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     ayirtmaReddet,
     ayirtmaTeslimEt,
     eczaneAyirtmalari,
+    eczaneStokOku,
+    eczaneStokGuncelle,
+    hastaAyirtmaListesi,
+    haberVerKaydet,
+    haberVerListele,
+    haberVerIptalEt,
     talepHaritasi,
     saglik,
   }

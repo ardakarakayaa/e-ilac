@@ -30,10 +30,12 @@ eilac:
     sure-dakika: ${JWT_SURE_DAKIKA:120}
     issuer: e-ilac-gateway
   cors:
-    izinli-originler: ${CORS_IZINLI_ORIGINLER:http://localhost:5173}
+    izinli-originler: ${CORS_IZINLI_ORIGINLER:http://localhost:5173,capacitor://localhost,https://localhost,http://localhost}
   rate-limit:
     aktif: true
     dakika-basina: ${RATE_LIMIT_DAKIKA_BASINA:120}
+  cagri-log:
+    aktif: true
 
   # Yeni servis = yeni kayıt. HTTP/SOAP kayıtları otomatik route olur; GRPC için köprü controller'ı gerekir.
   # registry/hizmetler.json ile tutarlı tutun.

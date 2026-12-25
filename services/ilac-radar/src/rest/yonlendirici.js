@@ -78,9 +78,31 @@ function rotalar(radar) {
     {
       desen: /^\/ayirt$/,
       POST: async ({ govdeMetni, kimlik }) => {
-        const { barkod, eczaneKodu, adet, hastaId } = jsonGovde(govdeMetni)
-        return { durum: 201, govde: await radar.ayirt({ barkod, eczaneKodu, adet, hastaId }, kimlik) }
+        const { barkod, eczaneKodu, adet, hastaId, receteKalemId } = jsonGovde(govdeMetni)
+        return { durum: 201, govde: await radar.ayirt({ barkod, eczaneKodu, adet, hastaId, receteKalemId }, kimlik) }
       },
+    },
+    {
+      desen: /^\/ayirtmalar$/,
+      GET: async ({ sorgu, kimlik }) => ({
+        durum: 200,
+        govde: await radar.hastaAyirtmaListesi({ hastaId: sayi(sorgu.get('hastaId')) }, kimlik),
+      }),
+    },
+    {
+      desen: /^\/haber-ver$/,
+      GET: async ({ kimlik }) => ({ durum: 200, govde: await radar.haberVerListele(kimlik) }),
+      POST: async ({ govdeMetni, kimlik }) => {
+        const { barkod, il, ilce } = jsonGovde(govdeMetni)
+        return { durum: 201, govde: await radar.haberVerKaydet({ barkod, il, ilce }, kimlik) }
+      },
+    },
+    {
+      desen: /^\/haber-ver\/([^/]+)\/iptal$/,
+      POST: async ({ parametreler, kimlik }) => ({
+        durum: 200,
+        govde: await radar.haberVerIptalEt({ haberVerId: Number(parametreler[0]) }, kimlik),
+      }),
     },
     {
       desen: /^\/ayirt\/([^/]+)$/,
@@ -100,6 +122,20 @@ function rotalar(radar) {
     {
       desen: /^\/eczane\/ayirtmalar$/,
       GET: async ({ kimlik }) => ({ durum: 200, govde: await radar.eczaneAyirtmalari(kimlik) }),
+    },
+    {
+      desen: /^\/eczane\/stok$/,
+      GET: async ({ sorgu, kimlik }) => ({
+        durum: 200,
+        govde: await radar.eczaneStokOku({
+          barkod: sorgu.get('barkod') ?? undefined,
+          eczaneKodu: sorgu.get('eczaneKodu') ?? undefined,
+        }, kimlik),
+      }),
+      POST: async ({ govdeMetni, kimlik }) => {
+        const { barkod, adet, eczaneKodu } = jsonGovde(govdeMetni)
+        return { durum: 200, govde: await radar.eczaneStokGuncelle({ barkod, adet, eczaneKodu }, kimlik) }
+      },
     },
     {
       desen: /^\/ayirt\/([^/]+)\/onayla$/,

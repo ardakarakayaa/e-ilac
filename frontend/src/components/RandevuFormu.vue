@@ -30,7 +30,7 @@ async function kaydet() {
   }
 }
 
-const alan = 'w-full rounded-xl border border-gray-200 bg-yuzey px-3 py-2.5 outline-none focus:border-ana'
+const alan = 'w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5 outline-none focus:border-ana'
 </script>
 
 <template>

@@ -12,6 +12,7 @@
     "db:guncelle": "node scripts/db-kur.mjs --guncelle",
     "db:ilac-aktar": "python scripts/import_titck_ilac.py",
     "gateway:calistir": "cd gateway && mvnw spring-boot:run",
-    "gateway:test": "cd gateway && mvnw test"
+    "gateway:test": "cd gateway && mvnw test",
+    "yigin": "node scripts/yigin.mjs"
   }
 }

@@ -26,3 +26,8 @@ export const bildirimleriOkundu = () => apiPost('/api/takip/bildirimler/okundu')
 export const doktorHastalari = () => apiGet('/api/takip/doktor/hastalar')
 export const kontrolGuncelle = (receteId, kontrolTarihi) =>
   apiPut(`/api/takip/recete/${encodeURIComponent(receteId)}/kontrol`, { kontrolTarihi })
+export const raporUzat = (receteId, yeniBitis, kontrolTarihi) =>
+  apiPost(`/api/takip/recete/${encodeURIComponent(receteId)}/rapor-uzat`, {
+    yeniBitis,
+    ...(kontrolTarihi ? { kontrolTarihi } : {}),
+  })

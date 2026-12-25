@@ -33,9 +33,11 @@ sunucu.on('error', (e) => {
   jsonLog('error', { olay: 'baslatilamadi', hata: e?.message })
   process.exit(1)
 })
-sunucu.listen(port, () => {
+const host = process.env.TAKIP_HOST?.trim() || '127.0.0.1'
+sunucu.listen(port, host, () => {
   jsonLog('info', {
     olay: 'basladi',
+    host,
     port,
     zamanlayiciDk: aralikDk > 0 ? aralikDk : 'kapali',
     kpiYenilemeSaat: kpiSaat > 0 ? kpiSaat : 'kapali',

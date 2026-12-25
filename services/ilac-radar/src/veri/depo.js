@@ -75,6 +75,31 @@ export async function hastaErisimiVarMi(hastaId, kullaniciId) {
   return Boolean(s.izin)
 }
 
+// Recete kalemi: hasta, ilac ve tarihler is katmaninda dogrulanir.
+export async function receteKalemBul(receteKalemId) {
+  const satirlar = await sorgu(
+    `SELECT k.ReceteKalemId AS receteKalemId, r.HastaId AS hastaId, k.IlacId AS ilacId, i.Barkod AS barkod,
+            k.AktifMi AS aktifMi, CONVERT(varchar(10), k.BaslangicTarihi, 23) AS baslangicTarihi,
+            CONVERT(varchar(10), k.BitisTarihi, 23) AS bitisTarihi
+     FROM dbo.ReceteKalem k
+     JOIN dbo.Recete r ON r.ReceteId = k.ReceteId
+     JOIN dbo.Ilac i ON i.IlacId = k.IlacId
+     WHERE k.ReceteKalemId = @id`,
+    { id: [sql.Int, receteKalemId] },
+  )
+  const s = satirlar[0]
+  if (!s) return null
+  return {
+    receteKalemId: Number(s.receteKalemId),
+    hastaId: Number(s.hastaId),
+    ilacId: Number(s.ilacId),
+    barkod: s.barkod,
+    aktifMi: Boolean(s.aktifMi),
+    baslangicTarihi: s.baslangicTarihi,
+    bitisTarihi: s.bitisTarihi,
+  }
+}
+
 export async function ilacBul(barkod) {
   const satirlar = await sorgu(
     `SELECT i.IlacId AS ilacId, i.Barkod AS barkod, i.Ad AS ad, e.Ad AS etkenMadde
@@ -155,8 +180,8 @@ async function suresiDolanlariKapat(kaynak) {
   )
 }
 
-const AYIRTMA_SECIM = `SELECT a.AyirtmaKodu AS ayirtmaKodu, a.Durum AS durum, e.IlacRadarRefId AS eczaneKodu, i.Barkod AS barkod,
-       a.Adet AS adet, ${ISO('a.BaslangicZamani')} AS baslangicZamani, ${ISO('a.BitisZamani')} AS bitisZamani,
+const AYIRTMA_SECIM = `SELECT a.AyirtmaKodu AS ayirtmaKodu, a.Durum AS durum, e.IlacRadarRefId AS eczaneKodu, e.Ad AS eczaneAd,
+       i.Barkod AS barkod, i.Ad AS ilacAd, a.Adet AS adet, ${ISO('a.BaslangicZamani')} AS baslangicZamani, ${ISO('a.BitisZamani')} AS bitisZamani,
        CASE WHEN a.Durum IN ('BEKLIYOR','ONAYLANDI') AND a.BitisZamani > SYSDATETIME() THEN DATEDIFF(MINUTE, SYSDATETIME(), a.BitisZamani) ELSE 0 END AS kalanDakika
      FROM dbo.IlacAyirtma a
      JOIN dbo.Eczane e ON e.EczaneId = a.EczaneId
@@ -171,7 +196,7 @@ const YABANCI_ANAHTAR_HATASI = 547
 
 // Tek transaction: sure dolumu, stok kontrolu (kilitli), ekleme. Stok yetersizse null doner.
 // Sure bitisi DB saatiyle hesaplanir (CK_IlacAyirtma_Sure: en fazla 60 dk).
-export async function ayirtmaOlustur({ ilacId, barkod, eczaneKodu, adet, hastaId, sureDakika }) {
+export async function ayirtmaOlustur({ ilacId, barkod, eczaneKodu, adet, hastaId, receteKalemId, sureDakika }) {
   // Eczane stogu transaction'dan ONCE sorulur (uzak cagri kilit tutarken beklemesin); eczane servisine
   // ulasilamazsa ECZANE_ERISILEMEZ firlar ve ayirtma acilmaz.
   const eczaneStok = await kaynak.stok(eczaneKodu, barkod)
@@ -190,13 +215,14 @@ export async function ayirtmaOlustur({ ilacId, barkod, eczaneKodu, adet, hastaId
         )
         if (eczaneStok - ayrilan < adet) return null
         await sorgu(
-          `INSERT INTO dbo.IlacAyirtma (AyirtmaKodu, HastaId, IlacId, EczaneId, Adet, BaslangicZamani, BitisZamani, Durum)
-           SELECT @kod, @hasta, @ilac, e.EczaneId, @adet, SYSDATETIME(), DATEADD(MINUTE, @sure, SYSDATETIME()), 'BEKLIYOR'
+          `INSERT INTO dbo.IlacAyirtma (AyirtmaKodu, HastaId, IlacId, EczaneId, ReceteKalemId, Adet, BaslangicZamani, BitisZamani, Durum)
+           SELECT @kod, @hasta, @ilac, e.EczaneId, @kalem, @adet, SYSDATETIME(), DATEADD(MINUTE, @sure, SYSDATETIME()), 'BEKLIYOR'
            FROM dbo.Eczane e WHERE e.IlacRadarRefId = @eczane`,
           {
             kod: [sql.VarChar(20), kod],
             hasta: [sql.Int, hastaId],
             ilac: [sql.Int, ilacId],
+            kalem: [sql.Int, receteKalemId ?? null],
             adet: [sql.Int, adet],
             sure: [sql.Int, sureDakika],
             eczane: [sql.VarChar(40), eczaneKodu],
@@ -204,7 +230,9 @@ export async function ayirtmaOlustur({ ilacId, barkod, eczaneKodu, adet, hastaId
           tx,
         )
         const [kayit] = await sorgu(`${AYIRTMA_SECIM} WHERE a.AyirtmaKodu = @kod`, { kod: [sql.VarChar(20), kod] }, tx)
-        return ayirtmaSatiri(kayit)
+        const sonuc = ayirtmaSatiri(kayit)
+        if (receteKalemId) sonuc.receteKalemId = receteKalemId
+        return sonuc
       })
     } catch (e) {
       if (e?.number === YABANCI_ANAHTAR_HATASI) throw new RadarHatasi('HASTA_BULUNAMADI', `${hastaId} numarali hasta bulunamadi.`)
@@ -254,8 +282,12 @@ export async function ayirtmaEczaciGecisi({ ayirtmaKodu, kullaniciId, oncekiDuru
   return islemIcinde(async (tx) => {
     await suresiDolanlariKapat(tx)
     const [a] = await sorgu(
-      `SELECT AyirtmaId AS ayirtmaId, EczaneId AS eczaneId, Durum AS durum, Adet AS adet, ReceteKalemId AS receteKalemId
-       FROM dbo.IlacAyirtma WITH (UPDLOCK, ROWLOCK) WHERE AyirtmaKodu = @kod`,
+      `SELECT a.AyirtmaId AS ayirtmaId, a.EczaneId AS eczaneId, a.Durum AS durum, a.Adet AS adet, a.ReceteKalemId AS receteKalemId,
+              e.IlacRadarRefId AS eczaneKodu, i.Barkod AS barkod
+       FROM dbo.IlacAyirtma a WITH (UPDLOCK, ROWLOCK)
+       JOIN dbo.Eczane e ON e.EczaneId = a.EczaneId
+       JOIN dbo.Ilac i ON i.IlacId = a.IlacId
+       WHERE a.AyirtmaKodu = @kod`,
       { kod: [sql.VarChar(20), ayirtmaKodu] },
       tx,
     )
@@ -288,19 +320,78 @@ export async function ayirtmaEczaciGecisi({ ayirtmaKodu, kullaniciId, oncekiDuru
     }
     const [son] = await sorgu(`SELECT Durum AS durum FROM dbo.IlacAyirtma WHERE AyirtmaId = @ayirtma`, { ayirtma: [sql.Int, a.ayirtmaId] }, tx)
     if (son.durum !== yeniDurum) throw new Error(`Ayirtma durumu ${yeniDurum} olmadi (${son.durum}).`)
-    return { sonuc: 'TAMAM', durum: son.durum, stokHareketiYazildi: stokHareketli }
+    return {
+      sonuc: 'TAMAM',
+      durum: son.durum,
+      stokHareketiYazildi: stokHareketli,
+      teslim: yeniDurum === 'TESLIM_EDILDI' ? { eczaneKodu: a.eczaneKodu, barkod: a.barkod, adet: Number(a.adet) } : null,
+    }
+  }).then(async (sonuc) => {
+    if (sonuc.teslim && typeof kaynak.stokDus === 'function') {
+      try {
+        await kaynak.stokDus(sonuc.teslim.eczaneKodu, sonuc.teslim.barkod, sonuc.teslim.adet)
+      } catch {
+        // Teslim veritabaninda tamamlandi; eczane stogu bir sonraki sorguda uzlasilabilir.
+      }
+    }
+    const { teslim: _teslim, ...kalan } = sonuc
+    return kalan
+  })
+}
+
+export async function hastaAyirtmalari(hastaId, { gun = 30 } = {}) {
+  return islemIcinde(async (tx) => {
+    await suresiDolanlariKapat(tx)
+    const satirlar = await sorgu(
+      `${AYIRTMA_SECIM} WHERE a.HastaId = @hasta AND a.BaslangicZamani >= DATEADD(DAY, -@gun, SYSDATETIME())
+       ORDER BY a.BaslangicZamani DESC, a.AyirtmaKodu DESC`,
+      { hasta: [sql.Int, hastaId], gun: [sql.Int, gun] },
+      tx,
+    )
+    return satirlar.map(ayirtmaSatiri)
   })
 }
 
 // Eczacinin yetkili oldugu eczanelerin acik ayirtmalari (dbo.fn_EczaciEczaneYetkisi = 1), bitisine gore artan.
+// Eczacinin aktif calistigi eczaneler. Yetki karari dbo.fn_EczaciEczaneYetkisi'dedir; EczaneCalisan sorgulanmaz.
+export async function eczaciEczaneleri(kullaniciId) {
+  const satirlar = await sorgu(
+    `${SORGU_ECZANE} WHERE dbo.fn_EczaciEczaneYetkisi(@kullanici, EczaneId) = 1 ORDER BY Ad`,
+    { kullanici: [sql.Int, kullaniciId] },
+  )
+  return satirlar.map(eczaneSatiri)
+}
+
+export async function eczaciEczaneYetkisiVarMi(kullaniciId, eczaneKodu) {
+  const [s] = await sorgu(
+    `SELECT dbo.fn_EczaciEczaneYetkisi(@kullanici, e.EczaneId) AS izin
+     FROM dbo.Eczane e WHERE e.IlacRadarRefId = @kod`,
+    { kullanici: [sql.Int, kullaniciId], kod: [sql.VarChar(40), eczaneKodu] },
+  )
+  return Boolean(s?.izin)
+}
+
+export async function eczaneFizikselStok(eczaneKodu, barkod) {
+  return kaynak.stok(eczaneKodu, barkod)
+}
+
+export async function eczaneStokGuncelle(eczaneKodu, barkod, adet) {
+  if (typeof kaynak.stokGuncelle !== 'function') {
+    throw new RadarHatasi('SUNUCU_HATASI', 'Stok guncelleme bu kaynakta yok.')
+  }
+  return kaynak.stokGuncelle(eczaneKodu, barkod, adet)
+}
+
 export async function eczaneAyirtmalari(kullaniciId) {
   const satirlar = await sorgu(
     `SELECT a.AyirtmaKodu AS ayirtmaKodu, a.Durum AS durum, e.IlacRadarRefId AS eczaneKodu, i.Barkod AS barkod, i.Ad AS ilacAd,
-            a.Adet AS adet, a.HastaId AS hastaId, ${ISO('a.BaslangicZamani')} AS baslangicZamani, ${ISO('a.BitisZamani')} AS bitisZamani,
+            a.Adet AS adet, a.HastaId AS hastaId, h.Ad + N' ' + h.Soyad AS hastaAdSoyad,
+            ${ISO('a.BaslangicZamani')} AS baslangicZamani, ${ISO('a.BitisZamani')} AS bitisZamani,
             DATEDIFF(MINUTE, SYSDATETIME(), a.BitisZamani) AS kalanDakika
      FROM dbo.IlacAyirtma a
      JOIN dbo.Eczane e ON e.EczaneId = a.EczaneId
      JOIN dbo.Ilac i ON i.IlacId = a.IlacId
+     JOIN dbo.Hasta h ON h.HastaId = a.HastaId
      WHERE ${AKTIF_AYIRTMA} AND dbo.fn_EczaciEczaneYetkisi(@kullanici, a.EczaneId) = 1
      ORDER BY a.BitisZamani, a.AyirtmaKodu`,
     { kullanici: [sql.Int, kullaniciId] },
@@ -327,21 +418,105 @@ export async function talepHaritasi({ il, ilce }) {
   const kosullar = []
   const par = {}
   if (il) {
-    kosullar.push(`Il = @il COLLATE ${KARSILASTIRMA}`)
+    kosullar.push(`v.Il = @il COLLATE ${KARSILASTIRMA}`)
     par.il = [sql.NVarChar(40), il]
   }
   if (ilce) {
-    kosullar.push(`Ilce = @ilce COLLATE ${KARSILASTIRMA}`)
+    kosullar.push(`v.Ilce = @ilce COLLATE ${KARSILASTIRMA}`)
     par.ilce = [sql.NVarChar(60), ilce]
   }
+  // Ilce merkezi: o il/ilcedeki konumlu eczanelerin ortalama enlem/boylami (yeni veri yok, dbo.Eczane'den). Eczane yoksa NULL.
   const satirlar = await sorgu(
-    `SELECT TOP (500) Il AS il, Ilce AS ilce, IlacId AS ilacId, IlacAd AS ilacAd, EtkenMadde AS etkenMadde,
-            TalepSayisi AS talepSayisi, KarsilanmayanSayisi AS karsilanmayanSayisi, ${ISO('SonTalepZamani')} AS sonTalepZamani
-     FROM dbo.vw_KarsilanmayanTalepHaritasi
+    `SELECT TOP (500) v.Il AS il, v.Ilce AS ilce, v.IlacId AS ilacId, v.IlacAd AS ilacAd, v.EtkenMadde AS etkenMadde,
+            v.TalepSayisi AS talepSayisi, v.KarsilanmayanSayisi AS karsilanmayanSayisi, ${ISO('v.SonTalepZamani')} AS sonTalepZamani,
+            m.MerkezEnlem AS merkezEnlem, m.MerkezBoylam AS merkezBoylam
+     FROM dbo.vw_KarsilanmayanTalepHaritasi v
+     OUTER APPLY (SELECT AVG(e.Enlem) AS MerkezEnlem, AVG(e.Boylam) AS MerkezBoylam
+                  FROM dbo.Eczane e
+                  WHERE e.Il = v.Il COLLATE ${KARSILASTIRMA} AND e.Ilce = v.Ilce COLLATE ${KARSILASTIRMA}
+                    AND e.Enlem IS NOT NULL AND e.Boylam IS NOT NULL) m
      ${kosullar.length ? `WHERE ${kosullar.join(' AND ')}` : ''}
-     ORDER BY KarsilanmayanSayisi DESC, SonTalepZamani DESC`,
+     ORDER BY v.KarsilanmayanSayisi DESC, v.SonTalepZamani DESC`,
     par,
   )
-  return satirlar.map((s) => ({ ...s, talepSayisi: Number(s.talepSayisi), karsilanmayanSayisi: Number(s.karsilanmayanSayisi) }))
+  return satirlar.map(({ merkezEnlem, merkezBoylam, ...s }) => ({
+    ...s,
+    talepSayisi: Number(s.talepSayisi),
+    karsilanmayanSayisi: Number(s.karsilanmayanSayisi),
+    ...(merkezEnlem === null || merkezBoylam === null
+      ? {}
+      : { merkezEnlem: Math.round(Number(merkezEnlem) * 1e6) / 1e6, merkezBoylam: Math.round(Number(merkezBoylam) * 1e6) / 1e6 }),
+  }))
+}
+
+export async function haberVerKaydet({ kullaniciId, ilacId, il, ilce }) {
+  const mevcut = await sorgu(
+    `SELECT HaberVerId AS haberVerId FROM dbo.StokHaberVer
+     WHERE KullaniciId = @kullanici AND IlacId = @ilac AND Durum = 'AKTIF'`,
+    { kullanici: [sql.Int, kullaniciId], ilac: [sql.Int, ilacId] },
+  )
+  if (mevcut[0]) return { haberVerId: mevcut[0].haberVerId, durum: 'AKTIF', zatenVar: true }
+  const [satir] = await sorgu(
+    `INSERT INTO dbo.StokHaberVer (KullaniciId, IlacId, Il, Ilce)
+     OUTPUT INSERTED.HaberVerId AS haberVerId
+     VALUES (@kullanici, @ilac, @il, @ilce)`,
+    {
+      kullanici: [sql.Int, kullaniciId],
+      ilac: [sql.Int, ilacId],
+      il: [sql.NVarChar(40), il],
+      ilce: [sql.NVarChar(60), ilce ?? null],
+    },
+  )
+  return { haberVerId: satir.haberVerId, durum: 'AKTIF', zatenVar: false }
+}
+
+export async function haberVerListe(kullaniciId) {
+  const satirlar = await sorgu(
+    `SELECT h.HaberVerId AS haberVerId, h.Durum AS durum, h.Il AS il, h.Ilce AS ilce, i.Barkod AS barkod, i.Ad AS ilacAd
+     FROM dbo.StokHaberVer h JOIN dbo.Ilac i ON i.IlacId = h.IlacId
+     WHERE h.KullaniciId = @kullanici
+     ORDER BY h.OlusturmaZamani DESC`,
+    { kullanici: [sql.Int, kullaniciId] },
+  )
+  return satirlar
+}
+
+export async function haberVerIptal(haberVerId, kullaniciId) {
+  const satirlar = await sorgu(
+    `UPDATE dbo.StokHaberVer SET Durum = 'IPTAL'
+     OUTPUT INSERTED.HaberVerId AS haberVerId
+     WHERE HaberVerId = @id AND KullaniciId = @kullanici AND Durum = 'AKTIF'`,
+    { id: [sql.Int, haberVerId], kullanici: [sql.Int, kullaniciId] },
+  )
+  return satirlar[0] ?? null
+}
+
+export async function haberVerStokGelince({ ilacId, il, ilce, eczaneler }) {
+  if (!eczaneler.some((e) => e.adet > 0)) return 0
+  const kayitlar = await sorgu(
+    `SELECT HaberVerId AS haberVerId, KullaniciId AS kullaniciId, Ilce AS ilce
+     FROM dbo.StokHaberVer
+     WHERE IlacId = @ilac AND Durum = 'AKTIF' AND Il = @il COLLATE ${KARSILASTIRMA}`,
+    { ilac: [sql.Int, ilacId], il: [sql.NVarChar(40), il] },
+  )
+  let sayi = 0
+  for (const k of kayitlar) {
+    if (k.ilce && ilce && String(k.ilce).toLocaleLowerCase('tr-TR') !== String(ilce).toLocaleLowerCase('tr-TR')) continue
+    if (k.ilce && !ilce) {
+      const ilcedeVar = eczaneler.some((e) => e.adet > 0 && String(e.ilce).toLocaleLowerCase('tr-TR') === String(k.ilce).toLocaleLowerCase('tr-TR'))
+      if (!ilcedeVar) continue
+    }
+    await sorgu(
+      `INSERT INTO dbo.Bildirim (KullaniciId, Tur, Mesaj)
+       VALUES (@kullanici, 'STOK', @mesaj)`,
+      { kullanici: [sql.Int, k.kullaniciId], mesaj: [sql.NVarChar(400), `Takip ettiginiz ilac ${il} bolgesinde stokta gorunuyor.`] },
+    )
+    await sorgu(
+      `UPDATE dbo.StokHaberVer SET Durum = 'BILDIRILDI', BildirimZamani = SYSDATETIME() WHERE HaberVerId = @id`,
+      { id: [sql.Int, k.haberVerId] },
+    )
+    sayi += 1
+  }
+  return sayi
 }
 

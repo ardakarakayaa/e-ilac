@@ -1,18 +1,27 @@
 @import "tailwindcss";
 
-/* e-İlaç teması: tüm renkler buradan yönetilir (bg-ana, text-ana-koyu vb.) */
+/* e-İlaç teması: kırmızı / beyaz / açık gri. Durum renkleri ayrı kalır. */
 @theme {
-  --color-ana: #0f766e;
-  --color-ana-koyu: #115e59;
-  --color-ana-acik: #ccfbf1;
-  --color-zemin: #f4f7f6;
+  --color-ana: #c41e3a;
+  --color-ana-koyu: #9b1830;
+  --color-ana-acik: #fce8ec;
+  --color-zemin: #f3f4f6;
   --color-yuzey: #ffffff;
   --color-metin: #1f2937;
   --color-soluk: #6b7280;
-  --color-basari: #16a34a;
-  --color-uyari: #d97706;
-  --color-hata: #dc2626;
-  --color-bilgi: #2563eb;
+  --color-cizgi: #e5e7eb;
+  --color-basari: #2f6b4f;
+  --color-basari-acik: #e7f0ea;
+  --color-uyari: #9a3412;
+  --color-uyari-acik: #f4ebe3;
+  --color-hata: #9f1239;
+  --color-hata-acik: #fce8ec;
+  --color-bilgi: #3f4c5e;
+  --color-bilgi-acik: #eceff3;
+  --color-cocuk: #0f766e;
+  --color-cocuk-acik: #d9f3ef;
+  --color-eriskin: #1d4ed8;
+  --color-eriskin-acik: #dbeafe;
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -28,3 +37,6 @@ body {
 /* Telefon çentiği ve alt çubuk için güvenli alan boşlukları */
 .guvenli-ust { padding-top: env(safe-area-inset-top); }
 .guvenli-alt { padding-bottom: env(safe-area-inset-bottom); }
+
+/* Leaflet karoları alt menünün üstüne çıkmasın */
+.leaflet-container { z-index: 0; font: inherit; }

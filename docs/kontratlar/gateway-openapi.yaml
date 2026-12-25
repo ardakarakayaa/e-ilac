@@ -197,8 +197,9 @@ paths:
       x-durum: HAZIR
       security: []
       summary: Gateway uygulama sagligi
+      description: Veritabanı veya kayıtlı bir servis yanıt vermezse `durum` `DEGRADED` olur.
       responses:
-        '200': { description: Gateway saglik bilgisi }
+        '200': { description: Gateway saglik bilgisi; `durum` UP veya DEGRADED }
   /api/doz/saglik:
     get:
       tags: [Doz]
@@ -301,6 +302,7 @@ paths:
       tags: [Prospektus]
       x-durum: HAZIR
       x-sql: dbo.Prospektus, dbo.AsistanMesaj
+      description: MSSQL `dbo.Prospektus` okunur, yanıt `dbo.AsistanMesaj`'a yazılır. Kullanıcı gateway'in `X-Kullanici-Id` başlığından gelir. `ilacId` veya `barkod` verilmelidir.
       requestBody:
         content:
           application/json:
@@ -841,9 +843,9 @@ paths:
     post:
       tags: [IlacRadar]
       x-durum: HAZIR
-      description: SOAP 1.1 zarfı; işlemler StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal (hasta/yakın tarafı) ve AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari (eczacı tarafı) (bkz. services/ilac-radar/wsdl/ilacradar.wsdl). Ayirt, AyirtmaDurum ve AyirtmaIptal gateway'in `X-Kullanici-Id` başlığındaki kimliği kullanır. Kimlik yoksa fault kodu `KIMLIK_YOK`, yetkisiz işlemde `YETKISIZ_ISLEM` olur. `hastaId` isteğe bağlıdır; verilmezse kullanıcının kendi hastası kullanılır. Eczacı işlemlerinde `X-Kullanici-Rol` ECZACI olmalıdır. Asıl yetki kararı `dbo.fn_EczaciEczaneYetkisi` ile verilir; onay ve teslim ayırtmanın yapıldığı eczanenin aktif eczacısına aittir. ADMIN dahil diğer roller yetkisizdir.
+      description: SOAP 1.1 zarfı; işlemler StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal (hasta/yakın tarafı) ve AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari, EczaneStokOku, EczaneStokGuncelle (eczacı tarafı) (bkz. services/ilac-radar/wsdl/ilacradar.wsdl). Ayirt, AyirtmaDurum ve AyirtmaIptal gateway'in `X-Kullanici-Id` başlığındaki kimliği kullanır. Kimlik yoksa fault kodu `KIMLIK_YOK`, yetkisiz işlemde `YETKISIZ_ISLEM` olur. `hastaId` isteğe bağlıdır; verilmezse kullanıcının kendi hastası kullanılır. Eczacı işlemlerinde `X-Kullanici-Rol` ECZACI olmalıdır. Asıl yetki kararı `dbo.fn_EczaciEczaneYetkisi` ile verilir; onay, teslim ve stok yazma ayırtmanın / eczanenin aktif eczacısına aittir. ADMIN dahil diğer roller yetkisizdir. Eczane stoğu merkezi tabloda tutulmaz; güncelleme eczane SOAP `StokGuncelle` (veya yerel stok kaynağı) ile yapılır.
       parameters:
-        - { name: SOAPAction, in: header, schema: { type: string, enum: [StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal, AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari] } }
+        - { name: SOAPAction, in: header, schema: { type: string, enum: [StokSorgula, Ayirt, MuadilOner, AyirtmaDurum, AyirtmaIptal, AyirtmaOnayla, AyirtmaReddet, AyirtmaTeslimEt, EczaneAyirtmalari, EczaneStokOku, EczaneStokGuncelle] } }
       requestBody:
         content:
           text/xml: { schema: { type: string } }
@@ -857,7 +859,7 @@ paths:
       x-durum: HAZIR
       x-soap: StokSorgula
       x-sql: dbo.Ilac, dbo.Eczane, dbo.IlacTalep
-      description: Kullanılabilir stok = eczane stoğu − aktif ayırtmalar. `ilce` verilmiş ve stok yoksa `dbo.IlacTalep`'e KARSILANAMADI kaydı yazılır. Dağıtık stok kaynağında (`RADAR_STOK_KAYNAGI=uzak`) ulaşılamayan eczane sonuçta yer almaz. İldeki eczanelerden biri bile ulaşılamazsa karşılanamayan talep kaydedilmez. Kayıt defterine ulaşılamazsa 503 `ECZANE_ERISILEMEZ` döner.
+      description: Kullanılabilir stok = eczane stoğu − aktif ayırtmalar. Broker ildeki eczanelere sorar; stok > 0 adaylar mesafe (konum varsa), nöbet ve güven skoru ile sıralanır ve listedeki ilk uygun eczane `onerilenMi: true` ile işaretlenir. Kullanıcı listeden başka eczane seçebilir. Katalogda varsa her eczanede `enlem`/`boylam` döner (harita için; istek konumundan bağımsızdır). `ilce` verilmiş ve stok yoksa `dbo.IlacTalep`'e KARSILANAMADI kaydı yazılır. Dağıtık stok kaynağında (`RADAR_STOK_KAYNAGI=uzak`) ulaşılamayan eczane sonuçta yer almaz. İldeki eczanelerden biri bile ulaşılamazsa karşılanamayan talep kaydedilmez. Kayıt defterine ulaşılamazsa 503 `ECZANE_ERISILEMEZ` döner.
       parameters:
         - { $ref: '#/components/parameters/Barkod' }
         - { $ref: '#/components/parameters/Il' }
@@ -886,13 +888,65 @@ paths:
         '400': { $ref: '#/components/responses/Hata' }
         '404': { $ref: '#/components/responses/Hata' }
         '503': { description: 'Veritabanına bağlanılamadı (`VERITABANI_YOK`) veya dağıtık stok kaynağında kayıt defterine ulaşılamadı (`ECZANE_ERISILEMEZ`)', content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+  /api/ilacradar/ayirtmalar:
+    get:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-sql: dbo.IlacAyirtma
+      description: Hastanın son 30 gündeki ayırtmaları, en yeni üstte. Açık kayıtlar (BEKLIYOR/ONAYLANDI) ve kapanmış kayıtlar (TESLIM_EDILDI, IPTAL, SURESI_DOLDU) birlikte döner. Yalnız REST. Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` yakın senaryosu içindir. Süresi dolanlar bu istekte SURESI_DOLDU yapılır. Yanıtta `ilacAd` ve `eczaneAd` vardır.
+      parameters:
+        - { name: hastaId, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Hastanın son 30 günlük ayırtmaları, content: { application/json: { schema: { $ref: '#/components/schemas/HastaAyirtmalariCevap' } } } }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '503': { $ref: '#/components/responses/Hata' }
+  /api/ilacradar/haber-ver:
+    get:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-sql: dbo.StokHaberVer
+      description: Oturumdaki kullanıcının gelince haber ver kayıtları. Yalnız REST.
+      responses:
+        '200': { description: Kayıtlar, content: { application/json: { schema: { $ref: '#/components/schemas/HaberVerListeCevap' } } } }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '503': { $ref: '#/components/responses/Hata' }
+    post:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-sql: dbo.StokHaberVer
+      description: İlaç belirtilen il/ilçede stoğa girince `dbo.Bildirim` kutusuna STOK bildirimi düşer. Aynı ilaç için aktif kayıt varsa mevcut kayıt döner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HaberVerIstek' }
+      responses:
+        '201': { description: Kayıt açıldı, content: { application/json: { schema: { $ref: '#/components/schemas/HaberVerCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '404': { $ref: '#/components/responses/Hata' }
+        '503': { $ref: '#/components/responses/Hata' }
+  /api/ilacradar/haber-ver/{id}/iptal:
+    post:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-sql: dbo.StokHaberVer
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: İptal edildi, content: { application/json: { schema: { $ref: '#/components/schemas/HaberVerCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '404': { $ref: '#/components/responses/Hata' }
+        '503': { $ref: '#/components/responses/Hata' }
   /api/ilacradar/ayirt:
     post:
       tags: [IlacRadar]
       x-durum: HAZIR
       x-soap: Ayirt
       x-sql: dbo.IlacAyirtma
-      description: Ayırtma `dbo.IlacAyirtma`'ya BEKLIYOR durumunda yazılır, en fazla 60 dakika geçerlidir. Hasta, gateway'in `X-Kullanici-Id` başlığındaki kullanıcıdan belirlenir. `hastaId` isteğe bağlıdır; verilmezse kullanıcının kendi hastası kullanılır. Başka bir hasta için ayırtma, `dbo.fn_IlacEklemeYetkisi` ile ilaç ekleme yetkisi olan yakına ve ADMIN'e açıktır. Dağıtık stok kaynağında hedef eczane servisine veya kayıt defterine ulaşılamazsa ayırtma açılmaz ve 503 `ECZANE_ERISILEMEZ` döner.
+      description: Ayırtma `dbo.IlacAyirtma`'ya BEKLIYOR durumunda yazılır, en fazla 60 dakika geçerlidir. Hasta, gateway'in `X-Kullanici-Id` başlığındaki kullanıcıdan belirlenir. `hastaId` isteğe bağlıdır; verilmezse kullanıcının kendi hastası kullanılır. Başka bir hasta için ayırtma, `dbo.fn_IlacEklemeYetkisi` ile ilaç ekleme yetkisi olan yakına ve ADMIN'e açıktır. İsteğe bağlı `receteKalemId` verilirse kalem hastaya, barkoda ve etkin reçeteye ait olmalıdır; uyumsuz kalem 400 veya 409 döner. Kalem verilmezse `ReceteKalemId` boş kalır ve teslimde hasta stok defteri yazılmaz. Dağıtık stok kaynağında hedef eczane servisine veya kayıt defterine ulaşılamazsa ayırtma açılmaz ve 503 `ECZANE_ERISILEMEZ` döner.
       requestBody:
         required: true
         content:
@@ -954,13 +1008,48 @@ paths:
       x-durum: HAZIR
       x-soap: EczaneAyirtmalari
       x-sql: dbo.IlacAyirtma, dbo.fn_EczaciEczaneYetkisi
-      description: Eczacının aktif çalıştığı eczanedeki açık ayırtmalar (BEKLIYOR ve ONAYLANDI, süresi dolmamış), bitiş zamanına göre artan sırada. Kimlik gateway'in `X-Kullanici-Id` başlığından gelir. `X-Kullanici-Rol` ECZACI olmalıdır. Liste, `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayırtmanın EczaneId'si) = 1` olan ayırtmaları içerir. Yetkili eczane yoksa liste boş döner. ADMIN dahil ECZACI dışındaki roller 403 alır. Yanıttaki `hastaId`, teslimde kimlik doğrulamak içindir.
+      description: Eczacının aktif çalıştığı eczanedeki açık ayırtmalar (BEKLIYOR ve ONAYLANDI, süresi dolmamış), bitiş zamanına göre artan sırada. Kimlik gateway'in `X-Kullanici-Id` başlığından gelir. `X-Kullanici-Rol` ECZACI olmalıdır. Liste, `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayırtmanın EczaneId'si) = 1` olan ayırtmaları içerir. Yetkili eczane yoksa liste boş döner. ADMIN dahil ECZACI dışındaki roller 403 alır. Yanıttaki `hastaId`, teslimde kimlik doğrulamak içindir. `hastaAdSoyad` kuyruk satırında gösterilir.
       responses:
         '200': { description: Eczacının eczanesindeki açık ayırtmalar, content: { application/json: { schema: { $ref: '#/components/schemas/EczaneAyirtmalariCevap' } } } }
         '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
         '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
         '405': { $ref: '#/components/responses/Hata' }
         '503': { description: Veritabanına bağlanılamadı (`VERITABANI_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+  /api/ilacradar/eczane/stok:
+    get:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-soap: EczaneStokOku
+      x-sql: dbo.Ilac, dbo.Eczane, dbo.fn_EczaciEczaneYetkisi
+      description: Eczacının aktif eczanesindeki fiziksel stok (ayırtmalar düşülmemiş). `X-Kullanici-Rol` ECZACI olmalıdır. Asıl yetki `dbo.fn_EczaciEczaneYetkisi` iledir. `eczaneKodu` verilmezse eczacının tek aktif eczanesi kullanılır. Stok merkezi tabloda tutulmaz.
+      parameters:
+        - { $ref: '#/components/parameters/Barkod' }
+        - { name: eczaneKodu, in: query, required: false, schema: { type: string, pattern: '^ECZ-[0-9]{2}-[0-9]{3}$' } }
+      responses:
+        '200': { description: Eczane stoğu, content: { application/json: { schema: { $ref: '#/components/schemas/EczaneStokCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '404': { $ref: '#/components/responses/Hata' }
+        '503': { description: 'Veritabanına bağlanılamadı (`VERITABANI_YOK`) veya eczane servisine ulaşılamadı (`ECZANE_ERISILEMEZ`)', content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+    post:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-soap: EczaneStokGuncelle
+      x-sql: dbo.Ilac, dbo.Eczane, dbo.fn_EczaciEczaneYetkisi, dbo.StokHaberVer
+      description: Eczacı kendi eczanesinin fiziksel stok adedini yazar. Merkezi `EczaneStok` tablosu yoktur. Yerel kaynak `data/stoklar.json`, dağıtık kaynak eczane SOAP `StokGuncelle` kullanır. Adet 0 veya daha büyük tam sayıdır. Stok 0'dan büyük olunca eşleşen `dbo.StokHaberVer` kayıtları bildirilir. Yetki kuralı diğer eczacı işlemleriyle aynıdır.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EczaneStokGuncelleIstek' }
+      responses:
+        '200': { description: Stok yazıldı, content: { application/json: { schema: { $ref: '#/components/schemas/EczaneStokGuncelleCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '404': { $ref: '#/components/responses/Hata' }
+        '503': { description: 'Veritabanına bağlanılamadı (`VERITABANI_YOK`) veya eczane servisine ulaşılamadı (`ECZANE_ERISILEMEZ`)', content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
   /api/ilacradar/ayirt/{kod}/onayla:
     post:
       tags: [IlacRadar]
@@ -1003,7 +1092,7 @@ paths:
       x-durum: HAZIR
       x-soap: AyirtmaTeslimEt
       x-sql: dbo.IlacAyirtma, dbo.fn_EczaciEczaneYetkisi, dbo.sp_IlacStokHareketKaydet
-      description: Eczacı, ONAYLANDI durumundaki ayırtmayı TESLIM_EDILDI yapar. Yetki kuralı onay işlemiyle aynıdır. `X-Kullanici-Rol` ECZACI olmalıdır ve `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayırtmanın EczaneId'si) = 1` olmalıdır. Teslim, ayırtmanın yapıldığı eczanenin aktif eczacısına aittir. Pasif bağlantı yetki vermez. ADMIN dahil diğer roller 403 `YETKISIZ_ISLEM` alır. Ayırtma ONAYLANDI durumunda değilse veya süresi dolmuşsa 409 `AYIRTMA_DURUMU_UYGUN_DEGIL` döner. Ayırtma bir `ReceteKalemId`'ye bağlıysa hastanın stok defterine `ALIM` hareketi `dbo.sp_IlacStokHareketKaydet` ile aynı transaction'da yazılır ve `stokHareketiYazildi` true olur. Bağlı değilse yalnız durum değişir ve `stokHareketiYazildi` false olur.
+      description: Eczacı, ONAYLANDI durumundaki ayırtmayı TESLIM_EDILDI yapar. Yetki kuralı onay işlemiyle aynıdır. `X-Kullanici-Rol` ECZACI olmalıdır ve `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayırtmanın EczaneId'si) = 1` olmalıdır. Teslim, ayırtmanın yapıldığı eczanenin aktif eczacısına aittir. Pasif bağlantı yetki vermez. ADMIN dahil diğer roller 403 `YETKISIZ_ISLEM` alır. Ayırtma ONAYLANDI durumunda değilse veya süresi dolmuşsa 409 `AYIRTMA_DURUMU_UYGUN_DEGIL` döner. Ayırtma bir `ReceteKalemId`'ye bağlıysa hastanın stok defterine `ALIM` hareketi `dbo.sp_IlacStokHareketKaydet` ile aynı transaction'da yazılır ve `stokHareketiYazildi` true olur. Bağlı değilse yalnız durum değişir ve `stokHareketiYazildi` false olur. Teslimden sonra eczane stok kaynağından (yerel JSON veya eczane SOAP `StokDus`) teslim edilen adet düşülür.
       parameters:
         - { name: kod, in: path, required: true, schema: { type: string, pattern: '^AYR-[A-Z0-9]{1,16}$' } }
       responses:
@@ -1020,7 +1109,7 @@ paths:
       tags: [IlacRadar]
       x-durum: HAZIR
       x-sql: dbo.vw_KarsilanmayanTalepHaritasi
-      description: Karşılanmayan talep haritası (yalnız REST; SOAP karşılığı yok). İl verilmezse en fazla 500 satır.
+      description: Karşılanmayan talep listesi (yalnız REST; SOAP karşılığı yok). İl verilmezse en fazla 500 satır. Her satırda, o il/ilçedeki konumlu eczanelerin ortalama konumu `merkezEnlem`/`merkezBoylam` olarak gelir; ilçede eczane yoksa alanlar yoktur.
       parameters:
         - { name: il, in: query, required: false, schema: { type: string, maxLength: 40, example: Istanbul } }
         - { $ref: '#/components/parameters/Ilce' }
@@ -1251,7 +1340,7 @@ components:
         status: { type: integer }
         error: { type: string }
         requestId: { type: string }
-        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, KIMLIK_YOK, YETKISIZ_ISLEM, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, VERITABANI_YOK, ECZANE_ERISILEMEZ, SUNUCU_HATASI; Takip: GECERSIZ_ISTEK, KIMLIK_YOK, YETKI_YOK, HASTA_BULUNAMADI, RECETE_BULUNAMADI, BILDIRIM_BULUNAMADI, KURAL_IHLALI, VERITABANI_YOK, SUNUCU_HATASI; Yakin: + YAKIN_BULUNAMADI, KULLANICI_BULUNAMADI, ILAC_BULUNAMADI, ZATEN_YAKIN; Asi: + ASI_BULUNAMADI; IlacTanima: GECERSIZ_BARKOD, ILAC_BULUNAMADI, PROSPEKTUS_YOK, DESTEKLENMEYEN_GORSEL, TANINAMADI, AI_HATASI, AI_KAPALI). Doz uçları gRPC köprüsü üzerinden Spring standart gövdesiyle döner.' }
+        kod: { type: string, description: 'Servis hata kodu (ör. IlacRadar: GECERSIZ_ISTEK, GECERSIZ_BARKOD, ILAC_BULUNAMADI, ECZANE_BULUNAMADI, HASTA_BULUNAMADI, KIMLIK_YOK, YETKISIZ_ISLEM, STOK_YOK, AYIRTMA_BULUNAMADI, AYIRTMA_DURUMU_UYGUN_DEGIL, RECETE_KALEM_UYUMSUZ, VERITABANI_YOK, ECZANE_ERISILEMEZ, SUNUCU_HATASI; Takip: GECERSIZ_ISTEK, KIMLIK_YOK, YETKI_YOK, HASTA_BULUNAMADI, RECETE_BULUNAMADI, BILDIRIM_BULUNAMADI, KURAL_IHLALI, VERITABANI_YOK, SUNUCU_HATASI; Yakin: + YAKIN_BULUNAMADI, KULLANICI_BULUNAMADI, ILAC_BULUNAMADI, ZATEN_YAKIN; Asi: + ASI_BULUNAMADI; IlacTanima: GECERSIZ_BARKOD, ILAC_BULUNAMADI, PROSPEKTUS_YOK, DESTEKLENMEYEN_GORSEL, TANINAMADI, AI_HATASI, AI_KAPALI). Doz uçları gRPC köprüsü üzerinden Spring standart gövdesiyle döner.' }
         mesaj: { type: string }
     GirisIstek:
       type: object
@@ -1515,6 +1604,9 @@ components:
         guvenSkoru: { type: number, minimum: 0, maximum: 5, description: Bilinmiyorsa alan yok }
         mesafeKm: { type: number, description: Yalnız enlem/boylam verilirse }
         adet: { type: integer }
+        onerilenMi: { type: boolean, description: Stok > 0 adaylar içinden mesafe, nöbet ve güven ile seçilen tek öneri }
+        enlem: { type: number, minimum: -90, maximum: 90, description: Eczanenin konumu (dbo.Eczane.Enlem); katalogda yoksa alan yok }
+        boylam: { type: number, minimum: -180, maximum: 180, description: Eczanenin konumu (dbo.Eczane.Boylam); katalogda yoksa alan yok }
     StokSonucu:
       type: object
       properties:
@@ -1543,6 +1635,7 @@ components:
         eczaneKodu: { type: string, pattern: '^ECZ-[0-9]{2}-[0-9]{3}$' }
         adet: { type: integer, minimum: 1, default: 1 }
         hastaId: { type: integer, minimum: 1, description: İsteğe bağlı; yakın olarak başka hasta adına işlem yaparken verilir. Verilmezse oturumdaki kullanıcının kendi hastası kullanılır. }
+        receteKalemId: { type: integer, minimum: 1, description: İsteğe bağlı. Verilirse kalem hastaya, barkoda ve etkin reçeteye ait olmalıdır; aksi 400 veya 409. Verilmezse ayırtma reçeteye bağlanmaz. }
     AyirtCevap:
       type: object
       properties:
@@ -1554,13 +1647,16 @@ components:
         baslangicZamani: { type: string, format: date-time }
         bitisZamani: { type: string, format: date-time }
         sureDakika: { type: integer, example: 60 }
+        receteKalemId: { type: integer, description: Ayırtma bir reçete kalemine bağlandıysa döner }
     AyirtmaDurumCevap:
       type: object
       properties:
         ayirtmaKodu: { type: string, example: AYR-1A2B3C4D }
         durum: { type: string, enum: [BEKLIYOR, ONAYLANDI, TESLIM_EDILDI, SURESI_DOLDU, IPTAL] }
         eczaneKodu: { type: string }
+        eczaneAd: { type: string }
         barkod: { type: string }
+        ilacAd: { type: string }
         adet: { type: integer }
         baslangicZamani: { type: string, format: date-time }
         bitisZamani: { type: string, format: date-time }
@@ -1585,6 +1681,60 @@ components:
         ayirtmaKodu: { type: string, example: AYR-1A2B3C4D }
         durum: { type: string, enum: [TESLIM_EDILDI] }
         stokHareketiYazildi: { type: boolean, description: Ayırtma bir reçete kalemine bağlıysa ve hastanın stok defterine ALIM hareketi yazıldıysa true. }
+    HastaAyirtmalariCevap:
+      type: object
+      properties:
+        ayirtmalar:
+          type: array
+          items: { $ref: '#/components/schemas/AyirtmaDurumCevap' }
+    HaberVerIstek:
+      type: object
+      required: [barkod, il]
+      properties:
+        barkod: { type: string, pattern: '^[0-9]{8,14}$' }
+        il: { type: string, maxLength: 40 }
+        ilce: { type: string, maxLength: 60 }
+    HaberVerCevap:
+      type: object
+      properties:
+        haberVerId: { type: integer }
+        durum: { type: string, enum: [AKTIF, BILDIRILDI, IPTAL] }
+        zatenVar: { type: boolean }
+    HaberVerListeCevap:
+      type: object
+      properties:
+        kayitlar:
+          type: array
+          items:
+            type: object
+            properties:
+              haberVerId: { type: integer }
+              durum: { type: string }
+              il: { type: string }
+              ilce: { type: string, nullable: true }
+              barkod: { type: string }
+              ilacAd: { type: string }
+    EczaneStokCevap:
+      type: object
+      properties:
+        eczaneKodu: { type: string, example: ECZ-45-001 }
+        eczaneAd: { type: string }
+        barkod: { type: string }
+        ilacAd: { type: string }
+        adet: { type: integer, description: Fiziksel stok; aktif ayırtmalar düşülmemiştir. }
+    EczaneStokGuncelleIstek:
+      type: object
+      required: [barkod, adet]
+      properties:
+        barkod: { type: string, pattern: '^[0-9]{8,14}$' }
+        adet: { type: integer, minimum: 0, maximum: 99999 }
+        eczaneKodu: { type: string, pattern: '^ECZ-[0-9]{2}-[0-9]{3}$', description: İsteğe bağlı; verilmezse eczacının tek aktif eczanesi kullanılır. }
+    EczaneStokGuncelleCevap:
+      type: object
+      properties:
+        eczaneKodu: { type: string }
+        barkod: { type: string }
+        adet: { type: integer }
     EczaneAyirtmalariCevap:
       type: object
       properties:
@@ -1600,6 +1750,7 @@ components:
               ilacAd: { type: string }
               adet: { type: integer }
               hastaId: { type: integer, description: Teslimde kimlik doğrulamak içindir. }
+              hastaAdSoyad: { type: string, description: Kuyruk satırında gösterilen hasta adı. }
               baslangicZamani: { type: string, format: date-time }
               bitisZamani: { type: string, format: date-time }
               kalanDakika: { type: integer }
@@ -1619,4 +1770,6 @@ components:
               talepSayisi: { type: integer }
               karsilanmayanSayisi: { type: integer }
               sonTalepZamani: { type: string, format: date-time }
+              merkezEnlem: { type: number, description: İl/ilçedeki konumlu eczanelerin ortalama enlemi (dbo.Eczane); ilçede eczane yoksa alan yok }
+              merkezBoylam: { type: number, description: İl/ilçedeki konumlu eczanelerin ortalama boylamı (dbo.Eczane); ilçede eczane yoksa alan yok }
 

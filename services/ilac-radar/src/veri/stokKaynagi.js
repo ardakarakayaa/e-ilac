@@ -11,10 +11,25 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RadarHatasi } from '../is/hatalar.js'
 import { gecerliKorelasyonId } from '../ortak/baglam.js'
-import { eczaneStokSorgula } from './eczaneIstemci.js'
+import { eczaneStokDus, eczaneStokGuncelle, eczaneStokSorgula } from './eczaneIstemci.js'
 
 const dosya = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'stoklar.json')
-const { _aciklama, ...stoklarVerisi } = JSON.parse(fs.readFileSync(dosya, 'utf8'))
+
+function stokDosyasiniOku() {
+  const { _aciklama, ...veri } = JSON.parse(fs.readFileSync(dosya, 'utf8'))
+  return { aciklama: _aciklama, veri }
+}
+
+let { aciklama: stokAciklama, veri: stoklarVerisi } = stokDosyasiniOku()
+
+export function yerelStokYenile() {
+  ;({ aciklama: stokAciklama, veri: stoklarVerisi } = stokDosyasiniOku())
+}
+
+function yerelStokYaz() {
+  if (process.env.RADAR_STOK_KALICI === '0') return
+  fs.writeFileSync(dosya, `${JSON.stringify({ _aciklama: stokAciklama, ...stoklarVerisi }, null, 2)}\n`)
+}
 
 // Eczanenin kendi bildirdigi (ayirtmalar dusulmemis) stok adedi (yerel veri).
 export function eczaneStogu(eczaneKodu, barkod) {
@@ -32,6 +47,20 @@ export const yerelKaynak = {
   },
   async stok(eczaneKodu, barkod) {
     return eczaneStogu(eczaneKodu, barkod)
+  },
+  async stokDus(eczaneKodu, barkod, adet) {
+    const mevcut = eczaneStogu(eczaneKodu, barkod)
+    const sonraki = Math.max(0, mevcut - adet)
+    if (!stoklarVerisi[eczaneKodu]) stoklarVerisi[eczaneKodu] = {}
+    stoklarVerisi[eczaneKodu][barkod] = sonraki
+    yerelStokYaz()
+    return sonraki
+  },
+  async stokGuncelle(eczaneKodu, barkod, adet) {
+    if (!stoklarVerisi[eczaneKodu]) stoklarVerisi[eczaneKodu] = {}
+    stoklarVerisi[eczaneKodu][barkod] = adet
+    yerelStokYaz()
+    return adet
   },
 }
 
@@ -99,6 +128,44 @@ export function uzakKaynakOlustur({ kayitUrl, zamanAsimiMs = 2000, log = () => {
       } catch (e) {
         log('error', { olay: 'eczane_erisilemez', korelasyonId: gecerliKorelasyonId(), eczaneKodu, hata: e?.message })
         throw eczaneErisilemez(`${eczaneKodu} kodlu eczane servisine ulasilamadi; ayirtma acilmadi.`)
+      }
+    },
+
+    async stokDus(eczaneKodu, barkod, adet) {
+      const [kayit] = await bul({ eczaneKodu })
+      if (!kayit) throw eczaneErisilemez(`${eczaneKodu} kodlu eczane servisine ulasilamadi; stok dusulemedi.`)
+      try {
+        return await eczaneStokDus({
+          adres: kayit.adres,
+          eczaneKodu,
+          barkod,
+          adet,
+          korelasyonId: gecerliKorelasyonId(),
+          zamanAsimiMs,
+          fetchFn,
+        })
+      } catch (e) {
+        log('error', { olay: 'eczane_stok_dusulemedi', korelasyonId: gecerliKorelasyonId(), eczaneKodu, hata: e?.message })
+        throw eczaneErisilemez(`${eczaneKodu} kodlu eczane stogu dusulemedi.`)
+      }
+    },
+
+    async stokGuncelle(eczaneKodu, barkod, adet) {
+      const [kayit] = await bul({ eczaneKodu })
+      if (!kayit) throw eczaneErisilemez(`${eczaneKodu} kodlu eczane servisine ulasilamadi; stok guncellenemedi.`)
+      try {
+        return await eczaneStokGuncelle({
+          adres: kayit.adres,
+          eczaneKodu,
+          barkod,
+          adet,
+          korelasyonId: gecerliKorelasyonId(),
+          zamanAsimiMs,
+          fetchFn,
+        })
+      } catch (e) {
+        log('error', { olay: 'eczane_stok_guncellenemedi', korelasyonId: gecerliKorelasyonId(), eczaneKodu, hata: e?.message })
+        throw eczaneErisilemez(`${eczaneKodu} kodlu eczane stogu guncellenemedi.`)
       }
     },
   }

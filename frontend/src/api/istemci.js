@@ -1,9 +1,12 @@
 // Gateway istemcisi. Web'de Vite proxy'si (/api -> gateway) kullanılır.
 // Telefonda çalışırken VITE_API_ADRES ile gateway'in ağdaki adresi verilir
 // (örn. http://192.168.1.20:8080).
+import { ref } from 'vue'
+
 const TABAN = import.meta.env.VITE_API_ADRES ?? ''
 const TOKEN = 'eilac_token'
 const KULLANICI = 'eilac_kullanici'
+export const oturumKullanici = ref(JSON.parse(localStorage.getItem(KULLANICI) ?? 'null'))
 
 async function hataGovdesi(yanit) {
   try {
@@ -11,6 +14,11 @@ async function hataGovdesi(yanit) {
   } catch {
     return null
   }
+}
+
+function oturumuDusur() {
+  cikisYap()
+  if (!location.hash.startsWith('#/profil')) location.hash = '#/profil'
 }
 
 async function istek(yontem, yol, govde) {
@@ -29,6 +37,7 @@ async function istek(yontem, yol, govde) {
     hata.durum = yanit.status
     hata.kod = govdeHata?.kod
     hata.mesaj = govdeHata?.mesaj || govdeHata?.message
+    if (yanit.status === 401 && yol !== '/api/auth/giris' && token) oturumuDusur()
     throw hata
   }
   if (yanit.status === 204) return null
@@ -46,11 +55,18 @@ export function apiTaban() {
   return TABAN
 }
 
+export function bugunYerel() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 // ---------- Oturum ----------
 export async function girisYap(eposta, sifre) {
   const c = await apiPost('/api/auth/giris', { eposta, sifre })
   localStorage.setItem(TOKEN, c.token)
-  localStorage.setItem(KULLANICI, JSON.stringify({ kullaniciId: c.kullaniciId, ad: c.ad, rol: c.rol }))
+  const kullanici = { kullaniciId: c.kullaniciId, ad: c.ad, rol: c.rol }
+  localStorage.setItem(KULLANICI, JSON.stringify(kullanici))
+  oturumKullanici.value = kullanici
   hastalarOnbellek = null
   return c
 }
@@ -58,16 +74,23 @@ export function cikisYap() {
   localStorage.removeItem(TOKEN)
   localStorage.removeItem(KULLANICI)
   localStorage.removeItem('eilac_hasta')
+  oturumKullanici.value = null
   hastalarOnbellek = null
 }
 export const oturumVar = () => !!localStorage.getItem(TOKEN)
-export const aktifKullanici = () => JSON.parse(localStorage.getItem(KULLANICI) ?? 'null')
+export const aktifKullanici = () => oturumKullanici.value
 export const kpiGorebilir = () => ['ADMIN', 'DOKTOR'].includes(aktifKullanici()?.rol)
 export const vitalYazabilir = () => ['ADMIN', 'HASTA', 'YAKIN'].includes(aktifKullanici()?.rol)
+export const eczaciMi = () => aktifKullanici()?.rol === 'ECZACI'
+export const doktorMu = () => aktifKullanici()?.rol === 'DOKTOR'
 
 // Seçili hasta (randevu vb. listeler bu hastaya göre gelir). Boşsa tüm erişilebilir hastalar.
 export const seciliHastaId = () => localStorage.getItem('eilac_hasta') || ''
-export const hastaSec = (id) => (id ? localStorage.setItem('eilac_hasta', id) : localStorage.removeItem('eilac_hasta'))
+export function hastaSec(id) {
+  if (id) localStorage.setItem('eilac_hasta', id)
+  else localStorage.removeItem('eilac_hasta')
+  hastalarOnbellek = null
+}
 
 // Listeler için hasta: seçili hasta, yoksa /api/auth/hastalar'daki ilk hasta (kendisi önce gelir)
 let hastalarOnbellek = null

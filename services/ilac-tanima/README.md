@@ -4,7 +4,7 @@ Sahip: (atanmadı). Protokol: HTTP/JSON. Gateway yolu: `/api/ilac-tanima/**` (za
 
 ## Akış
 
-1. Telefonda **`http://<gateway>/api/ilac-tanima/kamera`** açılır (giriş sayfanın içinde yapılır; kamera için HTTPS veya localhost gerekir).
+1. Asıl yol Vue İlaç ekranındaki kamera tarayıcısıdır. Yedek olarak **`http://<gateway>/api/ilac-tanima/kamera`** açılır (giriş sayfanın içinde yapılır; kamera için HTTPS veya localhost gerekir).
 2. Kamera kutudaki **barkodu veya karekodu cihazın kendisi okur** (tarayıcının `BarcodeDetector` API'si; Android Chrome'da var). Okunan metin `POST /oku`'ya gider:
    - düz barkod (EAN-13 / GTIN-14) veya **İTS karekodu** (GS1 DataMatrix: `01` GTIN, `21` seri no, `17` son kullanma, `10` parti) çözülür (`src/is/gs1.js`);
    - ilaç `dbo.Ilac` kataloğunda bulunur; son kullanma tarihi geçmişse **kritik uyarı**, 30 günden azsa uyarı verilir.
