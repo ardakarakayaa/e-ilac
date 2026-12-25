@@ -1,6 +1,8 @@
 // Gateway istemcisi. Web'de Vite proxy'si (/api -> gateway) kullanılır.
 // Telefonda çalışırken VITE_API_ADRES ile gateway'in ağdaki adresi verilir
 // (örn. http://192.168.1.20:8080).
+import { ref } from 'vue'
+
 const TABAN = import.meta.env.VITE_API_ADRES ?? ''
 const TOKEN = 'eilac_token'
 const KULLANICI = 'eilac_kullanici'
@@ -52,6 +54,7 @@ export async function girisYap(eposta, sifre) {
   localStorage.setItem(TOKEN, c.token)
   localStorage.setItem(KULLANICI, JSON.stringify({ kullaniciId: c.kullaniciId, ad: c.ad, rol: c.rol }))
   hastalarOnbellek = null
+  oturumSurumu.value += 1
   return c
 }
 export function cikisYap() {
@@ -59,10 +62,14 @@ export function cikisYap() {
   localStorage.removeItem(KULLANICI)
   localStorage.removeItem('eilac_hasta')
   hastalarOnbellek = null
+  oturumSurumu.value += 1
 }
+// Alt menü gibi bileşenlerin giriş/çıkışta kendini yenilemesi için (rol değişince menü değişir)
+export const oturumSurumu = ref(0)
 export const oturumVar = () => !!localStorage.getItem(TOKEN)
 export const aktifKullanici = () => JSON.parse(localStorage.getItem(KULLANICI) ?? 'null')
 export const kpiGorebilir = () => ['ADMIN', 'DOKTOR'].includes(aktifKullanici()?.rol)
+export const eczaciMi = () => aktifKullanici()?.rol === 'ECZACI'
 export const vitalYazabilir = () => ['ADMIN', 'HASTA', 'YAKIN'].includes(aktifKullanici()?.rol)
 
 // Seçili hasta (randevu vb. listeler bu hastaya göre gelir). Boşsa tüm erişilebilir hastalar.
