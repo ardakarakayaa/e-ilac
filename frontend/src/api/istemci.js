@@ -1,7 +1,11 @@
-// Gateway istemcisi. Web'de Vite proxy'si (/api -> :8080) kullanılır.
-// Telefonda çalışırken VITE_API_ADRES ile gateway'in ağdaki adresi verilir
-// (örn. http://192.168.1.20:8080).
-const TABAN = import.meta.env.VITE_API_ADRES ?? ''
+// Gateway istemcisi.
+//  - Web: Vite proxy'si (/api -> gateway) kullanılır, adres boş kalır.
+//  - Android emülatörü: bilgisayarın localhost'u 10.0.2.2'dir.
+//  - Gerçek telefon: frontend/.env.local içine VITE_API_ADRES=http://192.168.x.x:8080
+import { Capacitor } from '@capacitor/core'
+
+const TABAN = import.meta.env.VITE_API_ADRES
+  ?? (Capacitor.isNativePlatform() ? 'http://10.0.2.2:8080' : '')
 const TOKEN = 'eilac_token'
 const KULLANICI = 'eilac_kullanici'
 

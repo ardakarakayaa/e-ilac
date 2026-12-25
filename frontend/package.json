@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "mobil:senkron": "vite build && cap sync",
     "mobil:android": "vite build && cap sync android && cap open android",
-    "mobil:ios": "vite build && cap sync ios && cap open ios"
+    "mobil:ios": "vite build && cap sync ios && cap open ios",
+    "mobil:calistir": "vite build && cap sync android && cap run android"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

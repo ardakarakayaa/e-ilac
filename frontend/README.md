@@ -12,24 +12,22 @@ npm run dev        # http://localhost:5173
 
 `/api` istekleri Vite üzerinden gateway'e (`localhost:8080`) gider; gateway'i ayrıca başlatın.
 
-## Mobil (Capacitor)
+## Mobil (Capacitor, Android)
 
-İlk sefer platformları ekleyin (Android Studio / Xcode gerekir):
-
-```bash
-npx cap add android
-npx cap add ios
-```
-
-Sonrasında:
+`android/` klasörü projede hazır. Gereken: Android Studio (SDK ve bir emülatör).
 
 ```bash
-npm run mobil:android   # build + senkron + Android Studio'yu açar
-npm run mobil:ios       # build + senkron + Xcode'u açar
+cd frontend
+npm install
+npm run mobil:android     # web'i derler, android/ içine kopyalar, Android Studio'yu açar
 ```
 
-Telefonda gateway'e ulaşmak için `.env.local` içine bilgisayarın ağ adresini yazın:
-`VITE_API_ADRES=http://192.168.x.x:8080`
+Android Studio'da yeşil ▶ (Run) ile emülatörde açılır. Kodu değiştirince komutu tekrar çalıştırın.
+
+- Emülatör, bilgisayardaki gateway'e otomatik olarak `10.0.2.2:8080` ile ulaşır.
+  Gerçek telefonda `frontend/.env.local` içine `VITE_API_ADRES=http://192.168.x.x:8080` yazın.
+- İstekler `CapacitorHttp` ile yerel olarak gönderilir; bu yüzden gateway'de ek CORS ayarı gerekmez.
+- iOS için: `npx cap add ios` ve `npm run mobil:ios` (Xcode gerekir).
 
 ## Yapı
 
