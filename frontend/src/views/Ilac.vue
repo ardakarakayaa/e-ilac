@@ -3,6 +3,8 @@ import { ref } from 'vue'
 import Kart from '../components/Kart.vue'
 import Buton from '../components/Buton.vue'
 import BosDurum from '../components/BosDurum.vue'
+import SekmeGrubu from '../components/SekmeGrubu.vue'
+import EczaneHaritasi from '../components/EczaneHaritasi.vue'
 import { oturumVar, apiTaban } from '../api/istemci'
 import { barkodOku, ilacAra, ilacOzeti } from '../api/tanima'
 import { ilacAyirt, muadilOner, stokSorgula } from '../api/radar'
@@ -18,6 +20,7 @@ const arama = ref([])
 const stok = ref(null)
 const muadil = ref(null)
 const not = ref('')
+const gorunum = ref('liste') // liste | harita
 
 const kameraAdresi = () => `${apiTaban() || ''}/api/ilac-tanima/kamera`
 
@@ -132,15 +135,19 @@ async function adaySec(ilac) {
   </Kart>
 
   <Kart v-if="stok" baslik="Eczane stoğu" :alt-baslik="stok.ilac?.ad">
-    <ul v-if="stok.eczaneler?.length" class="divide-y divide-gray-100">
-      <li v-for="e in stok.eczaneler" :key="e.eczaneKodu" class="flex items-center justify-between gap-2 py-2 text-sm">
-        <div>
-          <p class="font-medium">{{ e.ad }}</p>
-          <p class="text-xs text-soluk">{{ e.ilce }} · {{ e.adet }} adet <span v-if="e.nobetciMi">· nöbetçi</span></p>
-        </div>
-        <Buton v-if="e.adet > 0" tur="ikincil" class="!px-3 !py-1 text-xs" @click="ayirt(e.eczaneKodu)">Ayırt</Buton>
-      </li>
-    </ul>
+    <template v-if="stok.eczaneler?.length">
+      <SekmeGrubu v-model="gorunum" class="mb-3" :sekmeler="[{ deger: 'liste', etiket: 'Liste' }, { deger: 'harita', etiket: 'Harita' }]" />
+      <ul v-if="gorunum === 'liste'" class="divide-y divide-gray-100">
+        <li v-for="e in stok.eczaneler" :key="e.eczaneKodu" class="flex items-center justify-between gap-2 py-2 text-sm">
+          <div>
+            <p class="font-medium">{{ e.ad }}</p>
+            <p class="text-xs text-soluk">{{ e.ilce }} · {{ e.adet }} adet <span v-if="e.nobetciMi">· nöbetçi</span></p>
+          </div>
+          <Buton v-if="e.adet > 0" tur="ikincil" class="!px-3 !py-1 text-xs" @click="ayirt(e.eczaneKodu)">Ayırt</Buton>
+        </li>
+      </ul>
+      <EczaneHaritasi v-else :eczaneler="stok.eczaneler" @ayirt="ayirt" />
+    </template>
     <BosDurum v-else mesaj="Bu ilde stok yok." />
   </Kart>
 
