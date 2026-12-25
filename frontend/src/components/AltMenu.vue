@@ -1,7 +1,8 @@
 <script setup>
+import { computed } from 'vue'
 import Ikon from './Ikon.vue'
 
-const ogeler = [
+const temel = [
   { yol: '/', etiket: 'Ana', ikon: 'ev' },
   { yol: '/takvim', etiket: 'Takvim', ikon: 'takvim' },
   { yol: '/takip', etiket: 'Takip', ikon: 'kalp' },
@@ -9,6 +10,7 @@ const ogeler = [
   { yol: '/raporlar', etiket: 'Rapor', ikon: 'grafik' },
   { yol: '/profil', etiket: 'Profil', ikon: 'kisi' },
 ]
+const ogeler = computed(() => [...temel.slice(0, 4), { yol: '/ayirtmalarim', etiket: 'Ayırtma', ikon: 'saat' }, ...temel.slice(4)])
 </script>
 
 <template>

@@ -20,6 +20,7 @@ const arama = ref([])
 const stok = ref(null)
 const muadil = ref(null)
 const not = ref('')
+const ayirtmaBasarili = ref(false)
 const gorunum = ref('liste') // liste | harita
 
 const kameraAdresi = () => `${apiTaban() || ''}/api/ilac-tanima/kamera`
@@ -67,11 +68,13 @@ async function muadilBak() {
 }
 
 async function ayirt(eczaneKodu) {
+  ayirtmaBasarili.value = false
   try {
     const c = await ilacAyirt(barkod.value.trim(), eczaneKodu)
-    not.value = c.mesaj || `Ayırtma alındı: ${c.ayirtmaKodu || c.kod || ''}`
+    not.value = c.mesaj || `Ayırtma alındı: ${c.ayirtmaKodu || c.kod || ''} (eczacı onayını bekliyor, 60 dk geçerli)`
+    ayirtmaBasarili.value = true
   } catch (e) {
-    not.value = e.mesaj || 'Ayırtma yapılamadı.'
+    not.value = e.durum === 401 ? 'Ayırtmak için giriş yapman gerekiyor.' : (e.mesaj || 'Ayırtma yapılamadı.')
   }
 }
 
@@ -103,6 +106,7 @@ async function adaySec(ilac) {
     <a :href="kameraAdresi()" target="_blank" class="mt-3 inline-block text-sm font-medium text-ana">Kamera ile tara →</a>
     <p v-if="hata" class="mt-2 text-sm text-hata">{{ hata }}</p>
     <p v-if="not" class="mt-2 text-sm text-ana-koyu">{{ not }}</p>
+    <RouterLink v-if="ayirtmaBasarili" to="/ayirtmalarim" class="mt-1 inline-block text-sm font-medium text-ana">Ayırtmalarım’da gör →</RouterLink>
   </Kart>
 
   <Kart v-if="arama.length" baslik="Arama sonuçları">

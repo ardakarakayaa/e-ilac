@@ -28,6 +28,9 @@ const renk = {
   RAPOR_BITMEDEN_BITECEK: 'bg-amber-100 text-uyari',
   PASIF: 'bg-gray-100 text-soluk',
   ORTA: 'bg-amber-100 text-uyari',
+  ONAYLANDI: 'bg-green-100 text-basari',
+  TESLIM_EDILDI: 'bg-green-100 text-basari',
+  SURESI_DOLDU: 'bg-gray-100 text-soluk',
 }
 const yazi = {
   PLANLANDI: 'Planlandı', YAKLASIYOR: 'Yaklaşıyor', GECTI: 'Geçti', PLANLANMADI: 'Planlanmadı', UYGULANDI: 'Uygulandı', YAPILDI: 'Yapıldı', TAMAMLANDI: 'Tamamlandı', ALINDI: 'Alındı', GEC_ALINDI: 'Geç alındı', KACIRILDI: 'Kaçırıldı', GECIKTI: 'Gecikti',
@@ -35,6 +38,7 @@ const yazi = {
   NORMAL: 'Normal', DUSUK: 'Düşük', GECERLI: 'Geçerli', YENILEME_YAKLASIYOR: 'Yenileme yakın',
   RAPOR_BITTI: 'Rapor bitti', YETERLI: 'Yeterli', KRITIK: 'Kritik', BITTI: 'Bitti',
   RAPOR_BITMEDEN_BITECEK: 'Rapor bitmeden bitecek', PASIF: 'Pasif', ORTA: 'Orta', YUKSEK: 'Yüksek',
+  ONAYLANDI: 'Onaylandı', TESLIM_EDILDI: 'Teslim edildi', SURESI_DOLDU: 'Süresi doldu',
 }
 </script>
 
