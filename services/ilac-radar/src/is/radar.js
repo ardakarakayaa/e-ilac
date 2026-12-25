@@ -4,6 +4,7 @@
 import { RadarHatasi } from './hatalar.js'
 
 export const AYIRTMA_SURE_DAKIKA = 60 // dbo.IlacAyirtma CK_IlacAyirtma_Sure: en fazla 60 dk
+export const AYIRTMA_LISTE_GUN = 30 // GET /ayirtmalarim: gecmis penceresi
 
 const BARKOD_DESENI = /^\d{8,14}$/ // dbo.Ilac CK_Ilac_Barkod
 // Eczaci tarafi gecis tablosu (BEKLIYOR -> ONAYLANDI -> TESLIM_EDILDI, reddedilirse IPTAL). Gecis kurallarinin tek kaynagi budur;
@@ -237,6 +238,13 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     return kayit
   }
 
+  // Hastanin son 30 gundeki ayirtmalari, en yeni ustte. Hasta, kimlikten (veya yakin icin hastaId'den) cozulur;
+  // yakin kurali durum sorgusuyla ayni: dbo.fn_HastaErisimVarMi. Suresi dolanlar depoda kapatilir.
+  async function hastaAyirtmalari({ hastaId: istenenHastaId }, kimlik) {
+    const hastaId = await hastaCozumle(kimlik, istenenHastaId, 'gor')
+    return { ayirtmalar: await depo.hastaAyirtmalari(hastaId, { gun: AYIRTMA_LISTE_GUN }) }
+  }
+
   async function ayirtmaIptal({ ayirtmaKodu, hastaId: istenenHastaId }, kimlik) {
     ayirtmaKoduDogrula(ayirtmaKodu)
     const hastaId = await hastaCozumle(kimlik, istenenHastaId, 'ekle')
@@ -298,6 +306,7 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     muadilOner,
     ayirt,
     ayirtmaDurum,
+    hastaAyirtmalari,
     ayirtmaIptal,
     ayirtmaOnayla,
     ayirtmaReddet,

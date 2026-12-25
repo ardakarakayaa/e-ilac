@@ -8,7 +8,7 @@ Anlik eczane stogu, ayirtma ve muadil onerisi servisi. Sahibi: Burak. Kod ve cal
 
 ```
 Vue (frontend) -> Gateway (Spring Boot, /api/ilacradar/**) -> IlacRadar servisi (:4003)
-                                                                 |- REST adaptoru  (/stok, /ayirt, /ayirt/{kod}, /ayirt/{kod}/iptal, /muadil, /talep-haritasi,
+                                                                 |- REST adaptoru  (/stok, /ayirt, /ayirt/{kod}, /ayirt/{kod}/iptal, /ayirtmalarim, /muadil, /talep-haritasi,
                                                                  |                   eczaci: /eczane/ayirtmalar, /ayirt/{kod}/onayla|reddet|teslim)
                                                                  |- SOAP adaptoru  (POST /soap, WSDL: GET /wsdl)
                                                                  |       \  her ikisi ayni is katmanini cagirir
@@ -62,6 +62,7 @@ Tek kaynak gecis tablosu (`src/is/radar.js`): `AyirtmaOnayla` yalniz `BEKLIYOR`;
 | `Ayirt`: hasta oturumdaki kullanicidan turetilir (bkz. 5); tek transaction'da stok kontrol edilir (kilitli), ayirtma `dbo.IlacAyirtma`'ya `BEKLIYOR` olarak yazilir, bitis = baslangic + 60 dk (veritabani saati) | **Aktif** |
 | `AyirtmaDurum`: durum ve kalan dakika; suresi dolmussa `SURESI_DOLDU` | **Aktif** |
 | `AyirtmaIptal`: yalniz `BEKLIYOR`/`ONAYLANDI` ayirtma `IPTAL` olur, stok serbest kalir | **Aktif** |
+| `GET /ayirtmalarim`: hastanin son 30 gundeki ayirtmalari, en yeni ustte; suresi dolanlar bu istekte kapatilir. Yalniz REST (asagida gerekce) | **Aktif** |
 | Sure dolumu (`SURESI_DOLDU`): ayirtma/durum/iptal isteklerinde toplu `UPDATE` ile | **Aktif** |
 | `EczaneAyirtmalari`: eczacinin aktif calistigi eczanenin acik (`BEKLIYOR`/`ONAYLANDI`, suresi dolmamis) ayirtmalari, bitise gore artan (bkz. 5, eczaci yetkisi) | **Aktif** |
 | `AyirtmaOnayla`: eczaci `BEKLIYOR` ayirtmayi `ONAYLANDI` yapar | **Aktif** |
@@ -89,6 +90,8 @@ Hata durumlari: gecersiz barkod/istek (400, `soap:Client`), kimlik yok (401), ye
 | Talep haritasi | `dbo.vw_KarsilanmayanTalepHaritasi` |
 
 **Karsilanamayan talep:** `StokSorgula` istegine istege bagli `ilce` verilmisse, ildeki **tum eczanelere ulasilmissa** ve hicbirinde kullanilabilir stok yoksa `dbo.IlacTalep`'e `Durum='KARSILANAMADI'`, `KaynakServis='ILACRADAR'` satiri yazilir (`IlacTalep.Ilce` NOT NULL oldugu icin ilce verilmezse kayit yazilmaz; deger uydurulmaz). Il/ilce eczane katalogundaki yazimiyla saklanir (Istanbul / İstanbul tek satirda toplanir). Ildeki eczanelerden **biri bile** ulasilamazsa (zaman asimi, kapali servis, bozuk yanit) talep kaydedilmez: o eczanenin stogu bilinmedigi icin "karsilanamadi" bilgisi kesin degildir. Talep yazilamazsa arama basarili doner, hata loglanir. `MuadilOner` talep yazmaz.
+
+**Hastanin ayirtmalari (`GET /ayirtmalarim`):** `AyirtmaDurum` tek bir kod ister; istemci kodu bilmiyorsa (oturum kapanmis, baska cihaz) ayirtmalarini bulamaz. Bu yuzden hastanin son 30 gunluk ayirtmalari listelenir. Yalniz REST sunulur: liste bir ekran icin okuma modelidir, makineden makineye is akisinda (SOAP) kod zaten Ayirt yanitindan bilinir; boylece WSDL'e yeni islem eklenmez. Hasta oturumdan cozulur; yakin icin `?hastaId=` ve yetki `dbo.fn_HastaErisimVarMi` (durum sorgusuyla ayni: salt okuma). Sure dolumu burada da calisir (zamanlayici yoktur).
 
 **Talep haritasi:** `GET /talep-haritasi?il=&ilce=` gorunumu okur (il verilmezse en fazla 500 satir, karsilanmayan sayisina gore azalan). Yalniz REST sunulur (**Aktif**): harita on yuz icin bir okuma modelidir, bu nedenle SOAP kontratinda karsiligi bilerek yoktur.
 
@@ -295,7 +298,7 @@ Baska eczanenin (`ECZ-45-002`) ayirtmasi icin hem `eczaci@eilac.local` (orada ya
 |---|---|---|
 | `GET /api/ilacradar/wsdl` | `200` (herkese acik) | `200` |
 | `GET /api/ilacradar/saglik` | `200` (herkese acik) | `200` |
-| `/api/ilacradar/stok`, `/muadil`, `/talep-haritasi`, `/ayirt`, `/ayirt/{kod}`, `/ayirt/{kod}/iptal`, `/eczane/ayirtmalar`, `/ayirt/{kod}/onayla`, `/reddet`, `/teslim`, `/soap` | `401` | `200`/`201` (eczaci uclari yalniz ECZACI rolune, aksi `403`) |
+| `/api/ilacradar/stok`, `/muadil`, `/talep-haritasi`, `/ayirt`, `/ayirtmalarim`, `/ayirt/{kod}`, `/ayirt/{kod}/iptal`, `/eczane/ayirtmalar`, `/ayirt/{kod}/onayla`, `/reddet`, `/teslim`, `/soap` | `401` | `200`/`201` (eczaci uclari yalniz ECZACI rolune, aksi `403`) |
 | Bozuk/yanlis token | `401` | - |
 
 Hata yanitlari servisin JSON formatindadir (`kod`, `mesaj`, `requestId`): ornegin gecersiz barkod `400` (`GECERSIZ_BARKOD`), yetersiz stok `409` (`STOK_YOK`), hedef eczane servisine ulasilamayan ayirtma `503` (`ECZANE_ERISILEMEZ`), baska hasta adina yetkisiz islem `403` (`YETKISIZ_ISLEM`). Olmayan hasta icin `404` (`HASTA_BULUNAMADI`) yalniz her hasta adina islem yapabilen `ADMIN`'e doner; digerleri `403` alir.

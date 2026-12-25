@@ -136,6 +136,31 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     assert.equal((await iptal(govde.ayirtmaKodu, 1)).durum, 409)
   })
 
+  it('GET /ayirtmalarim son 30 gunu en yeni ustte doner, suresi dolani kapatir, 30 gunden eskiyi saklar', async () => {
+    const yeniKod = (await ayirt({ barkod: PAROL, eczaneKodu: 'ECZ-34-001', adet: 1, hastaId: 1 })).govde.ayirtmaKodu
+    const dolanKod = (await ayirt({ barkod: PAROL, eczaneKodu: 'ECZ-34-001', adet: 1, hastaId: 1 })).govde.ayirtmaKodu
+    const eskiKod = (await ayirt({ barkod: PAROL, eczaneKodu: 'ECZ-34-001', adet: 1, hastaId: 1 })).govde.ayirtmaKodu
+    const gecmiseCek = (kod, baslangicDk, bitisDk) =>
+      sorgu(`UPDATE dbo.IlacAyirtma SET BaslangicZamani = DATEADD(MINUTE, @b, SYSDATETIME()), BitisZamani = DATEADD(MINUTE, @e, SYSDATETIME()) WHERE AyirtmaKodu = @k`, {
+        k: [sql.VarChar(20), kod], b: [sql.Int, baslangicDk], e: [sql.Int, bitisDk],
+      })
+    await gecmiseCek(dolanKod, -120, -61)
+    await gecmiseCek(eskiKod, -31 * 24 * 60, -31 * 24 * 60 + 30)
+    const { durum, govde } = await getir('/ayirtmalarim')
+    assert.equal(durum, 200)
+    const kodlar = govde.ayirtmalar.map((a) => a.ayirtmaKodu)
+    assert.ok(kodlar.includes(yeniKod))
+    assert.ok(kodlar.indexOf(yeniKod) < kodlar.indexOf(dolanKod)) // yeni ustte
+    assert.ok(!kodlar.includes(eskiKod)) // 30 gunden eski
+    const dolan = govde.ayirtmalar.find((a) => a.ayirtmaKodu === dolanKod)
+    assert.deepEqual([dolan.durum, dolan.kalanDakika], ['SURESI_DOLDU', 0])
+    assert.equal(govde.ayirtmalar.find((a) => a.ayirtmaKodu === yeniKod).eczaneKodu, 'ECZ-34-001')
+    // Yakin (Mehmet) gorur; baska hastanin yakini olmayan 403; kimlik yok 401
+    assert.equal((await getir('/ayirtmalarim?hastaId=1', {}, MEHMET)).durum, 200)
+    assert.equal((await getir('/ayirtmalarim?hastaId=1', {}, ELIF)).durum, 403)
+    assert.equal((await getir('/ayirtmalarim', {}, null)).durum, 401)
+  })
+
   it('stoksuz arama ilce ile IlacTalep\'e yazilir ve talep haritasinda gorunur', async () => {
     const ilce = `TestIlce-${Date.now()}`
     // Glifor Istanbul'da (ECZ-34-001) stokta degil

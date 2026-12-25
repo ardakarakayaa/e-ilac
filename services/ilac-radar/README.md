@@ -80,6 +80,7 @@ Tek tek: `node src/kayit/index.js`, `ECZANE_KODU=ECZ-34-001 ECZANE_PORT=4101 ECZ
 | `GET /stok?barkod=&il=[&ilce=&enlem=&boylam=]` | StokSorgula (REST). Her eczane icin katalogda varsa `enlem`/`boylam` (eczanenin konumu, harita icin) doner; istekteki `enlem`/`boylam` ise `mesafeKm` icindir. Stok yoksa ve `ilce` verilmisse karsilanamayan talep kaydedilir |
 | `POST /ayirt` | Ayirt (REST, JSON govde: `barkod`, `eczaneKodu`; istege bagli `adet`, `hastaId` (yalniz yakin icin)). **Kimlik ister** |
 | `GET /ayirt/{kod}[?hastaId=]` | AyirtmaDurum (REST). **Kimlik ister** |
+| `GET /ayirtmalarim[?hastaId=]` | Hastanin son 30 gundeki ayirtmalari, en yeni ustte (yalniz REST; on yuzun "Ayirtmalarim" ekrani icin). `hastaId` yalniz yakin icin; yetki `dbo.fn_HastaErisimVarMi`. Suresi dolanlar bu istekte `SURESI_DOLDU` yapilir. **Kimlik ister** |
 | `POST /ayirt/{kod}/iptal` | AyirtmaIptal (REST, istege bagli govde `{"hastaId":1}`). **Kimlik ister** |
 | `GET /eczane/ayirtmalar` | EczaneAyirtmalari (REST): eczacinin aktif eczanesindeki `BEKLIYOR`/`ONAYLANDI` ayirtmalar. **Kimlik + ECZACI rolu** |
 | `POST /ayirt/{kod}/onayla` | AyirtmaOnayla (REST, govde yok): `BEKLIYOR -> ONAYLANDI`. **Kimlik + ECZACI rolu** |
@@ -186,7 +187,7 @@ curl "http://127.0.0.1:4003/talep-haritasi?il=Istanbul"
  "baslangicZamani":"2026-12-06T12:59:03Z","bitisZamani":"2026-12-06T13:59:03Z","sureDakika":60}
 ```
 
-`GET /ayirt/{kod}` yanitinda `kalanDakika` vardir; suresi dolan ayirtma `SURESI_DOLDU` olarak gorunur. `GET /talep-haritasi` yaniti: `{"talepler":[{"il","ilce","ilacId","ilacAd","etkenMadde","talepSayisi","karsilanmayanSayisi","sonTalepZamani"}]}`.
+`GET /ayirtmalarim` yaniti: `{"ayirtmalar":[{"ayirtmaKodu","durum","eczaneKodu","eczaneAd","barkod","ilacAd","adet","baslangicZamani","bitisZamani","kalanDakika"}]}`. `GET /ayirt/{kod}` yanitinda `kalanDakika` vardir; suresi dolan ayirtma `SURESI_DOLDU` olarak gorunur. `GET /talep-haritasi` yaniti: `{"talepler":[{"il","ilce","ilacId","ilacAd","etkenMadde","talepSayisi","karsilanmayanSayisi","sonTalepZamani"}]}`.
 
 Hatalar JSON: `{"timestamp","path","status","error","kod","mesaj","requestId"}`. Esleme: `GECERSIZ_*` -> 400, `KIMLIK_YOK` -> 401, `YETKISIZ_ISLEM` -> 403, `*_BULUNAMADI` -> 404, `STOK_YOK` ve `AYIRTMA_DURUMU_UYGUN_DEGIL` -> 409, `SUNUCU_HATASI` -> 500, `VERITABANI_YOK` ve `ECZANE_ERISILEMEZ` -> 503, yanlis metot -> 405.
 

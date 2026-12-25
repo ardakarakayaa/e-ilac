@@ -149,6 +149,19 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
       const a = ayirtmalar.find((x) => x.ayirtmaKodu === kod && x.hastaId === hastaId)
       return a ? disaVer(a) : null
     },
+    async hastaAyirtmalari(hastaId, { gun }) {
+      dolanlariKapat()
+      const sinir = simdi() - gun * 24 * 3600 * 1000
+      return ayirtmalar
+        .map((a, sira) => ({ a, sira }))
+        .filter(({ a }) => a.hastaId === hastaId && a.baslangic.getTime() >= sinir)
+        .sort((x, y) => y.a.baslangic - x.a.baslangic || y.sira - x.sira)
+        .map(({ a }) => ({
+          ...disaVer(a),
+          eczaneAd: eczaneler.find((e) => e.eczaneKodu === a.eczaneKodu).ad,
+          ilacAd: ilaclar.find((i) => i.barkod === a.barkod).ad,
+        }))
+    },
     async ayirtmaIptalEt(kod, hastaId) {
       dolanlariKapat()
       const a = ayirtmalar.find((x) => x.ayirtmaKodu === kod && x.hastaId === hastaId)

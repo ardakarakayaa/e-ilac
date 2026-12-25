@@ -228,6 +228,26 @@ export async function ayirtmaGetir(ayirtmaKodu, hastaId) {
   })
 }
 
+// Hastanin son `gun` gundeki ayirtmalari, en yeni ustte. Once suresi dolanlar kapatilir (zamanlayici yok).
+export async function hastaAyirtmalari(hastaId, { gun }) {
+  return islemIcinde(async (tx) => {
+    await suresiDolanlariKapat(tx)
+    const satirlar = await sorgu(
+      `SELECT a.AyirtmaKodu AS ayirtmaKodu, a.Durum AS durum, e.IlacRadarRefId AS eczaneKodu, e.Ad AS eczaneAd, i.Barkod AS barkod,
+              i.Ad AS ilacAd, a.Adet AS adet, ${ISO('a.BaslangicZamani')} AS baslangicZamani, ${ISO('a.BitisZamani')} AS bitisZamani,
+              CASE WHEN a.Durum IN ('BEKLIYOR','ONAYLANDI') AND a.BitisZamani > SYSDATETIME() THEN DATEDIFF(MINUTE, SYSDATETIME(), a.BitisZamani) ELSE 0 END AS kalanDakika
+       FROM dbo.IlacAyirtma a
+       JOIN dbo.Eczane e ON e.EczaneId = a.EczaneId
+       JOIN dbo.Ilac i ON i.IlacId = a.IlacId
+       WHERE a.HastaId = @hasta AND a.BaslangicZamani >= DATEADD(DAY, -@gun, SYSDATETIME())
+       ORDER BY a.BaslangicZamani DESC, a.AyirtmaId DESC`,
+      { hasta: [sql.Int, hastaId], gun: [sql.Int, gun] },
+      tx,
+    )
+    return satirlar.map(ayirtmaSatiri)
+  })
+}
+
 // BEKLIYOR/ONAYLANDI -> IPTAL. Donus: null (yok) | { durum, iptalEdildi: false } | { durum: 'IPTAL', iptalEdildi: true }
 export async function ayirtmaIptalEt(ayirtmaKodu, hastaId) {
   return islemIcinde(async (tx) => {

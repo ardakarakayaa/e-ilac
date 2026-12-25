@@ -83,6 +83,14 @@ function rotalar(radar) {
       },
     },
     {
+      // Yalniz REST: on yuzun "Ayirtmalarim" ekrani icin liste (SOAP kontratinda bilerek yok).
+      desen: /^\/ayirtmalarim$/,
+      GET: async ({ sorgu, kimlik }) => ({
+        durum: 200,
+        govde: await radar.hastaAyirtmalari({ hastaId: sayi(sorgu.get('hastaId')) }, kimlik),
+      }),
+    },
+    {
       desen: /^\/ayirt\/([^/]+)$/,
       GET: async ({ sorgu, parametreler, kimlik }) => ({
         durum: 200,
