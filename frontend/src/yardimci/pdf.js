@@ -116,21 +116,41 @@ function pdfOlustur(sayfalar) {
   return new Blob([birlestir(parcalar)], { type: 'application/pdf' })
 }
 
+function logoYukle() {
+  return new Promise((coz) => {
+    const img = new Image()
+    img.onload = () => coz(img)
+    img.onerror = () => coz(null)
+    img.src = '/logo.png'
+  })
+}
+
 class Belge {
-  constructor() {
+  constructor(logo = null) {
+    this.logo = logo
     this.sayfalar = []
     this.yeniSayfa()
+  }
+
+  markaCiz(boyut = 36) {
+    const { ctx } = this.sayfa
+    let x = KENAR
+    if (this.logo) {
+      ctx.drawImage(this.logo, KENAR, this.sayfa.y, boyut, boyut)
+      x = KENAR + boyut + 12
+    }
+    ctx.fillStyle = '#c41e3a'
+    ctx.font = `600 ${Math.max(18, Math.round(boyut * 0.5))}px "Segoe UI", system-ui, sans-serif`
+    ctx.textBaseline = 'middle'
+    ctx.fillText('e-İlaç', x, this.sayfa.y + boyut / 2)
+    ctx.textBaseline = 'top'
+    this.sayfa.y += boyut + 10
   }
 
   yeniSayfa() {
     this.sayfa = yeniTuval()
     this.sayfalar.push(this.sayfa)
-    if (this.sayfalar.length > 1) {
-      this.sayfa.ctx.fillStyle = '#c41e3a'
-      this.sayfa.ctx.font = '600 18px "Segoe UI", system-ui, sans-serif'
-      this.sayfa.ctx.fillText('e-İlaç', KENAR, this.sayfa.y)
-      this.sayfa.y += 28
-    }
+    if (this.sayfalar.length > 1) this.markaCiz(28)
   }
 
   yerAc(yukseklik) {
@@ -277,8 +297,8 @@ class Belge {
 }
 
 export async function pdfKaydet({ dosyaAdi, baslik, altBaslik, analiz, bolumler = [] }) {
-  const belge = new Belge()
-  belge.yazi('e-İlaç', { boyut: 20, renk: '#c41e3a', kalin: true, ara: 4 })
+  const belge = new Belge(await logoYukle())
+  belge.markaCiz(40)
   belge.yazi(baslik, { boyut: 34, kalin: true, ara: 6 })
   if (altBaslik) belge.yazi(altBaslik, { boyut: 20, renk: '#6b7280', ara: 12 })
   belge.cizgi()
