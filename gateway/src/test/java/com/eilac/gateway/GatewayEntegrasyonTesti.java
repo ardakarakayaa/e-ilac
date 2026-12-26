@@ -2,6 +2,7 @@ package com.eilac.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.BDDMockito.given;
 
 import java.io.IOException;
@@ -21,6 +22,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -224,6 +226,97 @@ class GatewayEntegrasyonTesti {
     }
 
     @Test
+    void kayitYeniHastaOturumAcar() {
+        given(kullaniciDeposu.hastaKaydet(anyString(), anyString(), anyString(), org.mockito.ArgumentMatchers.nullable(String.class),
+                anyString(), org.mockito.ArgumentMatchers.any(), anyString()))
+                .willReturn(new KullaniciDeposu.KullaniciKaydi(20, "Yeni Hasta", "HASTA", "hash"));
+
+        istemci.post().uri("/api/auth/kayit").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "ad", "Yeni",
+                        "soyad", "Hasta",
+                        "eposta", "yeni@eilac.local",
+                        "sifre", "Demo123!",
+                        "dogumTarihi", "1990-05-01"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.rol").isEqualTo("HASTA").jsonPath("$.token").isNotEmpty();
+    }
+
+    @Test
+    void yetkiliKayitAdmin201Hasta403EksikAlan400Yinelenen409() {
+        given(kullaniciDeposu.yetkiliKaydet(anyString(), anyString(), anyString(), nullable(String.class),
+                anyString(), anyString(), nullable(String.class), nullable(String.class), nullable(String.class), nullable(String.class)))
+                .willReturn(new KullaniciDeposu.YetkiliKayit(30, "Ayşe Doktor", "DOKTOR", "dr.ayse@eilac.local", null));
+
+        istemci.post().uri("/api/auth/kullanicilar").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "ad", "Ayşe", "soyad", "Doktor", "eposta", "dr.ayse@eilac.local",
+                        "sifre", "Demo123!", "rol", "DOKTOR", "brans", "Dahiliye", "diplomaNo", "DR-34-9"))
+                .exchange()
+                .expectStatus().isUnauthorized();
+
+        istemci.post().uri("/api/auth/kullanicilar").header("Authorization", token(2, "HASTA"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "ad", "Ayşe", "soyad", "Doktor", "eposta", "dr.ayse@eilac.local",
+                        "sifre", "Demo123!", "rol", "DOKTOR", "brans", "Dahiliye", "diplomaNo", "DR-34-9"))
+                .exchange()
+                .expectStatus().isForbidden();
+
+        istemci.post().uri("/api/auth/kullanicilar").header("Authorization", token(1, "ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "ad", "Ayşe", "soyad", "Doktor", "eposta", "dr.ayse@eilac.local",
+                        "sifre", "Demo123!", "rol", "DOKTOR"))
+                .exchange()
+                .expectStatus().isBadRequest();
+
+        istemci.post().uri("/api/auth/kullanicilar").header("Authorization", token(1, "ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "ad", "Zeynep", "soyad", "Eczacı", "eposta", "eczaci.yeni@eilac.local",
+                        "sifre", "Demo123!", "rol", "ECZACI"))
+                .exchange()
+                .expectStatus().isBadRequest();
+
+        istemci.post().uri("/api/auth/kullanicilar").header("Authorization", token(1, "ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "ad", "Ayşe", "soyad", "Doktor", "eposta", "dr.ayse@eilac.local",
+                        "sifre", "Demo123!", "rol", "DOKTOR", "brans", "Dahiliye", "diplomaNo", "DR-34-9"))
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$.rol").isEqualTo("DOKTOR")
+                .jsonPath("$.eposta").isEqualTo("dr.ayse@eilac.local")
+                .jsonPath("$.token").doesNotExist();
+
+        given(kullaniciDeposu.yetkiliKaydet(anyString(), anyString(), anyString(), nullable(String.class),
+                anyString(), anyString(), nullable(String.class), nullable(String.class), nullable(String.class), nullable(String.class)))
+                .willThrow(new DuplicateKeyException("E-posta kayıtlı"));
+
+        istemci.post().uri("/api/auth/kullanicilar").header("Authorization", token(1, "ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "ad", "Ayşe", "soyad", "Doktor", "eposta", "dr.ayse@eilac.local",
+                        "sifre", "Demo123!", "rol", "DOKTOR", "brans", "Dahiliye", "diplomaNo", "DR-34-9"))
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void sifreSifirlamaGecersizKod401() {
+        given(kullaniciDeposu.epostaIleBul("ayse@eilac.local"))
+                .willReturn(Optional.of(new KullaniciDeposu.KullaniciKaydi(2, "Ayşe Yılmaz", "HASTA", "hash")));
+        given(kullaniciDeposu.aktifSifirlama(2)).willReturn(Optional.empty());
+
+        istemci.post().uri("/api/auth/sifre-sifirla").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("eposta", "ayse@eilac.local", "kod", "123456", "yeniSifre", "YeniSifre1"))
+                .exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
     void benEndpointiTokenBilgisiniDoner() {
         istemci.get().uri("/api/auth/ben").header("Authorization", token(7, "YAKIN")).exchange()
                 .expectStatus().isOk()
@@ -285,6 +378,22 @@ class GatewayEntegrasyonTesti {
                 .expectStatus().isForbidden();
         istemci.post().uri("/api/raporlar/kpi/yenile").header("Authorization", token(1, "ADMIN")).exchange()
                 .expectStatus().isOk();
+    }
+
+    @Test
+    void talepHaritasiYalnizAdminVeEczaci() {
+        istemci.get().uri("/api/ilacradar/talep-haritasi?il=Istanbul").exchange()
+                .expectStatus().isUnauthorized();
+        istemci.get().uri("/api/ilacradar/talep-haritasi?il=Istanbul").header("Authorization", token(2, "HASTA")).exchange()
+                .expectStatus().isForbidden();
+        istemci.get().uri("/api/ilacradar/talep-haritasi?il=Istanbul").header("Authorization", token(4, "DOKTOR")).exchange()
+                .expectStatus().isForbidden();
+        istemci.get().uri("/api/ilacradar/talep-haritasi?il=Istanbul").header("Authorization", token(6, "ECZACI")).exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Servis", "ilacradar");
+        istemci.get().uri("/api/ilacradar/talep-haritasi?il=Istanbul").header("Authorization", token(1, "ADMIN")).exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Servis", "ilacradar");
     }
 
     @Test

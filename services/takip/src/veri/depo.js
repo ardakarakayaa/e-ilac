@@ -324,3 +324,90 @@ export async function kpiYenile({ gun }) {
   )
   return { yuklenenSatir: r?.YuklenenSatir ?? 0, sonEtlZamani: r?.SonEtlZamani ?? null }
 }
+
+function hucre(satir, parca) {
+  const anahtar = Object.keys(satir).find((k) => k.toLowerCase().includes(parca.toLowerCase()))
+  return anahtar ? satir[anahtar] : null
+}
+
+function yillikSatir(satir) {
+  return {
+    yil: Number(hucre(satir, 'MEMBER_CAPTION') ?? hucre(satir, 'Yil') ?? hucre(satir, '[Yil]')) || null,
+    planlananDoz: sayi(hucre(satir, 'PlanlananDoz')),
+    zamanindaAlinan: sayi(hucre(satir, 'ZamanindaAlinan')),
+    talepSayisi: sayi(hucre(satir, 'TalepSayisi')),
+    karsilanmayanSayisi: sayi(hucre(satir, 'KarsilanmayanSayisi')),
+    olcumSayisi: sayi(hucre(satir, 'OlcumSayisi')),
+    kritikSayisi: sayi(hucre(satir, 'KritikSayisi')),
+  }
+}
+
+async function olapAdomd() {
+  const { spawnSync } = await import('node:child_process')
+  const { fileURLToPath } = await import('node:url')
+  const path = await import('node:path')
+  const kok = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
+  const betik = path.join(kok, 'scripts', 'vtys', 'OlapSorgu.ps1')
+  const sonuc = spawnSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-Command',
+      `[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; $OutputEncoding = [Console]::OutputEncoding; & '${betik.replace(/'/g, "''")}'`,
+    ],
+    { encoding: 'utf8', timeout: 30000 },
+  )
+  if (sonuc.status !== 0) {
+    throw new Error((sonuc.stderr || sonuc.stdout || 'SSAS sorgusu başarısız').trim())
+  }
+  return JSON.parse(sonuc.stdout)
+}
+
+function vitalSatir(satir) {
+  return {
+    ad: String(hucre(satir, 'MEMBER_CAPTION') ?? hucre(satir, 'Ad') ?? ''),
+    olcumSayisi: sayi(hucre(satir, 'OlcumSayisi')),
+    kritikSayisi: sayi(hucre(satir, 'KritikSayisi')),
+  }
+}
+
+function bolgeSatir(satir) {
+  return {
+    il: String(hucre(satir, 'MEMBER_CAPTION') ?? hucre(satir, 'Il') ?? ''),
+    talepSayisi: sayi(hucre(satir, 'TalepSayisi')),
+    karsilanmayanSayisi: sayi(hucre(satir, 'KarsilanmayanSayisi')),
+  }
+}
+
+function olapGovde(kaynak, yillik, vital, bolge) {
+  return {
+    kaynak,
+    katalog: 'EIlacOLAP',
+    kup: 'EIlac',
+    yillik,
+    vital,
+    bolge,
+  }
+}
+
+/* SSAS küpü: önce SQL bağlı sunucu, olmazsa yerel Adomd. */
+export async function olap() {
+  try {
+    const [yillik = [], vital = [], bolge = []] = await sorgu(
+      'EXEC dbo.sp_OlapKupuOku;',
+      {},
+      { tumKayitKumeleri: true },
+    )
+    if (!yillik.length) throw new Error('SSAS bağlı sunucu boş sonuç döndü.')
+    return olapGovde('ssas-bagli-sunucu', yillik.map(yillikSatir), vital.map(vitalSatir), bolge.map(bolgeSatir))
+  } catch {
+    const ham = await olapAdomd()
+    const dizi = (x) => (Array.isArray(x) ? x : x ? [x] : [])
+    return olapGovde(
+      ham.kaynak ?? 'ssas',
+      dizi(ham.yillik).map(yillikSatir),
+      dizi(ham.vital).map(vitalSatir),
+      dizi(ham.bolge).map(bolgeSatir),
+    )
+  }
+}

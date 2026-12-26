@@ -42,6 +42,93 @@ paths:
       responses:
         '200': { description: Başarılı, content: { application/json: { schema: { $ref: '#/components/schemas/GirisCevap' } } } }
         '401': { $ref: '#/components/responses/Hata' }
+  /api/auth/kayit:
+    post:
+      tags: [Kimlik]
+      x-durum: HAZIR
+      security: []
+      description: Yeni hasta hesabı açar ve oturum jetonu döner. Rol her zaman HASTA'dır.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KayitIstek' }
+      responses:
+        '200': { description: Kayıt ve giriş, content: { application/json: { schema: { $ref: '#/components/schemas/GirisCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '409': { $ref: '#/components/responses/Hata' }
+  /api/auth/kullanicilar:
+    post:
+      tags: [Kimlik]
+      x-durum: HAZIR
+      x-sql: dbo.Kullanici, dbo.Rol, dbo.Doktor, dbo.Eczane, dbo.EczaneCalisan
+      description: |
+        Yalnız ADMIN. Doktor, eczacı veya admin hesabı açar; hasta kaydı oluşturmaz.
+        Genel `POST /api/auth/kayit` hasta olarak kalır. Yeni kullanıcı için oturum jetonu dönülmez.
+        DOKTOR için `brans` ve `diplomaNo` zorunludur; `dbo.Doktor` satırı `KullaniciId` ile bağlanır.
+        ECZACI için `eczaneKodu` zorunludur; kullanıcı mevcut eczaneye `dbo.EczaneCalisan` ile aktif bağlanır.
+        ADMIN için yalnız `dbo.Kullanici` yazılır. İlk şifreyi admin verir; kişi bu bilgilerle giriş yapar.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/YetkiliKayitIstek' }
+      responses:
+        '201': { description: Hesap oluşturuldu, content: { application/json: { schema: { $ref: '#/components/schemas/YetkiliKayitCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
+        '409': { $ref: '#/components/responses/Hata' }
+  /api/auth/sifre-unuttum:
+    post:
+      tags: [Kimlik]
+      x-durum: HAZIR
+      security: []
+      description: |
+        E-posta kayıtlıysa 15 dakikalık 6 haneli sıfırlama kodu üretir.
+        Yerel ortamda e-posta gönderimi olmadığı için kayıtlı hesapta `kod` alanı döner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eposta]
+              properties:
+                eposta: { type: string, format: email }
+      responses:
+        '200':
+          description: İstek alındı
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mesaj: { type: string }
+                  kod: { type: string, description: Yalnız yerel deneme; e-posta servisi yokken döner }
+        '400': { $ref: '#/components/responses/Hata' }
+  /api/auth/sifre-sifirla:
+    post:
+      tags: [Kimlik]
+      x-durum: HAZIR
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SifreSifirlaIstek' }
+      responses:
+        '200':
+          description: Şifre güncellendi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mesaj: { type: string }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { $ref: '#/components/responses/Hata' }
   /api/auth/ben:
     get:
       tags: [Kimlik]
@@ -55,8 +142,10 @@ paths:
       x-durum: HAZIR
       x-sql: dbo.fn_KullaniciHastalari, dbo.fn_HastaErisimVarMi
       description: |
-        Giriş yapan kullanıcının erişebildiği hastalar. Web ve mobil istemci, doz ve takip uçlarında
-        kullanılacak `hastaId` değerini bu listeden alır. `iliski`: KENDISI, YAKIN, DOKTOR, ADMIN.
+        Giriş yapan kullanıcının erişebildiği hastalar. Yakın rolündeki kullanıcının kendi hasta kaydı
+        `KENDISI` olarak listenin başında gelir; ardından yakını olduğu kişiler. Web ve mobil istemci,
+        doz, takip ve ilaç ayırtmada kullanılacak `hastaId` değerini bu listeden alır.
+        `iliski`: KENDISI, YAKIN, DOKTOR, ADMIN.
       responses:
         '200':
           description: Erişilebilir hastalar
@@ -301,8 +390,13 @@ paths:
     post:
       tags: [Prospektus]
       x-durum: HAZIR
-      x-sql: dbo.Prospektus, dbo.AsistanMesaj
-      description: MSSQL `dbo.Prospektus` okunur, yanıt `dbo.AsistanMesaj`'a yazılır. Kullanıcı gateway'in `X-Kullanici-Id` başlığından gelir. `ilacId` veya `barkod` verilmelidir.
+      x-sql: dbo.Ilac, dbo.Prospektus, dbo.AsistanMesaj
+      description: |
+        İlaç `dbo.Ilac` üzerinden bulunur. Yerel `dbo.Prospektus` varsa o metin kullanılır;
+        yoksa aynı ilacın etken maddesi için OpenFDA etiket özeti denenir. OpenFDA metni varsa yanıt Türkçeye çevrilir.
+        Yanıt `dbo.AsistanMesaj`'a yazılır.
+        Kullanıcı gateway'in `X-Kullanici-Id` başlığından gelir. `barkod` verilmişse o ilaç esas alınır; yoksa `ilacId` kullanılır.
+        İlaç yoksa veya ne yerel prospektüs ne etiket özeti yoksa 404 döner.
       requestBody:
         content:
           application/json:
@@ -792,9 +886,11 @@ paths:
       x-durum: HAZIR
       summary: Resmi prospektüsün sade özeti + sesli okuma metni
       description: |
-        Kaynak önceliği: dbo.ProspektusBelge (TİTCK KT/KÜB tam metni) > dbo.Prospektus (kayıtlı özet alanları).
+        Kaynak önceliği: dbo.ProspektusBelge (TİTCK KT/KÜB tam metni) > dbo.Prospektus (kayıtlı özet alanları) > OpenFDA etken madde etiketi.
         AI yalnız kaynak metindeki bilgileri kullanır; çıktı JSON olarak doğrulanır, sesliMetin sabit kalıpla üretilir.
-        Önbellek anahtarı kaynak SHA-256 + model (dbo.ProspektusOzet). AI kapalı veya hatalıysa kayıtlı alanlar gösterilir.
+        Sağlayıcı GEMINI_API_KEY varsa Gemini Flash, yoksa ANTHROPIC_API_KEY ile Claude olur. Anahtar yoksa kural özeti döner.
+        Önbellek anahtarı kaynak SHA-256 + model (dbo.ProspektusOzet). AI kapalı veya hatalıysa kayıtlı alanlar veya OpenFDA metni gösterilir.
+        Hiçbir kaynak yoksa özet uydurulmaz ve PROSPEKTUS_YOK döner.
       x-sql: dbo.ProspektusBelge, dbo.Prospektus, dbo.ProspektusOzet
       parameters:
         - { name: ilacId, in: path, required: true, schema: { type: integer } }
@@ -1008,11 +1104,15 @@ paths:
       x-durum: HAZIR
       x-soap: EczaneAyirtmalari
       x-sql: dbo.IlacAyirtma, dbo.fn_EczaciEczaneYetkisi
-      description: Eczacının aktif çalıştığı eczanedeki açık ayırtmalar (BEKLIYOR ve ONAYLANDI, süresi dolmamış), bitiş zamanına göre artan sırada. Kimlik gateway'in `X-Kullanici-Id` başlığından gelir. `X-Kullanici-Rol` ECZACI olmalıdır. Liste, `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayırtmanın EczaneId'si) = 1` olan ayırtmaları içerir. Yetkili eczane yoksa liste boş döner. ADMIN dahil ECZACI dışındaki roller 403 alır. Yanıttaki `hastaId`, teslimde kimlik doğrulamak içindir. `hastaAdSoyad` kuyruk satırında gösterilir.
+      description: Eczacının aktif çalıştığı eczanedeki açık ayırtmalar (BEKLIYOR ve ONAYLANDI, süresi dolmamış), bitiş zamanına göre artan sırada. Kimlik gateway'in `X-Kullanici-Id` başlığından gelir. `X-Kullanici-Rol` ECZACI olmalıdır. Liste, `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayırtmanın EczaneId'si) = 1` olan ayırtmaları içerir. Yetkili eczane yoksa liste boş döner. ADMIN `eczaneKodu` ile seçtiği eczanenin açık ayırtmalarını okur; `eczaneKodu` yoksa 400. Hasta, yakın ve doktor 403 alır. Yanıttaki `hastaId`, teslimde kimlik doğrulamak içindir. `hastaAdSoyad` kuyruk satırında gösterilir.
+      parameters:
+        - { name: eczaneKodu, in: query, required: false, schema: { type: string, pattern: '^ECZ-[0-9]{2}-[0-9]{3}$' }, description: ADMIN için zorunlu; eczacıda yok sayılır }
       responses:
-        '200': { description: Eczacının eczanesindeki açık ayırtmalar, content: { application/json: { schema: { $ref: '#/components/schemas/EczaneAyirtmalariCevap' } } } }
+        '200': { description: Eczanedeki açık ayırtmalar, content: { application/json: { schema: { $ref: '#/components/schemas/EczaneAyirtmalariCevap' } } } }
+        '400': { $ref: '#/components/responses/Hata' }
         '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
         '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '404': { $ref: '#/components/responses/Hata' }
         '405': { $ref: '#/components/responses/Hata' }
         '503': { description: Veritabanına bağlanılamadı (`VERITABANI_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
   /api/ilacradar/eczane/stok:
@@ -1021,7 +1121,7 @@ paths:
       x-durum: HAZIR
       x-soap: EczaneStokOku
       x-sql: dbo.Ilac, dbo.Eczane, dbo.fn_EczaciEczaneYetkisi
-      description: Eczacının aktif eczanesindeki fiziksel stok (ayırtmalar düşülmemiş). `X-Kullanici-Rol` ECZACI olmalıdır. Asıl yetki `dbo.fn_EczaciEczaneYetkisi` iledir. `eczaneKodu` verilmezse eczacının tek aktif eczanesi kullanılır. Stok merkezi tabloda tutulmaz.
+      description: Eczacının aktif eczanesindeki fiziksel stok (ayırtmalar düşülmemiş). `X-Kullanici-Rol` ECZACI veya ADMIN olmalıdır. Eczacıda asıl yetki `dbo.fn_EczaciEczaneYetkisi` iledir. `eczaneKodu` verilmezse eczacının tek aktif eczanesi kullanılır; ADMIN her zaman `eczaneKodu` verir. Stok merkezi tabloda tutulmaz.
       parameters:
         - { $ref: '#/components/parameters/Barkod' }
         - { name: eczaneKodu, in: query, required: false, schema: { type: string, pattern: '^ECZ-[0-9]{2}-[0-9]{3}$' } }
@@ -1037,7 +1137,7 @@ paths:
       x-durum: HAZIR
       x-soap: EczaneStokGuncelle
       x-sql: dbo.Ilac, dbo.Eczane, dbo.fn_EczaciEczaneYetkisi, dbo.StokHaberVer
-      description: Eczacı kendi eczanesinin fiziksel stok adedini yazar. Merkezi `EczaneStok` tablosu yoktur. Yerel kaynak `data/stoklar.json`, dağıtık kaynak eczane SOAP `StokGuncelle` kullanır. Adet 0 veya daha büyük tam sayıdır. Stok 0'dan büyük olunca eşleşen `dbo.StokHaberVer` kayıtları bildirilir. Yetki kuralı diğer eczacı işlemleriyle aynıdır.
+      description: Eczacı kendi eczanesinin, ADMIN seçtiği eczanenin fiziksel stok adedini yazar. Merkezi `EczaneStok` tablosu yoktur. Yerel kaynak `data/stoklar.json`, dağıtık kaynak eczane SOAP `StokGuncelle` kullanır. Adet 0 veya daha büyük tam sayıdır. Stok 0'dan büyük olunca eşleşen `dbo.StokHaberVer` kayıtları bildirilir. Eczacı yetkisi diğer eczacı işlemleriyle aynıdır; ADMIN `eczaneKodu` ile herhangi bir eczaneye yazar.
       requestBody:
         required: true
         content:
@@ -1104,18 +1204,59 @@ paths:
         '405': { $ref: '#/components/responses/Hata' }
         '409': { description: Ayırtma durumu bu işleme uygun değil (`AYIRTMA_DURUMU_UYGUN_DEGIL`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
         '503': { description: Veritabanına bağlanılamadı (`VERITABANI_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+  /api/ilacradar/eczaneler:
+    get:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-sql: dbo.Eczane
+      description: ADMIN tüm eczaneleri, ECZACI yalnız aktif çalıştığı eczaneleri okur. `il` verilirse yalnız o ildeki eczaneler döner. Hasta, yakın ve doktor 403 alır.
+      parameters:
+        - { name: il, in: query, required: false, schema: { type: string, maxLength: 40 } }
+      responses:
+        '200': { description: Eczane listesi }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '503': { $ref: '#/components/responses/Hata' }
+    post:
+      tags: [IlacRadar]
+      x-durum: HAZIR
+      x-sql: dbo.Eczane
+      description: ADMIN yeni eczane ekler. Kod `ECZ-<plaka>-<sıra>` olarak üretilir. Stok ayrıca `/eczane/stok` ile yazılır.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ad, il, ilce]
+              properties:
+                ad: { type: string, maxLength: 120 }
+                il: { type: string, maxLength: 40 }
+                ilce: { type: string, maxLength: 60 }
+                telefon: { type: string, maxLength: 20 }
+                enlem: { type: number }
+                boylam: { type: number }
+                nobetciMi: { type: boolean }
+      responses:
+        '201': { description: Eczane eklendi }
+        '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '503': { $ref: '#/components/responses/Hata' }
   /api/ilacradar/talep-haritasi:
     get:
       tags: [IlacRadar]
       x-durum: HAZIR
       x-sql: dbo.vw_KarsilanmayanTalepHaritasi
-      description: Karşılanmayan talep listesi (yalnız REST; SOAP karşılığı yok). İl verilmezse en fazla 500 satır. Her satırda, o il/ilçedeki konumlu eczanelerin ortalama konumu `merkezEnlem`/`merkezBoylam` olarak gelir; ilçede eczane yoksa alanlar yoktur.
+      description: Karşılanmayan talep listesi (yalnız REST; SOAP karşılığı yok). Yalnız ADMIN ve ECZACI. ADMIN il verilmezse en fazla 500 satır görür. ECZACI yalnız aktif eczanelerinin il/ilçesindeki satırları görür. Hasta, yakın ve doktor 403 alır. Her satırda, o il/ilçedeki konumlu eczanelerin ortalama konumu `merkezEnlem`/`merkezBoylam` olarak gelir; ilçede eczane yoksa alanlar yoktur.
       parameters:
         - { name: il, in: query, required: false, schema: { type: string, maxLength: 40, example: Istanbul } }
         - { $ref: '#/components/parameters/Ilce' }
       responses:
         '200': { description: Talep özeti, content: { application/json: { schema: { $ref: '#/components/schemas/TalepHaritasiCevap' } } } }
         '400': { $ref: '#/components/responses/Hata' }
+        '401': { description: Kimlik yok (`KIMLIK_YOK`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
+        '403': { description: Yetkisiz işlem (`YETKISIZ_ISLEM`), content: { application/json: { schema: { $ref: '#/components/schemas/Hata' } } } }
         '503': { $ref: '#/components/responses/Hata' }
   /api/dis/openfda/{yol}:
     get:
@@ -1163,6 +1304,15 @@ paths:
                   yuklenenSatir: { type: integer }
                   sonEtlZamani: { type: string, nullable: true }
         '400': { $ref: '#/components/responses/Hata' }
+        '403': { $ref: '#/components/responses/Hata' }
+  /api/raporlar/olap:
+    get:
+      tags: [Takip]
+      x-durum: HAZIR
+      x-sql: dbo.sp_OlapKupuOku, SSAS EIlacOLAP
+      description: Yalnız ADMIN ve DOKTOR. Çok boyutlu SSAS küpünden yıl, vital ve bölge ölçülerini döner.
+      responses:
+        '200': { description: OLAP küp özeti }
         '403': { $ref: '#/components/responses/Hata' }
 components:
   securitySchemes:
@@ -1348,6 +1498,46 @@ components:
       properties:
         eposta: { type: string, example: ayse@eilac.local }
         sifre: { type: string, example: Demo123! }
+    KayitIstek:
+      type: object
+      required: [ad, soyad, eposta, sifre, dogumTarihi]
+      properties:
+        ad: { type: string, maxLength: 60 }
+        soyad: { type: string, maxLength: 60 }
+        eposta: { type: string, format: email }
+        sifre: { type: string, minLength: 8 }
+        telefon: { type: string }
+        dogumTarihi: { type: string, format: date }
+        cinsiyet: { type: string, enum: [K, E, B] }
+    YetkiliKayitIstek:
+      type: object
+      required: [ad, soyad, eposta, sifre, rol]
+      properties:
+        ad: { type: string, maxLength: 60 }
+        soyad: { type: string, maxLength: 60 }
+        eposta: { type: string, format: email }
+        sifre: { type: string, minLength: 8, maxLength: 72 }
+        telefon: { type: string }
+        rol: { type: string, enum: [DOKTOR, ECZACI, ADMIN] }
+        brans: { type: string, maxLength: 80, description: DOKTOR için zorunlu }
+        kurum: { type: string, maxLength: 120 }
+        diplomaNo: { type: string, maxLength: 20, description: DOKTOR için zorunlu }
+        eczaneKodu: { type: string, maxLength: 40, description: ECZACI için zorunlu; dbo.Eczane.IlacRadarRefId }
+    YetkiliKayitCevap:
+      type: object
+      properties:
+        kullaniciId: { type: integer }
+        rol: { type: string, enum: [DOKTOR, ECZACI, ADMIN] }
+        ad: { type: string }
+        eposta: { type: string, format: email }
+        eczaneKodu: { type: string, nullable: true, description: Yalnız ECZACI }
+    SifreSifirlaIstek:
+      type: object
+      required: [eposta, kod, yeniSifre]
+      properties:
+        eposta: { type: string, format: email }
+        kod: { type: string, pattern: '^[0-9]{6}$' }
+        yeniSifre: { type: string, minLength: 8 }
     GirisCevap:
       type: object
       properties:

@@ -1,5 +1,5 @@
 // İlaçRadar stok, muadil, ayırtma, eczacı ve talep haritası
-import { apiGet, apiPost, seciliHastaId } from './istemci'
+import { apiGet, apiPost, hastaIdBul } from './istemci'
 
 function konumEkle(q, konum) {
   if (konum?.enlem != null && konum?.boylam != null) {
@@ -21,8 +21,8 @@ export const muadilOner = (barkod, il, konum) => {
   return apiGet(`/api/ilacradar/muadil?${q}`)
 }
 
-export const ilacAyirt = (barkod, eczaneKodu, receteKalemId) => {
-  const hastaId = seciliHastaId()
+export async function ilacAyirt(barkod, eczaneKodu, receteKalemId) {
+  const hastaId = await hastaIdBul()
   return apiPost('/api/ilacradar/ayirt', {
     barkod,
     eczaneKodu,
@@ -31,17 +31,20 @@ export const ilacAyirt = (barkod, eczaneKodu, receteKalemId) => {
   })
 }
 
-export const hastaAyirtmalari = () => {
-  const hastaId = seciliHastaId()
+export async function hastaAyirtmalari() {
+  const hastaId = await hastaIdBul()
   return apiGet(`/api/ilacradar/ayirtmalar${hastaId ? `?hastaId=${encodeURIComponent(hastaId)}` : ''}`)
 }
 
-export const ayirtmaIptal = (kod) => {
-  const hastaId = seciliHastaId()
+export async function ayirtmaIptal(kod) {
+  const hastaId = await hastaIdBul()
   return apiPost(`/api/ilacradar/ayirt/${encodeURIComponent(kod)}/iptal`, hastaId ? { hastaId: Number(hastaId) } : {})
 }
 
-export const eczaneAyirtmalari = () => apiGet('/api/ilacradar/eczane/ayirtmalar')
+export const eczaneAyirtmalari = (eczaneKodu) => {
+  const q = eczaneKodu ? `?eczaneKodu=${encodeURIComponent(eczaneKodu)}` : ''
+  return apiGet(`/api/ilacradar/eczane/ayirtmalar${q}`)
+}
 export const eczaneStokOku = (barkod, eczaneKodu) => {
   const q = new URLSearchParams({ barkod })
   if (eczaneKodu) q.set('eczaneKodu', eczaneKodu)
@@ -52,6 +55,14 @@ export const eczaneStokGuncelle = (barkod, adet, eczaneKodu) =>
 export const ayirtmaOnayla = (kod) => apiPost(`/api/ilacradar/ayirt/${encodeURIComponent(kod)}/onayla`)
 export const ayirtmaReddet = (kod) => apiPost(`/api/ilacradar/ayirt/${encodeURIComponent(kod)}/reddet`)
 export const ayirtmaTeslim = (kod) => apiPost(`/api/ilacradar/ayirt/${encodeURIComponent(kod)}/teslim`)
+
+export const eczaneleriGetir = (il) => {
+  const q = new URLSearchParams()
+  if (il) q.set('il', il)
+  const s = q.toString()
+  return apiGet(`/api/ilacradar/eczaneler${s ? `?${s}` : ''}`)
+}
+export const eczaneEkle = (govde) => apiPost('/api/ilacradar/eczaneler', govde)
 
 export const talepHaritasi = (il, ilce) => {
   const q = new URLSearchParams()

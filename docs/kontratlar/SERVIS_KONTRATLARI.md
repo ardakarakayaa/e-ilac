@@ -48,6 +48,7 @@ Zaman alanlari ofsetsiz yerel ISO-8601 metindir (`2026-12-01T08:00:00`, Europe/I
 | `POST /api/takip/hasta/{hastaId}/vitaller` | `dbo.sp_VitalOlcumKaydet` | Hasta, yakin, ADMIN (doktor yalniz okur). Kritikse VITAL bildirimi |
 | `GET /api/raporlar/kpi?ay=` | `dw.vw_KpiPanosu`, `dw.vw_AylikKpi`, `dbo.fn_KpiDurumu` | ADMIN, DOKTOR (gateway + servis) |
 | `POST /api/raporlar/kpi/yenile` | `dbo.sp_KpiYenile` -> `dw.sp_EtlCalistir` | ADMIN (gateway + servis) |
+| `GET /api/raporlar/olap` | `dbo.sp_OlapKupuOku` / SSAS `EIlacOLAP` | ADMIN, DOKTOR (gateway + servis) |
 
 Hata kodlari: `GECERSIZ_ISTEK` 400, `KIMLIK_YOK` 401, `YETKI_YOK` 403, `HASTA_BULUNAMADI`/`RECETE_BULUNAMADI`/`BILDIRIM_BULUNAMADI` 404, `KURAL_IHLALI` 409, `SUNUCU_HATASI` 500, `VERITABANI_YOK` 503. Govde IlacRadar ile ayni bicimdedir.
 
@@ -104,17 +105,17 @@ Hata kodlari: `GECERSIZ_ISTEK`/`GECERSIZ_BARKOD` 400, `KIMLIK_YOK` 401, `YETKI_Y
 | `MuadilOner` | `GET /api/ilacradar/muadil` | `dbo.fn_MuadilIlaclar` |
 | `AyirtmaDurum` | `GET /api/ilacradar/ayirt/{kod}?hastaId=` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_HastaErisimVarMi` |
 | `AyirtmaIptal` | `POST /api/ilacradar/ayirt/{kod}/iptal` | Yalniz BEKLIYOR/ONAYLANDI; hasta `X-Kullanici-Id` ile belirlenir; baska hasta icin `dbo.fn_IlacEklemeYetkisi` |
-| `EczaneAyirtmalari` | `GET /api/ilacradar/eczane/ayirtmalar` | ECZACI rolu; eczacinin aktif calistigi eczanedeki BEKLIYOR/ONAYLANDI ayirtmalar; `dbo.fn_EczaciEczaneYetkisi` |
+| `EczaneAyirtmalari` | `GET /api/ilacradar/eczane/ayirtmalar` | ECZACI rolu; eczacinin aktif calistigi eczanedeki BEKLIYOR/ONAYLANDI ayirtmalar; `dbo.fn_EczaciEczaneYetkisi`. ADMIN `eczaneKodu` ile seilen eczaneyi okur |
 | `AyirtmaOnayla` | `POST /api/ilacradar/ayirt/{kod}/onayla` | ECZACI rolu; BEKLIYOR -> ONAYLANDI; yetki `dbo.fn_EczaciEczaneYetkisi` ile ayirtmanin eczanesindeki aktif eczacida |
 | `AyirtmaReddet` | `POST /api/ilacradar/ayirt/{kod}/reddet` | ECZACI rolu; BEKLIYOR veya ONAYLANDI -> IPTAL; yetki `dbo.fn_EczaciEczaneYetkisi` ile ayirtmanin eczanesindeki aktif eczacida |
 | `AyirtmaTeslimEt` | `POST /api/ilacradar/ayirt/{kod}/teslim` | ECZACI rolu; ONAYLANDI -> TESLIM_EDILDI; yetki `dbo.fn_EczaciEczaneYetkisi` ile ayirtmanin eczanesindeki aktif eczacida; recete kalemine bagliysa `dbo.sp_IlacStokHareketKaydet` ile ALIM |
 | `EczaneStokOku` | `GET /api/ilacradar/eczane/stok` | ECZACI rolu; eczacinin aktif eczanesindeki fiziksel stok; `dbo.fn_EczaciEczaneYetkisi` |
 | `EczaneStokGuncelle` | `POST /api/ilacradar/eczane/stok` | ECZACI rolu; fiziksel adet yazilir; merkezi EczaneStok tablosu yoktur; eczane SOAP `StokGuncelle` veya yerel kaynak |
-| — | `GET /api/ilacradar/talep-haritasi` | Yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi`. Il/ilce eczane ortalamasi `merkezEnlem`/`merkezBoylam` |
+| — | `GET /api/ilacradar/talep-haritasi` | Yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi`. Yalniz ADMIN ve ECZACI; eczaci kendi il/ilcesini gorur. Il/ilce eczane ortalamasi `merkezEnlem`/`merkezBoylam` |
 | — | `GET /api/ilacradar/ayirtmalar` | Yalniz REST; hastanin son 30 gundeki ayirtmalari, en yeni ustte; `ilacAd` ve `eczaneAd` |
 | — | `GET/POST /api/ilacradar/haber-ver`, `POST /api/ilacradar/haber-ver/{id}/iptal` | Yalniz REST; `dbo.StokHaberVer`; stok gorununce `dbo.Bildirim` |
 
-Eczaci islemlerinde `X-Kullanici-Rol` ECZACI degilse 403 `YETKISIZ_ISLEM` doner. Asil yetki karari `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayirtmanin EczaneId'si)` fonksiyonundadir. Pasif `EczaneCalisan` baglantisi yetki vermez. ADMIN dahil diger roller bu islemlerde yetkisizdir. Kimlik yoksa 401 `KIMLIK_YOK`, ayirtma yoksa 404 `AYIRTMA_BULUNAMADI`, durum gecisi uygun degilse 409 `AYIRTMA_DURUMU_UYGUN_DEGIL` doner. Gateway `/api/ilacradar/**` yolunu rol bazinda ayirmaz; eczaci yetkisi IlacRadar servisinde denetlenir. SOAP istegi ayni `/api/ilacradar/soap` yolundan geldigi icin gateway yolu tek basina eczaci islemini ayirt edemez.
+Eczaci islemlerinde `X-Kullanici-Rol` ECZACI degilse 403 `YETKISIZ_ISLEM` doner. Asil yetki karari `dbo.fn_EczaciEczaneYetkisi(@KullaniciId, ayirtmanin EczaneId'si)` fonksiyonundadir. Pasif `EczaneCalisan` baglantisi yetki vermez. Onay/red/teslim islemlerinde ADMIN dahil diger roller yetkisizdir. `GET /eczane/ayirtmalar` icin ADMIN `eczaneKodu` ile okuyabilir. `GET /talep-haritasi` yalniz ADMIN ve ECZACI icindir. Kimlik yoksa 401 `KIMLIK_YOK`, ayirtma yoksa 404 `AYIRTMA_BULUNAMADI`, durum gecisi uygun degilse 409 `AYIRTMA_DURUMU_UYGUN_DEGIL` doner. Gateway `/api/ilacradar/**` yolunu rol bazinda ayirmaz; eczaci yetkisi IlacRadar servisinde denetlenir. SOAP istegi ayni `/api/ilacradar/soap` yolundan geldigi icin gateway yolu tek basina eczaci islemini ayirt edemez.
 
 Hata kodlari: `GECERSIZ_ISTEK`, `GECERSIZ_BARKOD`, `KIMLIK_YOK` (401), `YETKISIZ_ISLEM` (403), `ILAC_BULUNAMADI`, `ECZANE_BULUNAMADI`, `HASTA_BULUNAMADI`, `STOK_YOK`, `AYIRTMA_BULUNAMADI`, `AYIRTMA_DURUMU_UYGUN_DEGIL`, `RECETE_KALEM_UYUMSUZ` (409), `VERITABANI_YOK` (503), `ECZANE_ERISILEMEZ` (503), `SUNUCU_HATASI`.
 

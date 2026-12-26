@@ -2,7 +2,7 @@
 // Kullanici kimligi YALNIZ gateway'in ekledigi X-Kullanici-Id basligindan okunur (JWT sub = KullaniciId).
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
-import { ADMIN, AYSE, DOKTOR, ELIF, GLIFOR, MEHMET, PAROL, etiket, kimlikBasligi, soapCagir, sunucuBaslat } from './yardimci.js'
+import { ADMIN, AYSE, DOKTOR, ECZACI1, ELIF, GLIFOR, MEHMET, PAROL, etiket, kimlikBasligi, soapCagir, sunucuBaslat } from './yardimci.js'
 
 describe('Kimlik ve yetki', () => {
   let s
@@ -62,6 +62,13 @@ describe('Kimlik ve yetki', () => {
   })
 
   describe('yakin olarak islem', () => {
+    it('REST: yakin kendi hasta kaydiyla hastaId vermeden ayirir', async () => {
+      const acilan = await ayirt({}, MEHMET)
+      assert.equal(acilan.durum, 201)
+      assert.equal((await durum(acilan.govde.ayirtmaKodu, 4, MEHMET)).govde.durum, 'BEKLIYOR')
+      assert.equal((await iptal(acilan.govde.ayirtmaKodu, 4, MEHMET)).govde.durum, 'IPTAL')
+    })
+
     it('REST: ilac ekleme yetkili yakin (Mehmet) Ayse adina ayirir, gorur ve iptal eder', async () => {
       const acilan = await ayirt({ hastaId: 1 }, MEHMET)
       assert.equal(acilan.durum, 201)
@@ -123,12 +130,19 @@ describe('Kimlik ve yetki', () => {
       }
     })
 
-    it('kimlik gerektirmeyen uclar basliksiz calisir: stok, muadil, talep haritasi, wsdl, saglik', async () => {
-      for (const yol of [`/stok?barkod=${GLIFOR}&il=Ankara`, `/muadil?barkod=${PAROL}&il=Ankara`, '/talep-haritasi?il=Istanbul', '/saglik']) {
+    it('kimlik gerektirmeyen uclar basliksiz calisir: stok, muadil, wsdl, saglik', async () => {
+      for (const yol of [`/stok?barkod=${GLIFOR}&il=Ankara`, `/muadil?barkod=${PAROL}&il=Ankara`, '/saglik']) {
         assert.equal((await rest(yol, { kimlik: null })).durum, 200, yol)
       }
       assert.equal((await fetch(`${s.taban}/wsdl`)).status, 200)
       assert.equal((await soap('StokSorgula', { barkod: GLIFOR, il: 'Ankara' }, null)).durum, 200)
+    })
+
+    it('talep haritasi kimlik ister; hasta 403, eczaci ve ADMIN 200', async () => {
+      assert.equal((await rest('/talep-haritasi?il=Istanbul', { kimlik: null })).durum, 401)
+      assert.equal((await rest('/talep-haritasi?il=Istanbul', { kimlik: AYSE, headers: { 'X-Kullanici-Rol': 'HASTA' } })).durum, 403)
+      assert.equal((await rest('/talep-haritasi?il=Manisa', { kimlik: ECZACI1, headers: { 'X-Kullanici-Rol': 'ECZACI' } })).durum, 200)
+      assert.equal((await rest('/talep-haritasi?il=Istanbul', { kimlik: ADMIN, headers: { 'X-Kullanici-Rol': 'ADMIN' } })).durum, 200)
     })
   })
 

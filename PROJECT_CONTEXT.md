@@ -10,7 +10,7 @@ e-Ilac, 6 katmanli SOA mimarisi ile tasarlanan dijital ilac takip ve saglik plat
 - Servisler arasi iletisim: gRPC ve SOAP
 - Istemci-gateway iletisimi: REST/JSON
 - Veritabani: MS SQL Server
-- Veri ambari ve analitik: `dw` semasi, ETL ve OLAP view'lari
+- Veri ambari ve analitik: `dw` semasi, ETL, SSIS ve SSAS cok boyutlu kup (`docs/VTYS.md`)
 
 ## 3) Monorepo Yapisı
 

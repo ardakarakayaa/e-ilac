@@ -43,13 +43,14 @@ function yaz(ad, parca) {
 }
 
 function portDinleniyor(port) {
-  return new Promise((coz) => {
-    const soket = net.connect({ host: '127.0.0.1', port }, () => {
+  const dene = (host) => new Promise((coz) => {
+    const soket = net.connect({ host, port }, () => {
       soket.end()
       coz(true)
     })
     soket.on('error', () => coz(false))
   })
+  return Promise.all([dene('127.0.0.1'), dene('::1')]).then((sonuc) => sonuc.some(Boolean))
 }
 
 function bagimlilikVar(klasor) {

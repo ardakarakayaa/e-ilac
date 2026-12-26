@@ -39,7 +39,7 @@ cp .env.example .env
 | `TAKIP_URL`, `YAKIN_URL`, `ASI_URL`, `ILAC_TANIMA_URL` | Gateway'in takip, yakin, asi ve ilac tanima servisi adresleri |
 | `YAKIN_PORT`, `ASI_PORT`, `ILAC_TANIMA_PORT` | Yeni servislerin portlari (4005, 4006, 4007) |
 | `ASI_ZAMANLAYICI_DK` | Asi hatirlatma turu araligi (dakika, varsayilan 360) |
-| `ANTHROPIC_API_KEY`, `ILAC_TANIMA_AI_MODEL`, `ILAC_TANIMA_AI_ZAMAN_ASIMI_MS` | Fotograftan ilac tanima ve AI prospektus ozeti. Anahtar bossa barkod/karekod calisir, ozet kayitli prospektus alanlarindan uretilir |
+| `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `ILAC_TANIMA_AI_MODEL`, `ILAC_TANIMA_AI_ZAMAN_ASIMI_MS` | Fotograftan ilac tanima ve AI prospektus ozeti. Anahtar yalniz sunucunun `.env` dosyasinda durur; APK veya tarayici kullanicisi anahtar girmez. Gemini anahtari varsa ucretsiz Flash kullanilir. Anahtar bossa barkod/karekod calisir, ozet kayitli prospektus alanlarindan uretilir |
 | `DOZ_ZAMANLAYICI_SN`, `DOZ_HATIRLATMA_ONCE_DK`, `DOZ_TOLERANS_DK`, `DOZ_UYARI_ARALIGI_DK`, `DOZ_MAX_UYARI` | Akilli doz hatirlatici ayarlari (bkz. `services/doz/README.md`) |
 | `TAKIP_ZAMANLAYICI_DK` | Rapor/kontrol bildirim turu araligi (dakika) |
 | `TAKIP_KPI_YENILEME_SAAT`, `TAKIP_KPI_GUN` | KPI veri ambari (ETL) yenileme araligi (saat; 0 = kapali) ve her yenilemede yuklenen gun sayisi |
@@ -76,8 +76,8 @@ Yerel kurulumda TCP/IP protokolu varsayilan olarak **kapali** olabilir (yalniz S
 Kurulum ve dogrulama:
 
 ```bash
-npm run db:kur        # database/00..08 + 10 + 11 (doz hatirlatici / raporlu takip) + 13 (randevu ve hasta listesi) + 14 + 15 (randevu tablosu) + 16 (yakin / asi / ilac tanima) + 18 (IlacRadar eczaci-eczane baglantisi ve Manisa eczaneleri) + 19 (vital olcum ve KPI) + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12, 17 ve 20 dogrulama
-npm run db:guncelle   # mevcut EIlacDB'yi silmeden 10, 11, 13, 14, 15, 16, 18 ve 19 scriptlerini uygular; TITCK ilac katalogu korunur
+npm run db:kur        # database/00..08 + 10 + 11 + 13 + 14 + 15 + 16 + 18 + 19 + 21 + 22 + 23 (vital yenileme) + 24 (5. ambar boyutu) + 25 (OLAP/SSAS) + ER diyagrami geri yukleme + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12, 17 ve 20 dogrulama
+npm run db:guncelle   # mevcut EIlacDB'yi silmeden 10, 11, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24 ve 25 scriptlerini uygular; TITCK ilac katalogu ve ER diyagrami korunur
 npm run db:dogrula    # yalniz 09_dogrulama.sql, 12_dogrulama_doz_takip.sql, 17_dogrulama_yakin_asi.sql ve 20_dogrulama_vital_kpi.sql
 ```
 
@@ -99,7 +99,9 @@ MSSQL ayaktayken tum yigin (Node servisleri, gateway, Vite) kokten tek komutla d
 npm run yigin
 ```
 
-Komut `.env` okur, `GATEWAY_PORT` (varsayilan 8080) uzerinden `/api/health` UP olana kadar bekler. 8080 doluysa `.env` icine `GATEWAY_PORT=8090` yazin. Portlardan biri doluysa komut durur; once eski surecleri kapatin. Ctrl+C yigini kapatir.
+Windows'ta tek tik: kokteki `calistir.bat` dosyasina cift tiklayin. Yigin kapaliysa baslatir ve tarayicida `http://localhost:5173` acar; zaten aciksa yalnizca tarayiciyi acar. Yarim kalmis e-ilac surecleri varsa once onlari kapatir. Bu makinede gateway `8090` uzerinden calisir; `calistir.bat` `GATEWAY_PORT=8090` verir.
+
+`npm run yigin` kok `.env` okur, `GATEWAY_PORT` (varsayilan 8080) uzerinden `/api/health` UP olana kadar bekler. 8080 doluysa `.env` icine `GATEWAY_PORT=8090` yazin ve `frontend/.env.local` icine `GATEWAY_ADRES=http://localhost:8090` ekleyin. `.env` yoksa gateway JWT/MSSQL ayarlarini bulamaz. Arayuzde API adresi elle girilmez. Portlardan biri doluysa komut durur; once eski surecleri kapatin. Ctrl+C yigini kapatir.
 
 Kontrol: `GET http://localhost:8080/api/health` (herkese acik). Testler: `cd gateway && ./mvnw test`.
 
@@ -119,16 +121,16 @@ Sunum icin Postman koleksiyonu: `docs/postman/e-ilac-sunum.postman_collection.js
 | Yakin (HTTP) | 4005 (`YAKIN_PORT`) | `cd services/yakin && npm start` |
 | Asi (HTTP) | 4006 (`ASI_PORT`) | `cd services/asi && npm start` |
 | Ilac tanima (HTTP) | 4007 (`ILAC_TANIMA_PORT`) | `cd services/ilac-tanima && npm start`. Asıl kamera yolu: Vue İlaç ekranındaki tarayıcı (`http://localhost:5173/#/ilac`). Yedek sayfa: `http://localhost:8080/api/ilac-tanima/kamera` |
-| Frontend (Vite) | 5173 (Vite varsayilani, `CORS_IZINLI_ORIGINLER` ile ayni) | `cd frontend && npm install && npm run dev` — gateway 8080 disindaysa `frontend/.env.local` icine `GATEWAY_ADRES=http://localhost:8090` |
-| Native Android | Capacitor kabuğu | Kaynak: `frontend/android/`. Derlemede `VITE_API_ADRES` gerekir: emülatör `http://10.0.2.2:8090`, telefon `http://<LAN-IP>:8090`. Debug APK: `frontend/android` içinde `gradlew.bat assembleDebug`; teslim kopyası `teslim/`. iOS klasörü Windows’ta üretilemez. Ayrıntı: `frontend/README.md`. |
+| Frontend (Vite) | 5173 (Vite varsayilani, `CORS_IZINLI_ORIGINLER` ile ayni) | `cd frontend && npm install && npm run dev` — gateway 8080 disindaysa `frontend/.env.local` icine `GATEWAY_ADRES=http://localhost:8090`. Bu dosya yoksa proxy 8080'e gider; arayuzde adres elle girilmez |
+| Native Android | Capacitor kabuğu | Kaynak: `frontend/android/`. Derlemede `VITE_API_ADRES` gerekir: emülatör `http://10.0.2.2:8090`, telefon `http://<LAN-IP>:8090`. Adres APK icine gomulur, telefonda elle degistirilmez. Debug APK: `frontend/android` içinde `gradlew.bat assembleDebug`; teslim kopyası `teslim/`. iOS klasörü Windows’ta üretilemez. Ayrıntı: `frontend/README.md`. |
 
 Not: `services/ilac-radar` `.env` dosyasini okumaz (dotenv kullanmaz); `RADAR_PORT` degerini ortam degiskeni olarak verin. IlacRadar varsayilan olarak yalniz `127.0.0.1` uzerinde dinler; baska bir adreste dinletmek icin `RADAR_HOST` verilir. Doz servisi de varsayilan `127.0.0.1` dinler; baska adres icin `DOZ_HOST` verilir.
 
-`npm start` yerel stok verisini (`data/stoklar.json`) kullanir. Dagitik stok sorgusu icin `npm run dagitik`, kayit defterini (4100), dokuz eczane stok servisini (4101-4109; 4104-4109 Manisa `ECZ-45-001..006`) ve IlacRadar'i (4003, `RADAR_STOK_KAYNAGI=uzak`) birlikte baslatir. Bu komut da veritabanina baglanir. Gateway adresi degismez: `ILACRADAR_URL=http://127.0.0.1:4003`. Ayrintilar: `docs/ILACRADAR.md` bolum 7. Node servislerinin bagimliliklari icin ilgili klasorde once `npm install` gerekir. `services/gateway/` eski Node gecis artefaktidir, kullanilmaz (bkz. `docs/README_ARCHITECTURE.md`).
+`npm start` yerel stok verisini (`data/stoklar.json`) kullanir. Dagitik stok sorgusu icin `npm run dagitik`, kayit defterini (4100), dokuz eczane stok servisini (4101-4109; 4104-4109 Manisa `ECZ-45-001..006`) ve IlacRadar'i (4003, `RADAR_STOK_KAYNAGI=uzak`) birlikte baslatir. Bu komut da veritabanina baglanir. Gateway adresi degismez: `ILACRADAR_URL=http://127.0.0.1:4003`. Ayrintilar: `docs/ILACRADAR.md` bolum 7. Node servislerinin bagimliliklari icin ilgili klasorde once `npm install` gerekir. Calisan API giris noktasi `gateway/` altindaki Spring Boot uygulamasidir.
 
 ## 6) Eski PostgreSQL Blogu (GECICI)
 
-`.env.example` icindeki `DATABASE_URL` ve `PG*` degiskenleri geciciridir. `services/prospektus` artik MS SQL (`dbo.Prospektus`, `dbo.AsistanMesaj`) kullanir. `services/gateway` (eski Node) `pg` ile baglanmaya devam eder. `services/doz` ve `services/takip` MS SQL kullanir (uygulama login'i `eilac_app`; IlacRadar ile ayni `MSSQL_*` degiskenleri ve kok `.env`). Bu servisleri DB ile denemek gerekirse:
+`.env.example` icindeki `DATABASE_URL` ve `PG*` degiskenleri eski PostgreSQL denemesinden kalmadir. `services/prospektus`, `services/doz` ve `services/takip` MS SQL kullanir (uygulama login'i `eilac_app`; IlacRadar ile ayni `MSSQL_*` degiskenleri ve kok `.env`). Eski Postgres konteyneri gerekirse:
 
 ```bash
 docker compose --profile legacy-postgres up -d postgres

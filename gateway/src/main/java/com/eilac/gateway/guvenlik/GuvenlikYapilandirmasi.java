@@ -36,6 +36,9 @@ public class GuvenlikYapilandirmasi {
     SecurityWebFilterChain guvenlikZinciri(ServerHttpSecurity http, EilacOzellikleri ozellikler) {
         List<String> acikYollar = new ArrayList<>(List.of(
                 "/api/auth/giris",
+                "/api/auth/kayit",
+                "/api/auth/sifre-unuttum",
+                "/api/auth/sifre-sifirla",
                 "/api/health",
                 "/actuator/health/**",
                 "/actuator/info"));
@@ -49,10 +52,12 @@ public class GuvenlikYapilandirmasi {
                 .authorizeExchange(a -> a
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
                         .pathMatchers(acikYollar.toArray(String[]::new)).permitAll()
-                        .pathMatchers("/api/doz/uyarilar/**", "/api/takip/yonetim/**", "/api/asi/yonetim/**",
+                        .pathMatchers("/api/auth/kullanicilar", "/api/doz/uyarilar/**", "/api/takip/yonetim/**", "/api/asi/yonetim/**",
                                 "/api/ilac-tanima/yonetim/**", "/api/raporlar/kpi/yenile", "/actuator/**").hasRole("ADMIN")
                         // KPI raporu: kimliksiz toplu göstergeler (veri ambarı); ADMIN ve DOKTOR.
                         .pathMatchers("/api/raporlar/**").hasAnyRole("ADMIN", "DOKTOR")
+                        // Karşılanmayan talep haritası operasyon verisidir; hasta/yakın/doktor görmez.
+                        .pathMatchers(HttpMethod.GET, "/api/ilacradar/talep-haritasi").hasAnyRole("ADMIN", "ECZACI")
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(jwtDonusturucu())))
                 .build();

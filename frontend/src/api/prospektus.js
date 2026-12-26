@@ -1,4 +1,4 @@
-// Prospektüs sohbeti: MSSQL dbo.Prospektus özeti
+// Prospektüs sohbeti: yerel dbo.Prospektus, yoksa OpenFDA etiket özeti
 import { apiPost } from './istemci'
 
 export const prospektusSohbet = ({ ilacId, barkod, soru }) =>

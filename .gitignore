@@ -21,4 +21,8 @@ __pycache__/
 *.pyc
 .venv/
 
+# VTYS derleme çıktıları
+scripts/vtys/*.exe
+database/er/_geri_yukle.sql
+
 # Teslim APK: debug paketler teslim/ altinda tutulur

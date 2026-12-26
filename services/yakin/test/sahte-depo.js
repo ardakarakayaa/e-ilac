@@ -16,6 +16,7 @@ export function sahteDepoOlustur({ bugun = '2026-12-21' } = {}) {
     1: { kullaniciId: 2, ad: 'Ayşe Yılmaz', yas: 74, onayModu: 'ORTAK' },
     2: { kullaniciId: 5, ad: 'Elif Demir', yas: 32, onayModu: 'HASTA' },
     3: { kullaniciId: null, ad: 'Deniz Demir', yas: 1, onayModu: 'YAKIN' },
+    4: { kullaniciId: 3, ad: 'Mehmet Yılmaz', yas: 48, onayModu: 'HASTA' },
   }
   let sonYakinId = 2
   const yakinlar = [
@@ -94,6 +95,7 @@ export function sahteDepoOlustur({ bugun = '2026-12-21' } = {}) {
             bugunDozlari: dozlar.filter((d) => d.hastaId === id).map((d) => ({ durum: d.durum, gecikmeDakika: d.gecikme })),
           }
         })
+        .sort((a, b) => Number(b.taraf === 'HASTA') - Number(a.taraf === 'HASTA') || a.adSoyad.localeCompare(b.adSoyad, 'tr'))
     },
     async durum(h, k, gun) {
       cagrilar.push({ islem: 'durum', h, k, gun })

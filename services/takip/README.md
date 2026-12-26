@@ -102,6 +102,7 @@ Gateway `/api/raporlar/**` yolunu da bu servise yonlendirir (`raporlar` kaydi, o
 
 - `GET /raporlar/kpi?ay=12` (ADMIN, DOKTOR): son 30 gunun panosu (tedavi uyum orani, geciken doz, asi tamamlanma orani, karsilanmayan ilac talebi, kritik vital uyari), aylik seri (grafik icin eskiden yeniye) ve verinin tazeligi (`veri.sonEtlZamani`, `veri.guncelMi`). Kimlik bilgisi icermez.
 - `POST /raporlar/kpi/yenile` govde `{"gun":35}` (ADMIN): veri ambarini son `gun` gun icin yeniden yukler.
+- `GET /raporlar/olap` (ADMIN, DOKTOR): SSAS çok boyutlu küp (`EIlacOLAP`).
 
 KPI'lar veri ambarindan (`dw.vw_KpiPanosu`, `dw.vw_AylikKpi`) okunur. ETL kurulumda bir kez calisir; servis bunu `TAKIP_KPI_YENILEME_SAAT` (varsayilan 24) saatte bir ve basladiginda `dbo.sp_KpiYenile` ile tekrarlar (`TAKIP_KPI_GUN`, varsayilan 35 gun). Uygulama login'i `dw.sp_EtlCalistir`'i dogrudan calistiramaz; `dbo.sp_KpiYenile` sahiplik zinciri uzerinden calistirir.
 

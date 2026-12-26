@@ -10,17 +10,17 @@ import { yerelKaynak, yerelStokYenile } from '../src/veri/stokKaynagi.js'
 const klasor = path.join(path.dirname(fileURLToPath(import.meta.url)), 'veri')
 const oku = (ad) => JSON.parse(fs.readFileSync(path.join(klasor, ad), 'utf8'))
 const ilaclar = oku('ilaclar.json').map((i, n) => ({ ...i, ilacId: n + 1 }))
-const eczaneler = oku('eczaneler.json')
-const HASTALAR = new Set([1, 2, 3]) // 08_ornek_veri.sql: Ayse, Elif, Deniz
+const eczanelerKaynak = oku('eczaneler.json')
+const HASTALAR = new Set([1, 2, 3, 4]) // 08_ornek_veri.sql: Ayse, Elif, Deniz, Mehmet
 // 08_ornek_veri.sql: kalem 1 Glifor / Hasta 1, kalem 2 Delix / Hasta 1, kalem 3 Largopen / Hasta 3
 const KALEMLER = [
   { receteKalemId: 1, hastaId: 1, ilacId: 1, barkod: '8699569090717', aktifMi: true, baslangicTarihi: '2026-01-01', bitisTarihi: '2027-12-31' },
   { receteKalemId: 2, hastaId: 1, ilacId: 3, barkod: '8699540090019', aktifMi: true, baslangicTarihi: '2026-01-01', bitisTarihi: '2027-12-31' },
   { receteKalemId: 3, hastaId: 3, ilacId: 6, barkod: '8699525010018', aktifMi: true, baslangicTarihi: '2026-01-01', bitisTarihi: '2027-12-31' },
 ]
-const HASTA_AD = { 1: 'Ayşe Yılmaz', 2: 'Elif Demir', 3: 'Deniz Demir' }
-// 08_ornek_veri.sql: dbo.Hasta.KullaniciId -> HastaId (Ayse=2, Elif=5; Deniz'in hesabi yok)
-const KULLANICI_HASTA = new Map([[2, 1], [5, 2]])
+const HASTA_AD = { 1: 'Ayşe Yılmaz', 2: 'Elif Demir', 3: 'Deniz Demir', 4: 'Mehmet Yılmaz' }
+// 08_ornek_veri.sql: dbo.Hasta.KullaniciId -> HastaId (Ayse=2, Elif=5, Mehmet=3; Deniz'in hesabi yok)
+const KULLANICI_HASTA = new Map([[2, 1], [5, 2], [3, 4]])
 const ADMIN_KULLANICI = 1
 
 const anahtar = (d) =>
@@ -43,6 +43,7 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
     { hastaId: 1, kullaniciId: 3, ilacEkleme: true },
     { hastaId: 3, kullaniciId: 5, ilacEkleme: true },
   ]
+  const eczaneler = eczanelerKaynak.map((e) => ({ ...e }))
   const aktif = (a) => ['BEKLIYOR', 'ONAYLANDI'].includes(a.durum) && a.bitis.getTime() >= simdi()
   const dolanlariKapat = () => {
     for (const a of ayirtmalar) {
@@ -111,7 +112,9 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
       return yakinlar.some((y) => y.hastaId === hastaId && y.kullaniciId === kullaniciId)
     },
     async ilacBul(barkod) {
-      return ilaclar.find((i) => i.barkod === barkod) ?? null
+      const aday = typeof barkod === 'string' && barkod.length === 14 && barkod.startsWith('0') ? barkod.slice(1)
+        : typeof barkod === 'string' && barkod.length === 12 ? `0${barkod}` : barkod
+      return ilaclar.find((i) => i.barkod === barkod || i.barkod === aday) ?? null
     },
     async receteKalemBul(receteKalemId) {
       return KALEMLER.find((k) => k.receteKalemId === receteKalemId) ?? null
@@ -125,6 +128,27 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
     },
     async eczaneleriListele(il) {
       return eczaneler.filter((e) => anahtar(e.il) === anahtar(il))
+    },
+    async eczaneleriTumunuListele(il) {
+      const liste = il ? eczaneler.filter((e) => anahtar(e.il) === anahtar(il)) : [...eczaneler]
+      return liste.sort((a, b) => a.il.localeCompare(b.il, 'tr') || a.ad.localeCompare(b.ad, 'tr'))
+    },
+    async eczaneKodlari() {
+      return eczaneler.map((e) => e.eczaneKodu)
+    },
+    async eczaneEkle(kayit) {
+      const eczane = {
+        eczaneKodu: kayit.eczaneKodu,
+        ad: kayit.ad,
+        il: kayit.il,
+        ilce: kayit.ilce,
+        enlem: kayit.enlem,
+        boylam: kayit.boylam,
+        nobetciMi: Boolean(kayit.nobetciMi),
+        guvenSkoru: null,
+      }
+      eczaneler.push(eczane)
+      return eczane
     },
     async kullanilabilirStoklar(barkodlar, kodlar, { il } = {}) {
       dolanlariKapat()
@@ -222,6 +246,18 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
       dolanlariKapat()
       return ayirtmalar
         .filter((a) => aktif(a) && eczaciYetkisi(kullaniciId, a.eczaneKodu))
+        .sort((x, y) => x.bitis - y.bitis)
+        .map((a) => ({
+          ...disaVer(a),
+          ilacAd: ilaclar.find((i) => i.barkod === a.barkod).ad,
+          hastaId: a.hastaId,
+          hastaAdSoyad: HASTA_AD[a.hastaId] ?? '',
+        }))
+    },
+    async eczaneAyirtmalariEczane(eczaneKodu) {
+      dolanlariKapat()
+      return ayirtmalar
+        .filter((a) => aktif(a) && a.eczaneKodu === eczaneKodu)
         .sort((x, y) => x.bitis - y.bitis)
         .map((a) => ({
           ...disaVer(a),

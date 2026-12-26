@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts"
+  DTS:refId="Package"
+  DTS:CreationDate="12/26/2026 6:59:32 PM"
+  DTS:CreationName="Microsoft.Package"
+  DTS:CreatorComputerName="DESKTOP-GFL23CG"
+  DTS:CreatorName="e-ilac"
+  DTS:DTSID="{26B4866C-D691-4E0A-A06F-F71532DC894E}"
+  DTS:ExecutableType="Microsoft.Package"
+  DTS:LastModifiedProductVersion="16.0.1000.6"
+  DTS:LocaleID="1055"
+  DTS:ObjectName="01_ExecuteSQL_DimTarih"
+  DTS:VersionGUID="{CC9406AC-7DA2-4DDB-8643-0E1006DF7A4D}">
+  <DTS:Property
+    DTS:Name="PackageFormatVersion">8</DTS:Property>
+  <DTS:ConnectionManagers>
+    <DTS:ConnectionManager
+      DTS:refId="Package.ConnectionManagers[EIlacDB]"
+      DTS:CreationName="OLEDB"
+      DTS:DTSID="{ADA963EC-402D-4466-A0D5-35A48F04A374}"
+      DTS:ObjectName="EIlacDB">
+      <DTS:ObjectData>
+        <DTS:ConnectionManager
+          DTS:ConnectRetryCount="1"
+          DTS:ConnectRetryInterval="5"
+          DTS:ConnectionString="Data Source=localhost\MSSQLSERVER01;Initial Catalog=EIlacDB;Provider=MSOLEDBSQL;Integrated Security=SSPI;TrustServerCertificate=True;" />
+      </DTS:ObjectData>
+    </DTS:ConnectionManager>
+  </DTS:ConnectionManagers>
+  <DTS:Variables />
+  <DTS:Executables>
+    <DTS:Executable
+      DTS:refId="Package\DimTarihDoldur"
+      DTS:CreationName="Microsoft.ExecuteSQLTask"
+      DTS:DTSID="{52B4C863-068D-4C3C-A53A-DB2173DBFE55}"
+      DTS:ExecutableType="Microsoft.ExecuteSQLTask"
+      DTS:LocaleID="-1"
+      DTS:ObjectName="DimTarihDoldur"
+      DTS:ThreadHint="0">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <SQLTask:SqlTaskData
+          SQLTask:Connection="{ADA963EC-402D-4466-A0D5-35A48F04A374}"
+          SQLTask:SqlStatementSource="DECLARE @B DATE = CAST(SYSDATETIME() AS DATE); DECLARE @A DATE = DATEADD(DAY, -90, @B); EXEC dw.sp_DimTarihDoldur @A, @B;" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" />
+      </DTS:ObjectData>
+    </DTS:Executable>
+  </DTS:Executables>
+</DTS:Executable>

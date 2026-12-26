@@ -1,16 +1,18 @@
 // İlaç tanıma servisi giriş noktası.
 //   ILAC_TANIMA_PORT   HTTP portu (varsayılan 4007)
-//   ANTHROPIC_API_KEY  doluysa fotoğraftan tanıma ve AI prospektüs özeti açılır (bkz. src/is/ai.js)
+//   GEMINI_API_KEY     doluysa Gemini ile fotoğraftan tanıma ve AI prospektüs özeti açılır
+//   ANTHROPIC_API_KEY  Gemini yoksa Claude yedek olarak kullanılır (bkz. src/is/ai.js)
 import * as depo from './veri/depo.js'
 import { envYukle, kapat } from './veri/baglanti.js'
 import { jsonLog, sunucuOlustur } from './sunucu.js'
 import { aiOlustur } from './is/ai.js'
+import { openFdaKaynak } from './is/openfda.js'
 
 envYukle()
 
 const port = Number(process.env.ILAC_TANIMA_PORT || 4007)
 const ai = aiOlustur()
-const { sunucu } = sunucuOlustur({ depo, ai })
+const { sunucu } = sunucuOlustur({ depo, ai, fda: openFdaKaynak })
 
 sunucu.on('error', (e) => {
   jsonLog('error', { olay: 'baslatilamadi', hata: e?.message })

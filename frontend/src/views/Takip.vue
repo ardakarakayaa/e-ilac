@@ -8,6 +8,7 @@ import SekmeGrubu from '../components/SekmeGrubu.vue'
 import KilitKatman from '../components/KilitKatman.vue'
 import AnalizKart from '../components/AnalizKart.vue'
 import { aktifKullanici, hastaSec, oturumKullanici, oturumVar, seciliHastaId, vitalYazabilir } from '../api/istemci'
+import { bildir } from '../yardimci/anlik'
 import { bildirimOkundu, bildirimler, bildirimleriOkundu, doktorHastalari, kontrolGuncelle, raporUzat, raporluIlaclar, vitalKaydet, vitaller } from '../api/takip'
 import { dozAlindi } from '../api/doz'
 import { hastaIlaclari, ilacEkle, onayModuKaydet, yakinDurum, yakinEkle, yakinGuncelle, yakinHastalarim, yakinKaldir, yakinlar } from '../api/yakin'
@@ -31,7 +32,6 @@ const sekmeler = computed(() => {
 
 const yukleniyor = ref(false)
 const hata = ref('')
-const bildirimNotu = ref('')
 const vital = ref(null)
 const rapor = ref(null)
 const kutu = ref(null)
@@ -63,6 +63,7 @@ async function yukle() {
   hata.value = ''
   if (!girisVar.value) return
   yukleniyor.value = true
+  seciliHasta.value = seciliHastaId()
   try {
     const isler = [
       vitaller(30).then((v) => { vital.value = v }),
@@ -96,7 +97,6 @@ watch(oturumKullanici, (k) => {
 })
 
 async function olcumKaydet() {
-  bildirimNotu.value = ''
   try {
     const c = await vitalKaydet({
       tur: form.value.tur,
@@ -104,12 +104,12 @@ async function olcumKaydet() {
       kaynak: form.value.kaynak,
       notlar: form.value.notlar || undefined,
     })
-    bildirimNotu.value = c.mesaj || 'Ölçüm kaydedildi.'
+    bildir(c.mesaj || 'Ölçüm kaydedildi.')
     form.value.deger = ''
     form.value.notlar = ''
     vital.value = await vitaller(30)
   } catch (e) {
-    bildirimNotu.value = e.mesaj || 'Ölçüm kaydedilemedi.'
+    bildir(e.mesaj || 'Ölçüm kaydedilemedi.', 'hata')
   }
 }
 
@@ -126,10 +126,10 @@ async function hepsiniOku() {
 async function dozIsaretle(d) {
   try {
     const c = await dozAlindi(d.dozId)
-    bildirimNotu.value = c.mesaj || 'Doz işaretlendi.'
+    bildir(c.mesaj || 'Doz işaretlendi.')
     yakinOzet.value = await yakinDurum(7)
   } catch (e) {
-    bildirimNotu.value = e.mesaj || 'Doz işaretlenemedi.'
+    bildir(e.mesaj || 'Doz işaretlenemedi.', 'hata')
   }
 }
 
@@ -139,9 +139,9 @@ async function kontrolKaydet(receteId) {
   try {
     await kontrolGuncelle(receteId, tarih)
     rapor.value = await raporluIlaclar()
-    bildirimNotu.value = 'Kontrol tarihi güncellendi.'
+    bildir('Kontrol tarihi güncellendi.')
   } catch (e) {
-    bildirimNotu.value = e.mesaj || 'Kontrol tarihi güncellenemedi.'
+    bildir(e.mesaj || 'Kontrol tarihi güncellenemedi.', 'hata')
   }
 }
 
@@ -165,9 +165,9 @@ async function raporUzatKaydet(receteId) {
     await raporUzat(receteId, f.yeniBitis, f.kontrolTarihi)
     rapor.value = await raporluIlaclar()
     if (kullanici.value?.rol === 'DOKTOR') doktor.value = await doktorHastalari()
-    bildirimNotu.value = 'Rapor uzatıldı.'
+    bildir('Rapor uzatıldı.')
   } catch (e) {
-    bildirimNotu.value = e.mesaj || 'Rapor uzatılamadı.'
+    bildir(e.mesaj || 'Rapor uzatılamadı.', 'hata')
   }
 }
 
@@ -181,9 +181,9 @@ async function yakinEkleKaydet() {
     })
     yakinForm.value.eposta = ''
     yakinListe.value = await yakinlar()
-    bildirimNotu.value = 'Yakın eklendi.'
+    bildir('Yakın eklendi.')
   } catch (e) {
-    bildirimNotu.value = e.mesaj || 'Yakın eklenemedi.'
+    bildir(e.mesaj || 'Yakın eklenemedi.', 'hata')
   }
 }
 
@@ -191,9 +191,9 @@ async function yakinCikar(kullaniciId) {
   try {
     await yakinKaldir(kullaniciId)
     yakinListe.value = await yakinlar()
-    bildirimNotu.value = 'Yakın listeden çıkarıldı.'
+    bildir('Yakın listeden çıkarıldı.')
   } catch (e) {
-    bildirimNotu.value = e.mesaj || 'Yakın çıkarılamadı.'
+    bildir(e.mesaj || 'Yakın çıkarılamadı.', 'hata')
   }
 }
 
@@ -203,7 +203,7 @@ async function yakinYetki(s, alan) {
     await yakinGuncelle(s.kullaniciId, { [alan]: yeni })
     yakinListe.value = await yakinlar()
   } catch (e) {
-    bildirimNotu.value = e.mesaj || 'Yetki güncellenemedi.'
+    bildir(e.mesaj || 'Yetki güncellenemedi.', 'hata')
   }
 }
 
@@ -211,9 +211,9 @@ async function onayModuDegistir(deger) {
   try {
     await onayModuKaydet(deger)
     yakinListe.value = await yakinlar()
-    bildirimNotu.value = 'Onay modu güncellendi.'
+    bildir('Onay modu güncellendi.')
   } catch (e) {
-    bildirimNotu.value = e.mesaj || 'Onay modu güncellenemedi.'
+    bildir(e.mesaj || 'Onay modu güncellenemedi.', 'hata')
   }
 }
 
@@ -228,9 +228,9 @@ async function ilacEkleKaydet() {
       toplamAdet: Number(ilacForm.value.toplamAdet),
     })
     ilacListe.value = await hastaIlaclari()
-    bildirimNotu.value = 'İlaç eklendi.'
+    bildir('İlaç eklendi.')
   } catch (e) {
-    bildirimNotu.value = e.mesaj || 'İlaç eklenemedi.'
+    bildir(e.mesaj || 'İlaç eklenemedi.', 'hata')
   }
 }
 
@@ -323,6 +323,7 @@ async function raporPdf() {
 </script>
 
 <template>
+  <div class="space-y-4">
   <KilitKatman v-if="!girisVar"
     baslik="Takip ekranı kilitli"
     mesaj="Ölçüm, rapor ve takip bilgilerini görüntülemek için giriş yap.">
@@ -355,7 +356,6 @@ async function raporPdf() {
   </KilitKatman>
   <template v-else>
   <SekmeGrubu v-model="sekme" :sekmeler="sekmeler" />
-  <p v-if="bildirimNotu" class="rounded-xl bg-ana-acik px-4 py-2 text-sm text-ana-koyu" @click="bildirimNotu = ''">{{ bildirimNotu }}</p>
   <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
   <p v-else-if="yukleniyor" class="text-center text-sm text-soluk">Yükleniyor…</p>
 
@@ -514,14 +514,19 @@ async function raporPdf() {
   <template v-else>
     <Kart v-if="kullanici?.rol === 'YAKIN' || yakinHastaListe.length" baslik="Takip edilen hastalar" alt-baslik="Seçince ölçüm, rapor ve yakın özeti bu hastaya göre gelir">
       <ul v-if="yakinHastaListe.length" class="divide-y divide-cizgi">
-        <li v-for="h in yakinHastaListe" :key="h.hastaId">
-          <button type="button" class="flex w-full items-start justify-between gap-2 py-3 text-left" @click="yakinHastaAc(h)">
-            <div>
-              <p class="font-medium">{{ h.adSoyad }}</p>
-              <p class="text-sm text-soluk">{{ h.iliski || h.taraf }} · {{ h.bugun?.metin || 'Bugünkü özet yok' }}</p>
-            </div>
-            <span v-if="String(h.hastaId) === seciliHasta" class="text-xs font-medium text-ana">Seçili</span>
-          </button>
+        <li v-for="h in yakinHastaListe" :key="h.hastaId" class="flex items-center justify-between gap-3 py-3">
+          <div class="min-w-0">
+            <p class="font-medium">{{ h.adSoyad }}</p>
+            <p class="text-sm text-soluk">{{ h.iliski || h.taraf }} · {{ h.bugun?.metin || 'Bugünkü özet yok' }}</p>
+          </div>
+          <Buton
+            :tur="String(h.hastaId) === String(seciliHasta) ? 'ana' : 'ikincil'"
+            class="!px-3 !py-1.5 text-xs shrink-0"
+            :disabled="String(h.hastaId) === String(seciliHasta)"
+            @click="yakinHastaAc(h)"
+          >
+            {{ String(h.hastaId) === String(seciliHasta) ? 'Seçili' : 'Seç' }}
+          </Buton>
         </li>
       </ul>
       <BosDurum v-else mesaj="Takip edilen hasta yok." />
@@ -585,4 +590,5 @@ async function raporPdf() {
     <BosDurum v-if="!yakinOzet && !yakinListe && !yakinHastaListe.length" mesaj="Yakın bilgisi alınamadı." />
   </template>
   </template>
+  </div>
 </template>

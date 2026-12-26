@@ -22,9 +22,10 @@ INSERT INTO dbo.Kullanici (RolId, Ad, Soyad, Eposta, Telefon, SifreHash) VALUES
  (2, N'Elif',   N'Demir',    'elif@eilac.local',   '05441234567', @Hash);  -- 5
 
 INSERT INTO dbo.Hasta (KullaniciId, Ad, Soyad, TcKimlikNo, DogumTarihi, Cinsiyet, KanGrubu, KronikNot, OnayModu) VALUES
- (2,    N'Ayşe',  N'Yılmaz', '12345678901', '1952-04-12', 'K', 'A+', N'Tip 2 diyabet, hipertansiyon', 'ORTAK'),
- (5,    N'Elif',  N'Demir',  '23456789012', '1994-09-30', 'K', '0+', NULL, 'HASTA'),
- (NULL, N'Deniz', N'Demir',  NULL, DATEADD(MONTH, -14, @Bugun), 'E', NULL, NULL, 'YAKIN');
+ (2,    N'Ayşe',   N'Yılmaz', '12345678901', '1952-04-12', 'K', 'A+', N'Tip 2 diyabet, hipertansiyon', 'ORTAK'),
+ (5,    N'Elif',   N'Demir',  '23456789012', '1994-09-30', 'K', '0+', NULL, 'HASTA'),
+ (NULL, N'Deniz',  N'Demir',  NULL, DATEADD(MONTH, -14, @Bugun), 'E', NULL, NULL, 'YAKIN'),
+ (3,    N'Mehmet', N'Yılmaz', NULL, '1978-03-20', 'E', NULL, NULL, 'HASTA');
 
 INSERT INTO dbo.HastaYakin (HastaId, YakinKullaniciId, Iliski, OnayYetkisiVarMi, BildirimAlirMi) VALUES
  (1, 3, 'COCUK', 1, 1),     -- Mehmet, annesi Ayşe'nin dozunu onaylayabilir

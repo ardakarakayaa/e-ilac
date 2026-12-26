@@ -13,6 +13,7 @@ import { randevulariGetir, randevuIptal, MHRS_ADRES } from '../api/randevu'
 import { asiGeriAl, asiTakviminiGetir, asiUygulandi, ulusalAsiTakvimiGetir } from '../api/asi'
 import { bugunkuDozlar, dozAlindi, dozErtele } from '../api/doz'
 import { bugunYerel, hastaIdBul, hastaSec, oturumKullanici, oturumVar } from '../api/istemci'
+import { bildir } from '../yardimci/anlik'
 import { tarihYaz } from '../veri/ornek'
 
 const sekme = ref('randevu')
@@ -71,7 +72,7 @@ const satirSinif = (durum) => {
   return ''
 }
 const ikonKutu = (durum) => {
-  if (['KACIRILDI', 'GECIKTI', 'IPTAL'].includes(durum)) return 'bg-hata text-white'
+  if (['KACIRILDI', 'GECIKTI', 'IPTAL'].includes(durum)) return 'bg-hata-acik text-hata'
   if (['GEC_ALINDI', 'YAKLASIYOR'].includes(durum)) return 'bg-uyari-acik text-uyari'
   if (sekme.value === 'asi') return 'bg-cocuk-acik text-cocuk'
   return 'bg-ana-acik text-ana'
@@ -132,12 +133,11 @@ watch(() => aktifVeri.value.kaynak, enYakinaGit)
 
 // --- Randevu kaydet / iptal ---
 const formAcik = ref(false)
-const bildirim = ref('')
 const mhrsAc = () => window.open(randevu.value.mhrsUrl ?? MHRS_ADRES, '_blank')
 
 async function kaydedildi(r) {
   formAcik.value = false
-  bildirim.value = 'Randevu kaydedildi.'
+  bildir('Randevu kaydedildi.')
   randevu.value = await randevulariGetir()
   seciliGun.value = r.tarih.slice(0, 10)
 }
@@ -145,10 +145,10 @@ async function iptalEt(r) {
   if (!confirm(`${tarihYaz(r.tarih, true)} tarihli randevuyu iptal etmek istiyor musun?`)) return
   try {
     await randevuIptal(r.randevuId)
-    bildirim.value = 'Randevu iptal edildi.'
+    bildir('Randevu iptal edildi.')
     randevu.value = await randevulariGetir()
   } catch {
-    bildirim.value = 'Randevu iptal edilemedi.'
+    bildir('Randevu iptal edilemedi.', 'hata')
   }
 }
 
@@ -165,42 +165,42 @@ async function aldim(d) {
     kaydirilanSaatler.value = kayan
     if ((c.kaydirilan ?? 0) > 0) {
       const saatler = kayan.map((x) => `${x.ilacAd} ${saatYaz(x.planlananZaman)}`).join(', ')
-      bildirim.value = [c.mesaj, saatler && `Yeni saatler: ${saatler}`].filter(Boolean).join(' ')
-        || `${c.kaydirilan} sonraki doz kaydırıldı.`
+      bildir([c.mesaj, saatler && `Yeni saatler: ${saatler}`].filter(Boolean).join(' ')
+        || `${c.kaydirilan} sonraki doz kaydırıldı.`)
     } else {
-      bildirim.value = c.mesaj ?? 'Doz alındı olarak işaretlendi.'
+      bildir(c.mesaj ?? 'Doz alındı olarak işaretlendi.')
     }
   } catch (e) {
-    bildirim.value = e.mesaj || 'Doz işaretlenemedi.'
+    bildir(e.mesaj || 'Doz işaretlenemedi.', 'hata')
   }
 }
 async function ertele(d) {
   try {
     const c = await dozErtele(d.dozId, 15)
-    bildirim.value = c.mesaj ?? 'Doz 15 dakika ertelendi.'
+    bildir(c.mesaj ?? 'Doz 15 dakika ertelendi.')
     doz.value = await bugunkuDozlar()
   } catch (e) {
-    bildirim.value = e.mesaj || 'Doz ertelenemedi.'
+    bildir(e.mesaj || 'Doz ertelenemedi.', 'hata')
   }
 }
 async function asiYapildi(a) {
   try {
     const id = asi.value.hasta?.hastaId ?? await hastaIdBul()
     await asiUygulandi(id, a.asiKaydiId, bugunYerel())
-    bildirim.value = 'Aşı uygulandı olarak işaretlendi.'
+    bildir('Aşı uygulandı olarak işaretlendi.')
     asi.value = await asiTakviminiGetir(id)
   } catch (e) {
-    bildirim.value = e.mesaj || 'Aşı işaretlenemedi.'
+    bildir(e.mesaj || 'Aşı işaretlenemedi.', 'hata')
   }
 }
 async function asiGeri(a) {
   try {
     const id = asi.value.hasta?.hastaId ?? await hastaIdBul()
     await asiGeriAl(id, a.asiKaydiId)
-    bildirim.value = 'Aşı işareti geri alındı.'
+    bildir('Aşı işareti geri alındı.')
     asi.value = await asiTakviminiGetir(id)
   } catch (e) {
-    bildirim.value = e.mesaj || 'Aşı geri alınamadı.'
+    bildir(e.mesaj || 'Aşı geri alınamadı.', 'hata')
   }
 }
 
@@ -217,6 +217,7 @@ const altNot = computed(() => {
 </script>
 
 <template>
+  <div class="space-y-4">
   <SekmeGrubu v-model="sekme" :sekmeler="sekmeler" />
 
   <KilitKatman v-if="kisiselKilit"
@@ -236,7 +237,6 @@ const altNot = computed(() => {
   </KilitKatman>
 
   <template v-else>
-  <p v-if="bildirim" class="rounded-xl bg-ana-acik px-4 py-2 text-sm text-ana-koyu" @click="bildirim = ''">{{ bildirim }}</p>
   <p v-if="aktifVeri.kaynak === 'hata'" class="text-sm text-hata">{{ aktifVeri.neden }}</p>
 
   <Kart v-if="sekme === 'asi' && asi.cocuklar?.length" baslik="Çocuk seç">
@@ -349,4 +349,5 @@ const altNot = computed(() => {
 
   <p v-if="altNot" class="text-center text-xs text-soluk">{{ altNot }}</p>
   </template>
+  </div>
 </template>

@@ -53,6 +53,36 @@ const parcala = (metin, ayrac) =>
     .filter(Boolean)
     .map((s) => `${s}.`)
 
+// OpenFDA metninden, yorum eklemeden kısa alanlar. İngilizce kaynak olduğu için açıklamada belirtilir.
+export function fdaKuralOzeti(fda) {
+  return {
+    neIcinKullanilir: fda.indications || null,
+    nasilKullanilir: fda.dosage || null,
+    acTok: 'BELIRTILMEMIS',
+    onemliUyarilar: [],
+    sikYanEtkiler: [],
+    kimlerKullanmamali: [],
+    hemenDoktoraBasvurun: [],
+    etkilesimler: [],
+    saklama: null,
+  }
+}
+
+export function fdaKaynakHazirla(fda) {
+  const metin = fda.metin.slice(0, KAYNAK_SINIRI)
+  return {
+    tur: 'OPENFDA',
+    aciklama: 'OpenFDA etiket özeti (İngilizce kaynak; yerel prospektüs kaydı yok)',
+    url: fda.url ?? null,
+    tarih: null,
+    kisaltildi: fda.metin.length > KAYNAK_SINIRI,
+    metin,
+    sha256: createHash('sha256').update(metin, 'utf8').digest('hex'),
+    indications: fda.indications ?? null,
+    dosage: fda.dosage ?? null,
+  }
+}
+
 // AI kapalıyken veya başarısızken: dbo.Prospektus alanlarından doğrudan özet (yorum eklemez).
 export function kuralOzeti(prospektus) {
   return {

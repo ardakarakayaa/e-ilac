@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { ServisHatasi } from './hatalar.js'
 import { kimlik, metin, secenek, tarih, trTarih } from './dogrula.js'
 import { kodCoz } from './gs1.js'
-import { UYARI_METNI, kaynakHazirla, kuralOzeti, sesliMetin } from './ozet.js'
+import { UYARI_METNI, fdaKaynakHazirla, fdaKuralOzeti, kaynakHazirla, kuralOzeti, sesliMetin } from './ozet.js'
 
 export const AYAR = {
   servisAdi: 'IlacTanimaServisi',
@@ -71,7 +71,7 @@ export function gorselCoz(govde) {
   return { base64: veri, mimeType }
 }
 
-export function islerOlustur({ depo, ai = null, bugun = istanbulBugun }) {
+export function islerOlustur({ depo, ai = null, bugun = istanbulBugun, fda = null }) {
   let kameraHtml = null
 
   async function logla(kayit) {
@@ -179,8 +179,15 @@ export function islerOlustur({ depo, ai = null, bugun = istanbulBugun }) {
       const ilac = await depo.ilacGetir(id)
       if (!ilac) throw new ServisHatasi('ILAC_BULUNAMADI', 'İlaç bulunamadı.')
       const { belge, prospektus } = await depo.prospektusKaynaklari(id)
-      const kaynak = kaynakHazirla({ belge, prospektus })
-      if (!kaynak) throw new ServisHatasi('PROSPEKTUS_YOK', `${ilac.ad} için resmi prospektüs metni sistemde henüz yok.`)
+      let kaynak = kaynakHazirla({ belge, prospektus })
+      let fdaKaynak = null
+      if (!kaynak && typeof fda === 'function') {
+        fdaKaynak = await fda(ilac)
+        if (fdaKaynak) kaynak = fdaKaynakHazirla(fdaKaynak)
+      }
+      if (!kaynak) {
+        throw new ServisHatasi('PROSPEKTUS_YOK', `${ilac.ad} için kayıtlı kullanma talimatı veya OpenFDA etiketi yok. Özet, kaynak metin olmadan üretilmez.`)
+      }
 
       let ozet = null
       let uretim = null
@@ -195,17 +202,23 @@ export function islerOlustur({ depo, ai = null, bugun = istanbulBugun }) {
             await depo.ozetKaydet(id, kaynak.sha256, ai.model, ozet)
             uretim = { yontem: 'AI', model: ai.model, onbellek: false }
           } catch (e) {
-            if (!(e instanceof ServisHatasi && e.kod === 'AI_HATASI') || !prospektus) throw e
-            uretim = { yontem: 'KURAL', model: null, onbellek: false, not: 'AI şu an yanıt vermediği için kayıtlı prospektüs alanları gösteriliyor.' }
+            if (!(e instanceof ServisHatasi && e.kod === 'AI_HATASI') || (!prospektus && !fdaKaynak)) throw e
+            uretim = { yontem: 'KURAL', model: null, onbellek: false, not: 'AI şu an yanıt vermediği için kaynak metnin kayıtlı alanları gösteriliyor.' }
           }
         }
       }
       if (!ozet) {
-        if (!prospektus) throw new ServisHatasi('AI_KAPALI', 'Resmi metnin özeti için AI gerekli ve şu an kapalı.')
-        ozet = kuralOzeti(prospektus)
-        uretim ??= { yontem: 'KURAL', model: null, onbellek: false }
+        if (prospektus) {
+          ozet = kuralOzeti(prospektus)
+          uretim ??= { yontem: 'KURAL', model: null, onbellek: false }
+        } else if (fdaKaynak) {
+          ozet = fdaKuralOzeti(fdaKaynak)
+          uretim ??= { yontem: 'KURAL', model: null, onbellek: false }
+        } else {
+          throw new ServisHatasi('AI_KAPALI', 'Resmi metnin özeti için AI gerekli ve şu an kapalı.')
+        }
       }
-      const { metin: _metin, ...kaynakBilgisi } = kaynak
+      const { metin: _metin, indications: _i, dosage: _d, ...kaynakBilgisi } = kaynak
       return { ilac, kaynak: kaynakBilgisi, ozet, sesliMetin: sesliMetin(ilac.ad, ozet), uyari: UYARI_METNI, uretim }
     },
 

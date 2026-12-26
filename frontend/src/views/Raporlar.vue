@@ -1,6 +1,6 @@
 <script setup>
 // Hasta raporları doz geçmişi, aşı takvimi ve randevulardan hesaplanır.
-// ADMIN / DOKTOR ayrıca /api/raporlar/kpi ile veri ambarı panosunu görür.
+// ADMIN / DOKTOR ayrıca /api/raporlar/kpi ve /api/raporlar/olap ile ambar ve SSAS küpünü görür.
 import { ref, computed, onMounted, watch } from 'vue'
 import Kart from '../components/Kart.vue'
 import Buton from '../components/Buton.vue'
@@ -10,22 +10,23 @@ import { dozGecmisi } from '../api/doz'
 import { asiTakviminiGetir } from '../api/asi'
 import { randevulariGetir } from '../api/randevu'
 import { aktifKullanici, bugunYerel, kpiGorebilir, oturumKullanici, oturumVar } from '../api/istemci'
-import { kpiGetir, kpiYenile } from '../api/kpi'
+import { kpiGetir, kpiYenile, olapGetir } from '../api/kpi'
 import { raporAnalizi } from '../yardimci/analiz'
 import { bugunDosya, pdfKaydet } from '../yardimci/pdf'
 
-// Durum renkleri (renk körlüğü denetiminden geçti; yanlarında her zaman etiket/legend var)
-const RENK = { ALINDI: '#2f6b4f', GEC_ALINDI: '#b45309', KACIRILDI: '#9f1239' }
+// Ekran renkleri temaya uyar; PDF baskısı açık zeminde koyu tonları kullanır.
+const RENK = { ALINDI: 'var(--color-basari)', GEC_ALINDI: 'var(--color-uyari)', KACIRILDI: 'var(--color-hata)' }
+const RENK_BASKI = { ALINDI: '#2f6b4f', GEC_ALINDI: '#b45309', KACIRILDI: '#9f1239' }
 const DOZ_SERILERI = [
   { anahtar: 'ALINDI', etiket: 'Zamanında' },
   { anahtar: 'GEC_ALINDI', etiket: 'Geç alındı' },
   { anahtar: 'KACIRILDI', etiket: 'Kaçırıldı' },
 ]
 const ASI_SERILERI = [
-  { anahtar: 'yapildi', etiket: 'Yapıldı', renk: '#2f6b4f' },
-  { anahtar: 'geciken', etiket: 'Gecikti', renk: '#9f1239' },
-  { anahtar: 'yaklasan', etiket: 'Yaklaşıyor', renk: '#b45309' },
-  { anahtar: 'planlanan', etiket: 'Planlandı', renk: '#9ca3af' },
+  { anahtar: 'yapildi', etiket: 'Yapıldı', renk: 'var(--color-basari)', baski: '#2f6b4f' },
+  { anahtar: 'geciken', etiket: 'Gecikti', renk: 'var(--color-hata)', baski: '#9f1239' },
+  { anahtar: 'yaklasan', etiket: 'Yaklaşıyor', renk: 'var(--color-uyari)', baski: '#b45309' },
+  { anahtar: 'planlanan', etiket: 'Planlandı', renk: 'var(--color-soluk)', baski: '#9ca3af' },
 ]
 
 const doz = ref({ kaynak: 'yukleniyor', liste: [] })
@@ -35,6 +36,9 @@ const kpiPano = ref(null)
 const kpiHata = ref('')
 const kpiNot = ref('')
 const kpiYukleniyor = ref(false)
+const olapPano = ref(null)
+const olapHata = ref('')
+const olapYukleniyor = ref(false)
 const pdfYukleniyor = ref(false)
 const adminMi = computed(() => oturumKullanici.value?.rol === 'ADMIN')
 const girisVar = computed(() => !!oturumKullanici.value || oturumVar())
@@ -50,6 +54,20 @@ async function kpiYukle() {
     kpiHata.value = e.mesaj || 'KPI alınamadı.'
   } finally {
     kpiYukleniyor.value = false
+  }
+}
+
+async function olapYukle() {
+  if (!kpiGorebilir()) return
+  olapHata.value = ''
+  olapYukleniyor.value = true
+  try {
+    olapPano.value = await olapGetir()
+  } catch (e) {
+    olapPano.value = null
+    olapHata.value = e.mesaj || 'OLAP küpü alınamadı.'
+  } finally {
+    olapYukleniyor.value = false
   }
 }
 
@@ -70,10 +88,12 @@ async function raporlariYukle() {
     asi.value = { kaynak: 'kilit', liste: [], ozet: {} }
     randevu.value = { kaynak: 'kilit', liste: [] }
     kpiPano.value = null
+    olapPano.value = null
     return
   }
   ;[doz.value, asi.value, randevu.value] = await Promise.all([dozGecmisi(14), asiTakviminiGetir(), randevulariGetir()])
   await kpiYukle()
+  await olapYukle()
 }
 
 onMounted(raporlariYukle)
@@ -83,7 +103,7 @@ const ayEtiket = (y, a) => new Date(y, a - 1, 1).toLocaleDateString('tr-TR', { m
 const kpiEnFazla = computed(() => Math.max(1, ...(kpiPano.value?.aylik ?? []).map((a) => a.tedaviUyumOrani ?? 0)))
 
 // Sadece sonuçlanmış dozlar (bekleyen/iptal/atlanan hariç)
-const sonuclanan = computed(() => doz.value.liste.filter((d) => d.durum in RENK))
+const sonuclanan = computed(() => doz.value.liste.filter((d) => d.durum in RENK_BASKI))
 const yuzde = (a, b) => (b ? Math.round((100 * a) / b) : null)
 
 const gunler = computed(() => {
@@ -147,14 +167,84 @@ const analiz = computed(() => raporAnalizi({
 }))
 const veriHazir = computed(() => ![doz.value, asi.value, randevu.value].some((v) => v.kaynak === 'yukleniyor'))
 
-async function raporPdf() {
+const dozBolumleri = () => ([
+  {
+    tur: 'gosterge',
+    ogeler: [
+      { etiket: 'İlaç uyumu (14 gün)', deger: kpi.value.uyum == null ? '–' : `%${kpi.value.uyum}` },
+      { etiket: 'Kaçırılan doz', deger: kpi.value.kacirilan },
+      { etiket: 'Zamanında alınan', deger: sonuclanan.value.filter((d) => d.durum === 'ALINDI').length },
+      { etiket: 'Geç alınan', deger: sonuclanan.value.filter((d) => d.durum === 'GEC_ALINDI').length },
+    ],
+  },
+  {
+    tur: 'yigin',
+    baslik: 'Günlük doz durumu',
+    gunler: gunler.value.map((g) => ({
+      etiket: gunEtiket(g.gun),
+      parcalar: DOZ_SERILERI.map((s) => ({ deger: g[s.anahtar], renk: RENK_BASKI[s.anahtar] })),
+    })),
+  },
+  {
+    tur: 'tablo',
+    baslik: 'Günlük doz tablosu',
+    basliklar: ['Gün', 'Zamanında', 'Geç', 'Kaçırıldı'],
+    satirlar: gunler.value.map((g) => [gunEtiket(g.gun, true), g.ALINDI, g.GEC_ALINDI, g.KACIRILDI]),
+  },
+])
+
+const uyumBolumleri = () => ([
+  {
+    tur: 'gosterge',
+    ogeler: [
+      { etiket: 'İlaç uyumu (14 gün)', deger: kpi.value.uyum == null ? '–' : `%${kpi.value.uyum}` },
+      { etiket: 'Kaçırılan doz', deger: kpi.value.kacirilan },
+      { etiket: 'İlaç sayısı', deger: ilacBazli.value.length },
+      { etiket: 'En düşük uyum', deger: ilacBazli.value[0] ? `%${ilacBazli.value[0].oran}` : '–' },
+    ],
+  },
+  {
+    tur: 'cubuk',
+    baslik: 'İlaç bazında uyum (%)',
+    ogeler: ilacBazli.value.map((i) => ({ etiket: `${i.ad} · %${i.oran}`, deger: i.oran, renk: '#c41e3a' })),
+  },
+  {
+    tur: 'tablo',
+    baslik: 'İlaç uyum tablosu',
+    basliklar: ['İlaç', 'Alınan', 'Toplam', 'Uyum'],
+    satirlar: ilacBazli.value.map((i) => [i.ad, i.alinan, i.toplam, `%${i.oran}`]),
+  },
+])
+
+async function raporPdf(tur = 'tam') {
   pdfYukleniyor.value = true
   try {
-    await pdfKaydet({
-      dosyaAdi: `e-ilac-rapor-${bugunDosya()}.pdf`,
-      baslik: 'Sağlık raporu',
+    const ortak = {
       altBaslik: `${new Date().toLocaleString('tr-TR')}${ornekNotu.value ? ' · örnek veri' : ''}`,
       analiz: analiz.value,
+    }
+    if (tur === 'doz') {
+      await pdfKaydet({
+        ...ortak,
+        dosyaAdi: `e-ilac-doz-raporu-${bugunDosya()}.pdf`,
+        baslik: 'Doz raporu',
+        bolumler: dozBolumleri(),
+      })
+      return
+    }
+    if (tur === 'uyum') {
+      await pdfKaydet({
+        ...ortak,
+        dosyaAdi: `e-ilac-uyum-raporu-${bugunDosya()}.pdf`,
+        baslik: 'Uyum raporu',
+        bolumler: uyumBolumleri(),
+      })
+      return
+    }
+    await pdfKaydet({
+      ...ortak,
+      dosyaAdi: `e-ilac-rapor-${bugunDosya()}.pdf`,
+      baslik: 'Sağlık raporu',
       bolumler: [
         {
           tur: 'gosterge',
@@ -174,20 +264,7 @@ async function raporPdf() {
             { etiket: 'Karşılanmayan talep', deger: kpiPano.value.panel.karsilanmayanTalep },
           ],
         } : null,
-        {
-          tur: 'yigin',
-          baslik: 'Günlük doz durumu',
-          gunler: gunler.value.map((g) => ({
-            etiket: gunEtiket(g.gun),
-            parcalar: DOZ_SERILERI.map((s) => ({ deger: g[s.anahtar], renk: RENK[s.anahtar] })),
-          })),
-        },
-        {
-          tur: 'tablo',
-          baslik: 'Günlük doz tablosu',
-          basliklar: ['Gün', 'Zamanında', 'Geç', 'Kaçırıldı'],
-          satirlar: gunler.value.map((g) => [gunEtiket(g.gun, true), g.ALINDI, g.GEC_ALINDI, g.KACIRILDI]),
-        },
+        ...dozBolumleri().filter((b) => b.tur !== 'gosterge'),
         {
           tur: 'cubuk',
           baslik: 'İlaç bazında uyum (%)',
@@ -196,7 +273,7 @@ async function raporPdf() {
         asi.value.tur === 'COCUK' && asiToplam.value ? {
           tur: 'cubuk',
           baslik: 'Aşı takvimi durumu',
-          ogeler: ASI_SERILERI.map((s) => ({ etiket: s.etiket, deger: asi.value.ozet?.[s.anahtar] ?? 0, renk: s.renk })),
+          ogeler: ASI_SERILERI.map((s) => ({ etiket: s.etiket, deger: asi.value.ozet?.[s.anahtar] ?? 0, renk: s.baski })),
         } : null,
       ].filter(Boolean),
     })
@@ -207,6 +284,7 @@ async function raporPdf() {
 </script>
 
 <template>
+  <div class="space-y-4">
   <KilitKatman v-if="!girisVar"
     baslik="Raporlar kilitli"
     mesaj="İlaç uyumu, aşı durumu ve rapor grafiklerini görüntülemek için giriş yap.">
@@ -228,7 +306,17 @@ async function raporPdf() {
   </KilitKatman>
 
   <template v-else>
-  <AnalizKart v-if="veriHazir" :analiz="analiz" :pdf-yukleniyor="pdfYukleniyor" @pdf="raporPdf" />
+  <Kart baslik="İndirilebilir raporlar" alt-baslik="Doz geçmişi ve ilaç uyumu PDF olarak alınır">
+    <div class="grid gap-2">
+      <Buton tam-genislik :disabled="pdfYukleniyor || !veriHazir" @click="raporPdf('doz')">
+        {{ pdfYukleniyor ? 'Rapor hazırlanıyor…' : 'Doz raporu indir' }}
+      </Buton>
+      <Buton tur="ikincil" tam-genislik :disabled="pdfYukleniyor || !veriHazir" @click="raporPdf('uyum')">Uyum raporu indir</Buton>
+      <Buton tur="hayalet" tam-genislik :disabled="pdfYukleniyor || !veriHazir" @click="raporPdf('tam')">Sağlık raporu indir</Buton>
+    </div>
+  </Kart>
+
+  <AnalizKart v-if="veriHazir" :analiz="analiz" :pdf-yukleniyor="pdfYukleniyor" @pdf="raporPdf('tam')" />
 
   <template v-if="kpiGorebilir()">
     <Kart baslik="KPI panosu" :alt-baslik="kpiPano ? `${kpiPano.donem}${kpiPano.veri?.guncelMi ? '' : ' · veri eski'}` : 'Veri ambarı göstergeleri'">
@@ -252,7 +340,7 @@ async function raporPdf() {
             <div class="flex h-32 flex-1 items-end gap-1 border-b border-l border-cizgi pl-1">
               <div v-for="a in kpiPano.aylik" :key="`${a.yil}-${a.ay}`" class="flex flex-1 flex-col items-center justify-end">
                 <span class="mb-0.5 text-[10px] font-medium">{{ a.tedaviUyumOrani ?? '–' }}</span>
-                <div class="w-full rounded-t bg-ana" :style="{ height: `${Math.max(6, ((a.tedaviUyumOrani ?? 0) / kpiEnFazla) * 96)}px` }"
+                <div class="w-full rounded-t" :style="{ height: `${Math.max(6, ((a.tedaviUyumOrani ?? 0) / kpiEnFazla) * 96)}px`, background: 'var(--color-grafik)' }"
                   :title="`${ayEtiket(a.yil, a.ay)} uyum %${a.tedaviUyumOrani ?? '–'}`" />
               </div>
             </div>
@@ -264,6 +352,34 @@ async function raporPdf() {
         <p class="mt-2 text-xs text-soluk">Son ETL: {{ kpiPano.veri?.sonEtlZamani || 'yok' }}</p>
         <Buton v-if="adminMi" class="mt-3" tur="ikincil" @click="kpiTazele">KPI yenile</Buton>
         <p v-if="kpiNot" class="mt-2 text-sm text-ana-koyu">{{ kpiNot }}</p>
+      </template>
+    </Kart>
+    <Kart baslik="SSAS küpü" :alt-baslik="olapPano ? `${olapPano.katalog} · ${olapPano.kup}` : 'Çok boyutlu OLAP'">
+      <p v-if="olapHata" class="text-sm text-hata">{{ olapHata }}</p>
+      <p v-else-if="olapYukleniyor" class="text-sm text-soluk">Küp yükleniyor…</p>
+      <template v-else-if="olapPano">
+        <p class="text-xs text-soluk">Kaynak: {{ olapPano.kaynak }}</p>
+        <div v-if="olapPano.yillik?.length" class="mt-3 overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="text-xs text-soluk">
+              <tr><th class="py-2 font-medium">Yıl</th><th class="font-medium">Planlanan doz</th><th class="font-medium">Talep</th><th class="font-medium">Vital ölçüm</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="s in olapPano.yillik" :key="s.yil" class="border-t border-cizgi">
+                <td class="py-2">{{ s.yil ?? '–' }}</td>
+                <td>{{ s.planlananDoz ?? '–' }}</td>
+                <td>{{ s.talepSayisi ?? '–' }}</td>
+                <td>{{ s.olcumSayisi ?? '–' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <ul v-if="olapPano.vital?.length" class="mt-3 space-y-1 text-sm">
+          <li v-for="v in olapPano.vital" :key="v.ad">{{ v.ad }} · {{ v.olcumSayisi }} ölçüm · {{ v.kritikSayisi }} kritik</li>
+        </ul>
+        <ul v-if="olapPano.bolge?.length" class="mt-3 space-y-1 text-sm">
+          <li v-for="b in olapPano.bolge" :key="b.il">{{ b.il }} · {{ b.talepSayisi }} talep · {{ b.karsilanmayanSayisi }} karşılanmayan</li>
+        </ul>
       </template>
     </Kart>
   </template>
@@ -407,4 +523,5 @@ async function raporPdf() {
   <p v-if="hataNotu" class="text-center text-sm text-hata">{{ hataNotu }}</p>
   <p v-else class="text-center text-xs text-soluk">Veriler sunucudan geliyor.</p>
   </template>
+  </div>
 </template>

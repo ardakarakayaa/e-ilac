@@ -96,8 +96,8 @@ onBeforeUnmount(() => {
     <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-soluk">
       <span class="flex items-center gap-1"><i class="inline-block h-3 w-3 rounded-full bg-basari" /> Stokta</span>
       <span class="flex items-center gap-1"><i class="inline-block h-3 w-3 rounded-full bg-hata" /> Stok yok</span>
-      <span class="flex items-center gap-1"><i class="inline-block h-3 w-3 rounded-full border-2 border-uyari bg-white" /> Nöbetçi</span>
-      <span class="flex items-center gap-1"><i class="inline-block h-3 w-3 rounded-full border-2 border-bilgi bg-white" /> Önerilen</span>
+      <span class="flex items-center gap-1"><i class="inline-block h-3 w-3 rounded-full border-2 border-uyari bg-yuzey" /> Nöbetçi</span>
+      <span class="flex items-center gap-1"><i class="inline-block h-3 w-3 rounded-full border-2 border-bilgi bg-yuzey" /> Önerilen</span>
     </div>
     <p v-if="konumsuzSayisi" class="mt-1 text-xs text-soluk">{{ konumsuzSayisi }} eczanenin konumu kayıtlı değil; listede görünür.</p>
   </div>

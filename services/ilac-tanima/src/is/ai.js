@@ -1,13 +1,18 @@
-// AI istemcisi (Anthropic Messages API, bağımlılıksız fetch). İki iş yapar:
+// AI istemcisi (bağımlılıksız fetch). İki iş yapar:
 //   gorselOku      : ilaç kutusu fotoğrafından barkod rakamları / karekod metni / ilaç adı (Google Lens benzeri)
 //   prospektusOzetle: YALNIZ verilen resmi metinden (TİTCK KT/KÜB veya dbo.Prospektus) sade Türkçe özet
 // Model çıktısı serbest metin olarak kullanılmaz: JSON ayrıştırılır, alanlar tür ve uzunlukça denetlenir.
 // Anahtar yoksa aiOlustur null döner; servis barkod/karekod ile çalışmaya, özet için kural tabanlı yönteme devam eder.
 //
+// Sağlayıcı seçimi:
+//   GEMINI_API_KEY doluysa Google Gemini (varsayılan, ücretsiz kota, hızlı Flash)
+//   değilse ANTHROPIC_API_KEY doluysa Anthropic Claude
+//
 // Ortam değişkenleri:
-//   ANTHROPIC_API_KEY              anahtar (boşsa AI kapalı)
-//   ILAC_TANIMA_AI_MODEL           varsayılan claude-haiku-5-5
-//   ILAC_TANIMA_AI_URL             varsayılan https://api.anthropic.com
+//   GEMINI_API_KEY                 ücretsiz AI Studio anahtarı
+//   ANTHROPIC_API_KEY              isteğe bağlı Claude anahtarı
+//   ILAC_TANIMA_AI_MODEL           sağlayıcıya göre varsayılan model
+//   ILAC_TANIMA_AI_URL             sağlayıcı taban adresi
 //   ILAC_TANIMA_AI_ZAMAN_ASIMI_MS  varsayılan 25000
 import { ServisHatasi } from './hatalar.js'
 
@@ -27,6 +32,9 @@ const GORSEL_SISTEM = `Bir ilaç kutusunun, blisterin veya şişenin fotoğrafı
 - Fotoğrafta ilaç yoksa "ilacMi": false döndür.
 Yanıtın SADECE şu JSON olsun:
 {"ilacMi": boolean, "barkod": string|null, "gtin": string|null, "seriNo": string|null, "sonKullanma": string|null, "partiNo": string|null, "ilacAdi": string|null, "doz": string|null, "form": string|null, "uretici": string|null, "guven": number}`
+
+const GEMINI_VARSAYILAN_MODEL = 'gemini-3.5-flash-lite'
+const ANTHROPIC_VARSAYILAN_MODEL = 'claude-haiku-5-5'
 
 export function jsonCikar(metin) {
   if (typeof metin !== 'string') return null
@@ -79,62 +87,133 @@ export function gorselDogrula(j) {
   }
 }
 
+function saglayiciSec(env) {
+  if (env.GEMINI_API_KEY) return 'gemini'
+  if (env.ANTHROPIC_API_KEY) return 'anthropic'
+  return null
+}
+
+function modelSec(env, saglayici) {
+  const istenen = typeof env.ILAC_TANIMA_AI_MODEL === 'string' ? env.ILAC_TANIMA_AI_MODEL.trim() : ''
+  if (saglayici === 'gemini') {
+    if (istenen && !/^claude-/i.test(istenen)) return istenen
+    return GEMINI_VARSAYILAN_MODEL
+  }
+  if (istenen && !/^gemini-/i.test(istenen)) return istenen
+  return ANTHROPIC_VARSAYILAN_MODEL
+}
+
+async function istekAt(fetchFn, url, secenek, zamanAsimi) {
+  const iptal = new AbortController()
+  const sayac = setTimeout(() => iptal.abort(), zamanAsimi)
+  try {
+    return await fetchFn(url, { ...secenek, signal: iptal.signal })
+  } catch (e) {
+    throw new ServisHatasi('AI_HATASI', e?.name === 'AbortError' ? 'AI servisi zamanında yanıt vermedi.' : 'AI servisine ulaşılamadı.')
+  } finally {
+    clearTimeout(sayac)
+  }
+}
+
+function geminiMetin(veri) {
+  const parcalar = veri?.candidates?.[0]?.content?.parts
+  if (!Array.isArray(parcalar)) return ''
+  return parcalar.map((p) => (typeof p?.text === 'string' ? p.text : '')).join('')
+}
+
 export function aiOlustur({ env = process.env, fetchFn = globalThis.fetch } = {}) {
-  const anahtar = env.ANTHROPIC_API_KEY
-  if (!anahtar) return null
-  const model = env.ILAC_TANIMA_AI_MODEL || 'claude-haiku-5-5'
-  const taban = (env.ILAC_TANIMA_AI_URL || 'https://api.anthropic.com').replace(/\/$/, '')
+  const saglayici = saglayiciSec(env)
+  if (!saglayici) return null
+  const model = modelSec(env, saglayici)
   const zamanAsimi = Number(env.ILAC_TANIMA_AI_ZAMAN_ASIMI_MS || 25000)
 
-  async function mesaj({ sistem, icerik, enCokToken }) {
-    const iptal = new AbortController()
-    const sayac = setTimeout(() => iptal.abort(), zamanAsimi)
-    let res
-    try {
-      res = await fetchFn(`${taban}/v1/messages`, {
+  async function geminiCagir({ sistem, parcalar, enCokToken }) {
+    const taban = (env.ILAC_TANIMA_AI_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '')
+    const res = await istekAt(
+      fetchFn,
+      `${taban}/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
         method: 'POST',
-        signal: iptal.signal,
-        headers: { 'content-type': 'application/json', 'x-api-key': anahtar, 'anthropic-version': '2023-06-01' },
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: sistem }] },
+          contents: [{ role: 'user', parts: parcalar }],
+          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: enCokToken },
+        }),
+      },
+      zamanAsimi,
+    )
+    if (!res.ok) throw new ServisHatasi('AI_HATASI', `AI servisi hata döndü (HTTP ${res.status}).`)
+    return geminiMetin(await res.json())
+  }
+
+  async function anthropicCagir({ sistem, icerik, enCokToken }) {
+    const taban = (env.ILAC_TANIMA_AI_URL || 'https://api.anthropic.com').replace(/\/$/, '')
+    const res = await istekAt(
+      fetchFn,
+      `${taban}/v1/messages`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
         body: JSON.stringify({ model, max_tokens: enCokToken, system: sistem, messages: [{ role: 'user', content: icerik }] }),
-      })
-    } catch (e) {
-      throw new ServisHatasi('AI_HATASI', e?.name === 'AbortError' ? 'AI servisi zamanında yanıt vermedi.' : 'AI servisine ulaşılamadı.')
-    } finally {
-      clearTimeout(sayac)
-    }
+      },
+      zamanAsimi,
+    )
     if (!res.ok) throw new ServisHatasi('AI_HATASI', `AI servisi hata döndü (HTTP ${res.status}).`)
     const veri = await res.json()
     return (veri.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('')
   }
 
-  return {
-    model,
-
-    async gorselOku({ base64, mimeType }) {
-      const metin = await mesaj({
+  async function gorselMetin({ base64, mimeType }) {
+    if (saglayici === 'gemini') {
+      return geminiCagir({
         sistem: GORSEL_SISTEM,
         enCokToken: 400,
-        icerik: [
-          { type: 'image', source: { type: 'base64', media_type: mimeType, data: base64 } },
-          { type: 'text', text: 'Bu fotoğraftaki ilacın bilgilerini JSON olarak ver.' },
+        parcalar: [
+          { inlineData: { mimeType, data: base64 } },
+          { text: 'Bu fotoğraftaki ilacın bilgilerini JSON olarak ver.' },
         ],
       })
+    }
+    return anthropicCagir({
+      sistem: GORSEL_SISTEM,
+      enCokToken: 400,
+      icerik: [
+        { type: 'image', source: { type: 'base64', media_type: mimeType, data: base64 } },
+        { type: 'text', text: 'Bu fotoğraftaki ilacın bilgilerini JSON olarak ver.' },
+      ],
+    })
+  }
+
+  async function ozetMetin({ ilacAd, etkenMadde, kaynakMetin }) {
+    const kullanici = `İlaç: ${ilacAd}${etkenMadde ? ` (etken madde: ${etkenMadde})` : ''}\n<resmi_metin>\n${kaynakMetin}\n</resmi_metin>`
+    if (saglayici === 'gemini') {
+      return geminiCagir({
+        sistem: OZET_SISTEM,
+        enCokToken: 1500,
+        parcalar: [{ text: kullanici }],
+      })
+    }
+    return anthropicCagir({
+      sistem: OZET_SISTEM,
+      enCokToken: 1500,
+      icerik: [{ type: 'text', text: kullanici }],
+    })
+  }
+
+  return {
+    model,
+    saglayici,
+
+    async gorselOku({ base64, mimeType }) {
+      const metin = await gorselMetin({ base64, mimeType })
       const sonuc = gorselDogrula(jsonCikar(metin))
       if (!sonuc) throw new ServisHatasi('AI_HATASI', 'AI yanıtı çözümlenemedi.')
       return sonuc
     },
 
     async prospektusOzetle({ ilacAd, etkenMadde, kaynakMetin }) {
-      const metin = await mesaj({
-        sistem: OZET_SISTEM,
-        enCokToken: 1500,
-        icerik: [
-          {
-            type: 'text',
-            text: `İlaç: ${ilacAd}${etkenMadde ? ` (etken madde: ${etkenMadde})` : ''}\n<resmi_metin>\n${kaynakMetin}\n</resmi_metin>`,
-          },
-        ],
-      })
+      const metin = await ozetMetin({ ilacAd, etkenMadde, kaynakMetin })
       const ozet = ozetDogrula(jsonCikar(metin))
       if (!ozet) throw new ServisHatasi('AI_HATASI', 'AI özeti beklenen biçimde değil.')
       return ozet

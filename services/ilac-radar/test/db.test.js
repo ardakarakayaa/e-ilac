@@ -40,8 +40,8 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
   })
 
   // Gateway'in ekledigi kimlik basligi: varsayilan Ayse; kimlik=null baslik eklemez.
-  const getir = async (yol, ayar = {}, kimlik = AYSE) => {
-    const yanit = await fetch(`${s.taban}${yol}`, { ...ayar, headers: { ...kimlikBasligi(kimlik), ...ayar.headers } })
+  const getir = async (yol, ayar = {}, kimlik = AYSE, rol) => {
+    const yanit = await fetch(`${s.taban}${yol}`, { ...ayar, headers: { ...kimlikBasligi(kimlik, rol), ...ayar.headers } })
     return { durum: yanit.status, govde: await yanit.json() }
   }
   const ayirt = async (govde, kimlik = AYSE) => {
@@ -156,7 +156,7 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     assert.equal(arama.durum, 200)
     const satir = await sorgu(`SELECT Il, Durum, KaynakServis FROM dbo.IlacTalep WHERE Ilce = @ilce`, { ilce: [sql.NVarChar(60), ilce] })
     assert.deepEqual([satir.length, satir[0].Il, satir[0].Durum, satir[0].KaynakServis], [1, 'İstanbul', 'KARSILANAMADI', 'ILACRADAR'])
-    const harita = await getir(`/talep-haritasi?il=Istanbul&ilce=${ilce}`)
+    const harita = await getir(`/talep-haritasi?il=Istanbul&ilce=${ilce}`, {}, ADMIN, 'ADMIN')
     assert.equal(harita.govde.talepler.length, 1)
     assert.equal(harita.govde.talepler[0].karsilanmayanSayisi, 1)
     assert.match(harita.govde.talepler[0].ilacAd, /^GLIFOR 1000 MG/i)
@@ -164,7 +164,7 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     assert.equal('merkezEnlem' in harita.govde.talepler[0], false)
     // stoklu arama talep yazmaz
     await getir(`/stok?barkod=${GLUKOFEN}&il=Istanbul&ilce=${ilce}`)
-    assert.equal((await getir(`/talep-haritasi?il=Istanbul&ilce=${ilce}`)).govde.talepler[0].talepSayisi, 1)
+    assert.equal((await getir(`/talep-haritasi?il=Istanbul&ilce=${ilce}`, {}, ADMIN, 'ADMIN')).govde.talepler[0].talepSayisi, 1)
   })
 
   it('SOAP ayirt ve durum islemleri DB ile calisir', async () => {
@@ -241,10 +241,11 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
       assert.match(soap.xml, /<kod>KIMLIK_YOK<\/kod>/)
     })
 
-    it('stok, muadil, talep haritasi, wsdl ve saglik kimliksiz acik kalir', async () => {
-      for (const yol of [`/stok?barkod=${GLIFOR}&il=Ankara`, `/muadil?barkod=${PAROL}&il=Ankara`, '/talep-haritasi?il=Istanbul', '/saglik']) {
+    it('stok, muadil, wsdl ve saglik kimliksiz acik kalir; talep haritasi kimlik ister', async () => {
+      for (const yol of [`/stok?barkod=${GLIFOR}&il=Ankara`, `/muadil?barkod=${PAROL}&il=Ankara`, '/saglik']) {
         assert.equal((await getir(yol, {}, null)).durum, 200, yol)
       }
+      assert.equal((await getir('/talep-haritasi?il=Istanbul', {}, null)).durum, 401)
       assert.equal((await fetch(`${s.taban}/wsdl`)).status, 200)
     })
   })

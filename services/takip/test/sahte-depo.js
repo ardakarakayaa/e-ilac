@@ -255,6 +255,17 @@ export function sahteDepoOlustur({ bugun = '2026-12-01' } = {}) {
       cagrilar.push({ islem: 'kpiYenile', gun })
       return { yuklenenSatir: 57, sonEtlZamani: `${bugun}T12:00:00` }
     },
+    async olap() {
+      cagrilar.push({ islem: 'olap' })
+      return {
+        kaynak: 'ssas',
+        katalog: 'EIlacOLAP',
+        kup: 'EIlac',
+        yillik: [{ yil: 2026, planlananDoz: 96, zamanindaAlinan: 70, talepSayisi: 12, karsilanmayanSayisi: 3, olcumSayisi: 40, kritikSayisi: 4 }],
+        vital: [{ ad: 'Nabız', olcumSayisi: 14, kritikSayisi: 0 }],
+        bolge: [{ il: 'Manisa', talepSayisi: 8, karsilanmayanSayisi: 2 }],
+      }
+    },
     async bildirimUret() {
       cagrilar.push({ islem: 'bildirimUret' })
       return { bildirimSayisi: 3 }

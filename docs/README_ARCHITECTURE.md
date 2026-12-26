@@ -11,7 +11,7 @@ Bu dokuman, platformun 6 katmanli SOA yapisini, API Gateway sorumluluklarini, ve
 | Is Servisleri | gRPC ve HTTP servisleri | `services/doz`, `services/prospektus`, `services/takip`, `services/yakin`, `services/asi`, `services/ilac-tanima` |
 | Dis Servis Entegrasyonu | SOAP/WSDL | `services/ilac-radar` |
 | Veri Katmani | MS SQL Server 2022 (T-SQL) | `database/` |
-| Analitik Katman | `dw` semasi, ETL, OLAP | `database/06_veri_ambari.sql` |
+| Analitik Katman | `dw` semasi, ETL, SSIS, SSAS OLAP | `database/06_veri_ambari.sql`, `database/24_ambar_vital_boyut.sql`, `ssis/`, `docs/VTYS.md` |
 
 Ortak kontratlar: `proto/doz.proto`, `services/ilac-radar/wsdl/ilacradar.wsdl`, `docs/kontratlar/gateway-openapi.yaml`, `registry/hizmetler.json`.
 
@@ -28,6 +28,10 @@ Gateway temel gorevleri:
 ### Temel endpointler
 - `GET /api/health` (acik)
 - `POST /api/auth/giris` (acik)
+- `POST /api/auth/kayit` (acik)
+- `POST /api/auth/kullanicilar` (ADMIN): doktor, eczacı veya admin hesabı açar
+- `POST /api/auth/sifre-unuttum` (acik)
+- `POST /api/auth/sifre-sifirla` (acik)
 - `GET /api/auth/ben` (JWT)
 - `GET /api/auth/hastalar` (JWT): kullanıcının erişebildiği hastalar ve `hastaId` değerleri
 - `GET /api/randevular?hastaId=` (JWT): randevular ve kontrol tarihleri (`dbo.vw_Randevular`: `dbo.Randevu` + `dbo.Recete.KontrolTarihi`); yanıtta MHRS adresi `mhrsUrl`
@@ -47,6 +51,7 @@ Gateway temel gorevleri:
 - `* /api/ilacradar/**` (JWT, `/wsdl` ve `/saglik` acik)
 - `GET /api/dis/openfda/**` (JWT, kimlik basligi disari iletilmez)
 - `GET /api/raporlar/kpi` (ADMIN, DOKTOR), `POST /api/raporlar/kpi/yenile` (ADMIN) - TakipServisi
+- `GET /api/raporlar/olap` (ADMIN, DOKTOR) - SSAS çok boyutlu küp
 
 ## 3) Veritabani Katmani (`database/`)
 
@@ -68,6 +73,7 @@ MSSQL scriptleri sirasiyla uygulanir:
 - `16_yakin_asi_ilac_tanima.sql` (yasli yakini onay matrisi, 2026 cocuk asi takvimi, ilac tanima / AI prospektus ozeti)
 - `18_ilacradar_eczane.sql` (eczaci-eczane baglantisi, Manisa eczaneleri, `dbo.fn_EczaciEczaneYetkisi`)
 - `19_vital_kpi.sql` (vital olcum kaydi/ozeti, KPI yenileme)
+- `23_ornek_vital_yenile.sql`, `24_ambar_vital_boyut.sql`, `25_olap_ssas_baglanti.sql`
 - `09_dogrulama.sql`, `12_dogrulama_doz_takip.sql`, `17_dogrulama_yakin_asi.sql`, `20_dogrulama_vital_kpi.sql`
 
 Kurulum:
@@ -88,7 +94,8 @@ npm run db:guncelle
 - `registry/hizmetler.json` ile `gateway/src/main/resources/application.yml` uyumlu tutulur.
 - `/api/takip/**` route'u TakipServisi'ne baglidir (vital olcumler dahil). Asi ve yakin uclari ayri servislerdedir (`/api/asi/**`, `/api/yakin/**`).
 - KPI endpoint adi standarttir: `/api/raporlar/kpi`.
+- OLAP küp ucu: `/api/raporlar/olap`. VTYS ayrıntısı: `docs/VTYS.md`.
 
-## 5) Legacy Notu
+## 5) API giris noktasi
 
-`services/gateway/` klasoru eski Node tabanli gecis artefaktidir. Calisan API giris noktasi `gateway/` altindaki Spring Boot uygulamasidir.
+Calisan API giris noktasi `gateway/` altindaki Spring Boot uygulamasidir.

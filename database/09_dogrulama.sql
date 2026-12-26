@@ -101,5 +101,17 @@ PRINT N'--- 5) OLAP / analitik ---';
 SELECT * FROM dw.vw_AylikKpi ORDER BY Yil, Ay;
 SELECT TOP (10) * FROM dw.vw_TedaviUyumKupu ORDER BY ToplamSeviyesi DESC, Yil, Ay;
 SELECT * FROM dw.vw_TalepBolgeKupu ORDER BY IlToplamMi, IlacToplamMi, Il;
+SELECT TOP (10) * FROM dw.vw_VitalKupu ORDER BY ToplamSeviyesi DESC, Yil, Ay;
 SELECT TOP (1) * FROM dw.EtlCalismaLog ORDER BY CalismaId DESC;
+GO
+
+PRINT N'--- 6) VTYS ambar: 5 boyut, ER diyagramı ---';
+SELECT * FROM dw.vw_BoyutOzeti;
+IF (SELECT COUNT(*) FROM dw.vw_BoyutOzeti) < 5
+    THROW 50099, N'DOĞRULAMA: veri ambarında en az 5 boyut olmalıdır.', 1;
+IF (SELECT Satir FROM dw.vw_BoyutOzeti WHERE Boyut = N'DimVital') < 1
+    THROW 50099, N'DOĞRULAMA: DimVital dolu olmalıdır.', 1;
+IF NOT EXISTS (SELECT 1 FROM dbo.sysdiagrams WHERE name = N'ER_Diyagrami' AND DATALENGTH(definition) > 0)
+    THROW 50099, N'DOĞRULAMA: ER_Diyagrami sysdiagrams içinde olmalıdır.', 1;
+PRINT N'  tamam';
 GO

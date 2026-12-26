@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Kart from '../components/Kart.vue'
 import Buton from '../components/Buton.vue'
 import BosDurum from '../components/BosDurum.vue'
@@ -9,19 +9,23 @@ import EczaneHaritasi from '../components/EczaneHaritasi.vue'
 import TalepHaritasi from '../components/TalepHaritasi.vue'
 import KameraTarayici from '../components/KameraTarayici.vue'
 import KilitKatman from '../components/KilitKatman.vue'
-import { oturumKullanici, oturumVar } from '../api/istemci'
+import { erisilenHastalar, hastaSec, kullaniciEkle, oturumKullanici, oturumVar, seciliHastaId } from '../api/istemci'
+import { bildir } from '../yardimci/anlik'
 import { barkodOku, ilacAra, ilacOzeti } from '../api/tanima'
 import { hastaIlaclari } from '../api/yakin'
 import { prospektusSohbet } from '../api/prospektus'
 import {
   ayirtmaIptal, eczaneAyirtmalari, eczaneStokGuncelle, eczaneStokOku, ayirtmaOnayla, ayirtmaReddet, ayirtmaTeslim,
   haberVerIptal, haberVerKaydet, haberVerListe, hastaAyirtmalari, ilacAyirt, muadilOner, stokSorgula, talepHaritasi,
+  eczaneleriGetir, eczaneEkle,
 } from '../api/radar'
 
-const barkod = ref('8699514010103')
+const barkod = ref('')
 const ad = ref('')
 const il = ref('Manisa')
 const ilce = ref('')
+const talepIl = ref('')
+const talepIlce = ref('')
 const hata = ref('')
 const sonuc = ref(null)
 const ozet = ref(null)
@@ -47,6 +51,18 @@ const receteKalemleri = ref([])
 const secilenKalem = ref({})
 const gorunum = ref('liste') // liste | harita
 const iptalOnay = ref('')
+const muadilVurgu = ref(false)
+const stokVurgu = ref(false)
+const eczaneler = ref([])
+const secilenEczane = ref('')
+const yeniEczane = ref({ ad: '', il: '', ilce: '', telefon: '' })
+const adminStokBarkod = ref('')
+const adminStokAdet = ref('')
+const yeniKullanici = ref({
+  rol: 'DOKTOR', ad: '', soyad: '', eposta: '', sifre: '', telefon: '',
+  brans: '', kurum: '', diplomaNo: '', eczaneKodu: '',
+})
+const kullaniciNot = ref('')
 const simdi = ref(Date.now())
 let sesNesil = 0
 let saat = null
@@ -56,7 +72,47 @@ const AC_TOK = { AC: 'Aç karnına', TOK: 'Tok karnına', FARKETMEZ: 'Aç veya t
 
 const girisVar = computed(() => !!oturumKullanici.value || oturumVar())
 const eczaci = computed(() => oturumKullanici.value?.rol === 'ECZACI')
+const admin = computed(() => oturumKullanici.value?.rol === 'ADMIN')
+const hastaKayitlari = computed(() => girisVar.value && !eczaci.value && !admin.value)
+const talepGorebilir = computed(() => admin.value || eczaci.value)
+const hastalar = ref([])
+const seciliHasta = ref(seciliHastaId())
+const seciliHastaKaydi = computed(() => hastalar.value.find((h) => h.id === seciliHasta.value))
+const ayirtmaBaslik = computed(() => (seciliHastaKaydi.value?.iliski === 'KENDISI' || oturumKullanici.value?.rol === 'HASTA' ? 'Ayırtmalarım' : 'Seçili hastanın ayırtmaları'))
+const ilacSekme = ref('tanima')
+const ilacSekmeler = computed(() => {
+  if (admin.value) {
+    return [
+      { deger: 'yonetim', etiket: 'Yönetim' },
+      { deger: 'tanima', etiket: 'Tanıma' },
+      { deger: 'talepler', etiket: 'Talepler' },
+    ]
+  }
+  if (eczaci.value) {
+    return [
+      { deger: 'kuyruk', etiket: 'Kuyruk' },
+      { deger: 'tanima', etiket: 'Tanıma' },
+      { deger: 'talepler', etiket: 'Talepler' },
+    ]
+  }
+  return [
+    { deger: 'tanima', etiket: 'Tanıma' },
+    { deger: 'kayitlar', etiket: 'Kayıtlar' },
+  ]
+})
 const gosterilenAyirtmalar = computed(() => ayirtmalar.value.slice(0, 15))
+const muadilHepsi = ref(false)
+const siraliMuadiller = computed(() => {
+  const liste = [...(muadil.value?.muadiller || [])]
+  return liste.sort((a, b) => (b.eczaneler?.length || 0) - (a.eczaneler?.length || 0))
+})
+const gosterilenMuadiller = computed(() => (muadilHepsi.value ? siraliMuadiller.value : siraliMuadiller.value.slice(0, 8)))
+
+function varsayilanSekme() {
+  if (admin.value) return 'yonetim'
+  if (eczaci.value) return 'kuyruk'
+  return 'tanima'
+}
 
 function radarHata(e, yedek) {
   if (e.durum === 401) return 'Oturum bulunamadı, tekrar giriş yap.'
@@ -99,7 +155,9 @@ async function ozetYukle(ilacId) {
   try {
     ozet.value = await ilacOzeti(ilacId)
   } catch (e) {
-    ozetHata.value = e.kod === 'PROSPEKTUS_YOK' ? 'Bu ilaç için prospektüs özeti yok.' : (e.mesaj || 'Özet alınamadı.')
+    ozetHata.value = e.kod === 'PROSPEKTUS_YOK'
+      ? 'Bu ilaç için kayıtlı kullanma talimatı yok. Özet yalnız resmi metin veya OpenFDA etiketinden üretilir; kaynak yoksa metin uydurulmaz.'
+      : (e.mesaj || 'Özet alınamadı.')
   }
 }
 
@@ -110,9 +168,11 @@ async function sohbetSor() {
   sohbetCevap.value = ''
   sohbetYukleniyor.value = true
   try {
+    const kod = barkod.value.trim()
+    const ayniIlac = sonuc.value?.ilac?.barkod && sonuc.value.ilac.barkod === kod
     const c = await prospektusSohbet({
-      ilacId: sonuc.value?.ilac?.ilacId,
-      barkod: barkod.value.trim(),
+      ...(ayniIlac && sonuc.value.ilac.ilacId ? { ilacId: sonuc.value.ilac.ilacId } : {}),
+      barkod: kod || sonuc.value?.ilac?.barkod,
       soru,
     })
     sohbetCevap.value = c.cevap || ''
@@ -123,16 +183,88 @@ async function sohbetSor() {
   }
 }
 
+function katalogBarkod(ham) {
+  const s = String(ham || '').replace(/\s/g, '')
+  if (/^\d{14}$/.test(s) && s.startsWith('0')) return s.slice(1)
+  if (/^\d{12}$/.test(s)) return `0${s}`
+  return s
+}
+
+function ilaciYerlestir(ilac) {
+  if (!ilac) return
+  if (ilac.barkod) barkod.value = ilac.barkod
+  if (ilac.ad) ad.value = ilac.ad
+  arama.value = []
+}
+
+function bolgeMetni() {
+  return [il.value.trim(), ilce.value.trim()].filter(Boolean).join(' / ')
+}
+
+function stokluEczaneMetni(liste) {
+  const n = (liste || []).filter((e) => Number(e.adet) > 0).length
+  const yer = bolgeMetni() || 'Seçilen il'
+  if (!n) return `${yer} içinde stoklu eczane yok`
+  if (n === 1) return `${yer} içinde 1 eczanede stok var`
+  return `${yer} içinde ${n} eczanede stok var`
+}
+
+function stokOzetMetni() {
+  const liste = stok.value?.eczaneler || []
+  const yer = bolgeMetni() || 'Seçilen il'
+  if (!liste.length) return `${yer} içinde eczane listesi alınamadı.`
+  const n = liste.filter((e) => Number(e.adet) > 0).length
+  if (!n) return `${yer} içinde ${liste.length} eczane tarandı; kullanılabilir stok yok.`
+  return `${yer} içinde ${liste.length} eczaneden ${n} tanesinde stok var.`
+}
+
+async function kartaKaydir(id, vurgu) {
+  await nextTick()
+  const hedef = document.getElementById(id)
+  if (!hedef) return
+  hedef.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  vurgu.value = false
+  await nextTick()
+  vurgu.value = true
+  window.setTimeout(() => { vurgu.value = false }, 1700)
+}
+
+async function stokaKaydir() {
+  await kartaKaydir('stok-sonuc', stokVurgu)
+}
+
+async function stokVeMuadilGetir() {
+  if (!barkod.value.trim() || !il.value.trim()) return
+  await stokBak(barkod.value)
+  if (!stok.value) return
+  const stokVar = stok.value.eczaneler?.some((e) => e.adet > 0)
+  if (stokVar) await stokaKaydir()
+  else await muadilBak()
+}
+
 async function tani() {
   hata.value = ''
+  not.value = ''
   ozet.value = null
   ozetHata.value = ''
   stok.value = null
   muadil.value = null
   if (!girisVar.value) { hata.value = 'Giriş yapman gerekiyor.'; return }
+  const kod = barkod.value.trim()
+  if (!kod) {
+    if (ad.value.trim().length >= 2) return ara()
+    hata.value = 'Barkod veya ilaç adı gir.'
+    return
+  }
   try {
-    sonuc.value = await barkodOku(barkod.value.trim())
+    const oncekiAd = ad.value.trim()
+    sonuc.value = await barkodOku(kod)
+    ilaciYerlestir(sonuc.value.ilac)
+    if (oncekiAd && sonuc.value.ilac?.ad && oncekiAd.toLocaleLowerCase('tr') !== sonuc.value.ilac.ad.toLocaleLowerCase('tr')) {
+      bildir('Barkod kullanıldı; ilaç adı katalogdaki ada göre güncellendi.')
+    }
     if (sonuc.value.ilac?.ilacId) await ozetYukle(sonuc.value.ilac.ilacId)
+    await stokVeMuadilGetir()
   } catch (e) {
     sonuc.value = null
     hata.value = e.durum === 401 ? 'Giriş yapman gerekiyor.' : (e.mesaj || 'İlaç bulunamadı.')
@@ -142,14 +274,15 @@ async function tani() {
 async function kameraSonuc(r) {
   kameraAcik.value = false
   if (r.ilac?.barkod) {
-    barkod.value = r.ilac.barkod
     sonuc.value = r
+    ilaciYerlestir(r.ilac)
     if (r.ilac.ilacId) await ozetYukle(r.ilac.ilacId)
+    await stokVeMuadilGetir()
     return
   }
   if (r.adaylar?.length) {
     arama.value = r.adaylar
-    not.value = r.mesaj || 'Aday ilaçlar bulundu.'
+    bildir(r.mesaj || 'Aday ilaçlar bulundu.')
     return
   }
   hata.value = r.mesaj || 'İlaç bulunamadı.'
@@ -158,9 +291,18 @@ async function kameraSonuc(r) {
 async function ara() {
   hata.value = ''
   if (!girisVar.value) { hata.value = 'Giriş yapman gerekiyor.'; return }
+  if (barkod.value.trim()) {
+    await tani()
+    return
+  }
+  if (ad.value.trim().length < 2) {
+    hata.value = 'Aramak için en az 2 karakter yaz.'
+    return
+  }
   try {
     const y = await ilacAra(ad.value.trim())
     arama.value = y.ilaclar ?? y.sonuclar ?? (Array.isArray(y) ? y : [])
+    if (!arama.value.length) hata.value = 'Bu ada uyan ilaç bulunamadı.'
   } catch (e) {
     hata.value = e.mesaj || 'Arama yapılamadı.'
   }
@@ -193,8 +335,9 @@ async function kalemleriYukle() {
 async function stokBak(hedefBarkod = barkod.value) {
   hata.value = ''
   try {
-    stok.value = await stokSorgula(hedefBarkod.trim(), il.value.trim(), ilce.value.trim(), konum.value)
-    barkod.value = hedefBarkod.trim()
+    const kod = katalogBarkod(hedefBarkod)
+    stok.value = await stokSorgula(kod, il.value.trim(), ilce.value.trim(), konum.value)
+    barkod.value = stok.value?.ilac?.barkod || kod
     await kalemleriYukle()
   } catch (e) {
     stok.value = null
@@ -202,10 +345,30 @@ async function stokBak(hedefBarkod = barkod.value) {
   }
 }
 
+async function stokSor(hedefBarkod = barkod.value) {
+  await stokBak(hedefBarkod)
+  if (!stok.value) return
+  const stokVar = stok.value.eczaneler?.some((e) => e.adet > 0)
+  if (stokVar) await stokaKaydir()
+  else await muadilBak()
+}
+
+async function muadileKaydir() {
+  await kartaKaydir('muadiller', muadilVurgu)
+}
+
+async function muadilStokSor(m) {
+  barkod.value = m.barkod
+  if (m.ad) ad.value = m.ad
+  await tani()
+}
+
 async function muadilBak() {
   try {
-    muadil.value = await muadilOner(barkod.value.trim(), il.value.trim(), konum.value)
+    muadilHepsi.value = false
+    muadil.value = await muadilOner(katalogBarkod(barkod.value), il.value.trim(), konum.value)
     await kalemleriYukle()
+    await muadileKaydir()
   } catch (e) {
     hata.value = e.mesaj || 'Muadil alınamadı.'
   }
@@ -215,15 +378,18 @@ async function ayirt(eczaneKodu, hedefBarkod = barkod.value) {
   try {
     const kod = hedefBarkod.trim()
     const c = await ilacAyirt(kod, eczaneKodu, kalemIdIcin(kod))
-    not.value = `Ayırtma alındı: ${c.ayirtmaKodu} · ${c.sureDakika ?? 60} dk`
+    bildir(`Ayırtma alındı: ${c.ayirtmaKodu} · ${c.sureDakika ?? 60} dk`)
     await ayirtlariYukle()
   } catch (e) {
-    not.value = e.mesaj || 'Ayırtma yapılamadı.'
+    bildir(e.mesaj || 'Ayırtma yapılamadı.', 'hata')
   }
 }
 
 async function ayirtlariYukle() {
-  if (!girisVar.value || eczaci.value) return
+  if (!hastaKayitlari.value) {
+    ayirtmalar.value = []
+    return
+  }
   try {
     const y = await hastaAyirtmalari()
     ayirtmalar.value = y.ayirtmalar ?? []
@@ -235,19 +401,26 @@ async function ayirtlariYukle() {
 async function iptal(kod) {
   try {
     await ayirtmaIptal(kod)
-    not.value = 'Ayırtma iptal edildi.'
+    bildir('Ayırtma iptal edildi.')
     await ayirtlariYukle()
   } catch (e) {
-    not.value = radarHata(e, 'İptal edilemedi.')
+    bildir(radarHata(e, 'İptal edilemedi.'), 'hata')
   } finally {
     iptalOnay.value = ''
   }
 }
 
 async function kuyrukYukle() {
-  if (!eczaci.value) return
+  if (!eczaci.value && !admin.value) {
+    eczaneKuyruk.value = []
+    return
+  }
+  if (admin.value && !secilenEczane.value) {
+    eczaneKuyruk.value = []
+    return
+  }
   try {
-    const y = await eczaneAyirtmalari()
+    const y = await eczaneAyirtmalari(admin.value ? secilenEczane.value : undefined)
     eczaneKuyruk.value = y.ayirtmalar ?? []
   } catch (e) {
     hata.value = e.mesaj || 'Kuyruk alınamadı.'
@@ -258,10 +431,10 @@ async function eczaciIslem(kod, islem) {
   try {
     const fn = { onayla: ayirtmaOnayla, reddet: ayirtmaReddet, teslim: ayirtmaTeslim }[islem]
     const c = await fn(kod)
-    not.value = `${kod}: ${c.durum}`
+    bildir(`${kod}: ${c.durum}`)
     await kuyrukYukle()
   } catch (e) {
-    not.value = radarHata(e, 'İşlem yapılamadı.')
+    bildir(radarHata(e, 'İşlem yapılamadı.'), 'hata')
     await kuyrukYukle()
   }
 }
@@ -282,24 +455,123 @@ async function eczaneStokYaz() {
   if (!eczaci.value) return
   try {
     const c = await eczaneStokGuncelle(barkod.value.trim(), Number(eczaneStokAdet.value))
-    not.value = `${c.eczaneKodu} stoğu ${c.adet} adet olarak yazıldı.`
+    bildir(`${c.eczaneKodu} stoğu ${c.adet} adet olarak yazıldı.`)
     await eczaneStokBak()
     if (il.value.trim()) await stokBak()
   } catch (e) {
-    not.value = e.mesaj || 'Stok güncellenemedi.'
+    bildir(e.mesaj || 'Stok güncellenemedi.', 'hata')
   }
 }
 
-async function haritaYukle() {
+async function haritaYukle(sessiz = false) {
+  if (!talepGorebilir.value) {
+    harita.value = null
+    return
+  }
   try {
-    harita.value = await talepHaritasi(il.value.trim(), ilce.value.trim())
+    harita.value = await talepHaritasi(talepIl.value.trim(), talepIlce.value.trim())
   } catch (e) {
-    hata.value = e.mesaj || 'Talep haritası alınamadı.'
+    if (!sessiz) hata.value = e.mesaj || 'Talep haritası alınamadı.'
+  }
+}
+
+async function eczaneleriYukle() {
+  if (!admin.value && !eczaci.value) {
+    eczaneler.value = []
+    return
+  }
+  try {
+    const y = await eczaneleriGetir()
+    eczaneler.value = y.eczaneler ?? []
+    if (!secilenEczane.value && eczaneler.value[0]) secilenEczane.value = eczaneler.value[0].eczaneKodu
+    if (!yeniKullanici.value.eczaneKodu && eczaneler.value[0]) yeniKullanici.value.eczaneKodu = eczaneler.value[0].eczaneKodu
+    if (eczaci.value && eczaneler.value[0] && !talepIl.value) {
+      talepIl.value = eczaneler.value[0].il || ''
+      const ayniIlce = eczaneler.value.every((e) => e.ilce === eczaneler.value[0].ilce)
+      if (ayniIlce) talepIlce.value = eczaneler.value[0].ilce || ''
+    }
+  } catch (e) {
+    hata.value = e.mesaj || 'Eczane listesi alınamadı.'
+  }
+}
+
+async function kullaniciKaydet() {
+  const k = yeniKullanici.value
+  kullaniciNot.value = ''
+  try {
+    if (k.rol === 'DOKTOR' && (!k.brans.trim() || !k.diplomaNo.trim())) {
+      kullaniciNot.value = 'Doktor için branş ve diploma no zorunludur.'
+      return
+    }
+    if (k.rol === 'ECZACI' && !k.eczaneKodu) {
+      kullaniciNot.value = 'Eczacı için eczane seçilmelidir.'
+      return
+    }
+    const c = await kullaniciEkle({
+      ad: k.ad.trim(),
+      soyad: k.soyad.trim(),
+      eposta: k.eposta.trim(),
+      sifre: k.sifre,
+      rol: k.rol,
+      ...(k.telefon.trim() ? { telefon: k.telefon.trim() } : {}),
+      ...(k.rol === 'DOKTOR' ? { brans: k.brans.trim(), diplomaNo: k.diplomaNo.trim(), ...(k.kurum.trim() ? { kurum: k.kurum.trim() } : {}) } : {}),
+      ...(k.rol === 'ECZACI' ? { eczaneKodu: k.eczaneKodu } : {}),
+    })
+    kullaniciNot.value = `${c.ad} hesabı açıldı (${c.rol}${c.eczaneKodu ? ` · ${c.eczaneKodu}` : ''}). ${c.eposta} ve verdiğin şifreyle giriş yapabilir.`
+    bildir(kullaniciNot.value)
+    yeniKullanici.value = {
+      rol: k.rol, ad: '', soyad: '', eposta: '', sifre: '', telefon: '',
+      brans: '', kurum: '', diplomaNo: '', eczaneKodu: k.eczaneKodu,
+    }
+  } catch (e) {
+    kullaniciNot.value = e.durum === 409
+      ? (e.mesaj || 'Bu e-posta veya diploma no kayıtlı.')
+      : (e.mesaj || 'Kullanıcı eklenemedi.')
+    bildir(kullaniciNot.value, 'hata')
+  }
+}
+
+async function eczaneKaydet() {
+  try {
+    const c = await eczaneEkle({
+      ad: yeniEczane.value.ad.trim(),
+      il: yeniEczane.value.il.trim(),
+      ilce: yeniEczane.value.ilce.trim(),
+      ...(yeniEczane.value.telefon.trim() ? { telefon: yeniEczane.value.telefon.trim() } : {}),
+    })
+    bildir(`${c.ad} eklendi (${c.eczaneKodu}).`)
+    yeniEczane.value = { ad: '', il: '', ilce: '', telefon: '' }
+    secilenEczane.value = c.eczaneKodu
+    await eczaneleriYukle()
+  } catch (e) {
+    bildir(e.mesaj || 'Eczane eklenemedi.', 'hata')
+  }
+}
+
+async function adminStokYaz() {
+  try {
+    const c = await eczaneStokGuncelle(adminStokBarkod.value.trim(), Number(adminStokAdet.value), secilenEczane.value)
+    bildir(`${c.eczaneKodu} stoğu ${c.adet} adet olarak yazıldı.`)
+  } catch (e) {
+    bildir(e.mesaj || 'Stok güncellenemedi.', 'hata')
+  }
+}
+
+async function adminStokBak() {
+  try {
+    const c = await eczaneStokOku(adminStokBarkod.value.trim(), secilenEczane.value)
+    adminStokAdet.value = String(c.adet ?? 0)
+    bildir(`${c.eczaneAd}: ${c.ilacAd} · ${c.adet} adet`)
+  } catch (e) {
+    bildir(e.mesaj || 'Stok okunamadı.', 'hata')
   }
 }
 
 async function haberleriYukle() {
-  if (!girisVar.value) return
+  if (!hastaKayitlari.value) {
+    haberler.value = []
+    return
+  }
   try {
     const y = await haberVerListe()
     haberler.value = y.kayitlar ?? []
@@ -311,10 +583,10 @@ async function haberleriYukle() {
 async function haberVer() {
   try {
     await haberVerKaydet({ barkod: barkod.value.trim(), il: il.value.trim(), ...(ilce.value.trim() ? { ilce: ilce.value.trim() } : {}) })
-    not.value = 'Stok gelince haber verilecek.'
+    bildir('Stok gelince haber verilecek.')
     await haberleriYukle()
   } catch (e) {
-    not.value = e.mesaj || 'Kayıt açılamadı.'
+    bildir(e.mesaj || 'Kayıt açılamadı.', 'hata')
   }
 }
 
@@ -323,7 +595,7 @@ async function haberIptal(id) {
     await haberVerIptal(id)
     await haberleriYukle()
   } catch (e) {
-    not.value = e.mesaj || 'İptal edilemedi.'
+    bildir(e.mesaj || 'İptal edilemedi.', 'hata')
   }
 }
 
@@ -372,18 +644,49 @@ function sesDevam() {
 
 async function adaySec(ilac) {
   barkod.value = ilac.barkod
+  ad.value = ilac.ad || ad.value
   await tani()
 }
 
 watch(ozet, () => sesKes())
 
-function ilacYukle() {
-  if (!girisVar.value) return
-  konumAl()
+async function hastalariYukle() {
+  if (!hastaKayitlari.value) {
+    hastalar.value = []
+    return
+  }
+  try {
+    hastalar.value = (await erisilenHastalar()).map((h) => ({
+      ...h,
+      etiket: h.iliski === 'KENDISI' ? `Kendim · ${h.ad}` : h.ad,
+    }))
+    const rol = oturumKullanici.value?.rol
+    if (!seciliHasta.value && hastalar.value[0] && (rol === 'YAKIN' || rol === 'HASTA')) {
+      hastaDegisti(hastalar.value[0].id)
+    }
+  } catch {
+    hastalar.value = []
+  }
+}
+
+function hastaDegisti(id) {
+  seciliHasta.value = id
+  hastaSec(id)
   ayirtlariYukle()
-  kuyrukYukle()
+  kalemleriYukle()
+}
+
+async function ilacYukle() {
+  if (!girisVar.value) return
+  ilacSekme.value = varsayilanSekme()
+  konumAl()
+  await hastalariYukle()
+  ayirtlariYukle()
   haberleriYukle()
   kalemleriYukle()
+  await eczaneleriYukle()
+  kuyrukYukle()
+  haritaYukle(true)
 }
 
 onMounted(() => {
@@ -391,6 +694,8 @@ onMounted(() => {
   saat = setInterval(() => { simdi.value = Date.now() }, 1000)
 })
 watch(oturumKullanici, ilacYukle)
+watch(secilenEczane, () => { if (admin.value) kuyrukYukle() })
+watch(talepGorebilir, (gorebilir) => { if (!gorebilir) harita.value = null })
 
 onUnmounted(() => {
   sesKes()
@@ -399,6 +704,7 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <div class="space-y-4">
   <KilitKatman v-if="!girisVar"
     baslik="İlaç ekranı kilitli"
     mesaj="İlaç tanıma, prospektüs ve stok bilgilerini görüntülemek için giriş yap.">
@@ -413,7 +719,81 @@ onUnmounted(() => {
     </div>
   </KilitKatman>
   <template v-else>
-  <Kart v-if="eczaci" baslik="Eczane kuyruğu" alt-baslik="Bekleyen ve onaylı ayırtmalar">
+  <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
+  <p v-if="not" class="text-sm text-ana-koyu">{{ not }}</p>
+  <Kart v-if="hastaKayitlari && hastalar.length" baslik="İşlem yapılacak kişi" alt-baslik="Kendiniz veya yakını olduğunuz hasta">
+    <select :value="seciliHasta" class="w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5" @change="hastaDegisti($event.target.value)">
+      <option v-for="h in hastalar" :key="h.id" :value="h.id">{{ h.etiket }}</option>
+    </select>
+  </Kart>
+  <SekmeGrubu v-model="ilacSekme" :sekmeler="ilacSekmeler" />
+
+  <template v-if="admin && ilacSekme === 'yonetim'">
+  <Kart baslik="Eczane yönetimi" alt-baslik="Eczane ekle, seç ve stok yaz">
+    <form class="space-y-2" @submit.prevent="eczaneKaydet">
+      <input v-model="yeniEczane.ad" required maxlength="120" placeholder="Eczane adı" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+      <div class="grid grid-cols-2 gap-2">
+        <input v-model="yeniEczane.il" required maxlength="40" placeholder="İl" class="rounded-xl border border-cizgi px-3 py-2.5" />
+        <input v-model="yeniEczane.ilce" required maxlength="60" placeholder="İlçe" class="rounded-xl border border-cizgi px-3 py-2.5" />
+      </div>
+      <input v-model="yeniEczane.telefon" maxlength="20" placeholder="Telefon (isteğe bağlı)" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+      <Buton type="submit" tam-genislik>Eczane ekle</Buton>
+    </form>
+    <div class="mt-4 space-y-2">
+      <label class="block text-xs text-soluk">Stok yazılacak eczane</label>
+      <select v-model="secilenEczane" class="w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5">
+        <option v-for="e in eczaneler" :key="e.eczaneKodu" :value="e.eczaneKodu">{{ e.ad }} · {{ e.il }} / {{ e.ilce }} · {{ e.eczaneKodu }}</option>
+      </select>
+      <input v-model="adminStokBarkod" inputmode="numeric" placeholder="Barkod" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+      <div class="flex gap-2">
+        <input v-model="adminStokAdet" inputmode="numeric" placeholder="Adet" class="flex-1 rounded-xl border border-cizgi px-3 py-2.5" />
+        <Buton tur="ikincil" @click="adminStokBak">Stoğu getir</Buton>
+        <Buton @click="adminStokYaz">Stok yaz</Buton>
+      </div>
+    </div>
+  </Kart>
+
+  <Kart baslik="Kullanıcı ekle" alt-baslik="Doktor, eczacı veya admin hesabı; ilk şifreyi sen verirsin">
+    <form class="space-y-2" @submit.prevent="kullaniciKaydet">
+      <select v-model="yeniKullanici.rol" class="w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5">
+        <option value="DOKTOR">Doktor</option>
+        <option value="ECZACI">Eczacı</option>
+        <option value="ADMIN">Admin</option>
+      </select>
+      <div class="grid grid-cols-2 gap-2">
+        <input v-model="yeniKullanici.ad" required maxlength="60" placeholder="Ad" class="rounded-xl border border-cizgi px-3 py-2.5" />
+        <input v-model="yeniKullanici.soyad" required maxlength="60" placeholder="Soyad" class="rounded-xl border border-cizgi px-3 py-2.5" />
+      </div>
+      <input v-model="yeniKullanici.eposta" type="email" required placeholder="E-posta" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+      <input v-model="yeniKullanici.sifre" type="password" required minlength="8" autocomplete="new-password" placeholder="İlk şifre (en az 8 karakter)" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+      <input v-model="yeniKullanici.telefon" maxlength="20" placeholder="Telefon (isteğe bağlı)" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+      <template v-if="yeniKullanici.rol === 'DOKTOR'">
+        <input v-model="yeniKullanici.brans" required maxlength="80" placeholder="Branş" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+        <input v-model="yeniKullanici.kurum" maxlength="120" placeholder="Kurum (isteğe bağlı)" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+        <input v-model="yeniKullanici.diplomaNo" required maxlength="20" placeholder="Diploma no" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+      </template>
+      <select v-if="yeniKullanici.rol === 'ECZACI'" v-model="yeniKullanici.eczaneKodu" required class="w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5">
+        <option value="" disabled>Eczane seç</option>
+        <option v-for="e in eczaneler" :key="e.eczaneKodu" :value="e.eczaneKodu">{{ e.ad }} · {{ e.il }} / {{ e.ilce }} · {{ e.eczaneKodu }}</option>
+      </select>
+      <Buton type="submit" tam-genislik>Hesap oluştur</Buton>
+    </form>
+    <p v-if="kullaniciNot" class="mt-2 text-sm text-ana-koyu">{{ kullaniciNot }}</p>
+  </Kart>
+
+  <Kart baslik="Seçili eczane ayırtmaları" alt-baslik="Rezerve ilaçlar; işlem eczacı kuyruğundadır">
+    <ul v-if="eczaneKuyruk.length" class="divide-y divide-cizgi">
+      <li v-for="a in eczaneKuyruk" :key="a.ayirtmaKodu" class="py-3 text-sm">
+        <p class="font-medium">{{ a.ilacAd }} · {{ a.adet }} adet</p>
+        <p class="text-xs text-soluk">{{ a.ayirtmaKodu }} · {{ a.durum }} · {{ a.kalanDakika }} dk · {{ a.hastaAdSoyad || `hasta ${a.hastaId}` }}</p>
+      </li>
+    </ul>
+    <BosDurum v-else mesaj="Bu eczanede açık ayırtma yok." />
+  </Kart>
+  </template>
+
+  <template v-if="eczaci && ilacSekme === 'kuyruk'">
+  <Kart baslik="Eczane kuyruğu" alt-baslik="Bekleyen ve onaylı ayırtmalar">
     <ul v-if="eczaneKuyruk.length" class="divide-y divide-cizgi">
       <li v-for="a in eczaneKuyruk" :key="a.ayirtmaKodu" class="py-3 text-sm">
         <p class="font-medium">{{ a.ilacAd }} · {{ a.adet }} adet</p>
@@ -428,7 +808,7 @@ onUnmounted(() => {
     <BosDurum v-else mesaj="Açık ayırtma yok." />
   </Kart>
 
-  <Kart v-if="eczaci" baslik="Eczane stoğu" alt-baslik="Stok eczanenin malıdır; adedi siz yazarsınız">
+  <Kart baslik="Eczane stoğu" alt-baslik="Stok eczanenin malıdır; adedi siz yazarsınız">
     <form class="space-y-3" @submit.prevent="eczaneStokBak">
       <input v-model="barkod" inputmode="numeric" placeholder="Barkod" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
       <Buton type="submit" tur="ikincil" tam-genislik>Stoğu getir</Buton>
@@ -442,8 +822,11 @@ onUnmounted(() => {
       </div>
     </div>
   </Kart>
+  </template>
 
+  <template v-if="ilacSekme === 'tanima'">
   <Kart baslik="İlaç tanıma" alt-baslik="Barkod, kamera veya ad">
+    <p class="mb-3 text-xs text-soluk">Barkod doluysa ad yok sayılır. Bulunan ilacın adı yazılır; stok yoksa muadiller gelir.</p>
     <form class="space-y-3" @submit.prevent="tani">
       <input v-model="barkod" inputmode="numeric" placeholder="Barkod" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
       <Buton type="submit" tam-genislik>Barkodu tanı</Buton>
@@ -456,8 +839,6 @@ onUnmounted(() => {
       <Buton tur="ikincil" tam-genislik @click="kameraAcik = !kameraAcik">{{ kameraAcik ? 'Kamerayı gizle' : 'Kamera ile tara' }}</Buton>
       <KameraTarayici v-if="kameraAcik" class="mt-3" @sonuc="kameraSonuc" @hata="(m) => hata = m" />
     </div>
-    <p v-if="hata" class="mt-2 text-sm text-hata">{{ hata }}</p>
-    <p v-if="not" class="mt-2 text-sm text-ana-koyu">{{ not }}</p>
   </Kart>
 
   <Kart v-if="arama.length" baslik="Arama sonuçları">
@@ -474,14 +855,15 @@ onUnmounted(() => {
       <li v-for="u in sonuc.uyarilar" :key="u.kod">{{ u.mesaj }}</li>
     </ul>
     <div class="mt-3 grid grid-cols-2 gap-2">
-      <Buton tur="ikincil" @click="stokBak()">Stok sor</Buton>
-      <Buton tur="ikincil" @click="muadilBak">Muadil</Buton>
+      <Buton tur="ikincil" @click="stokSor()">Stok sor</Buton>
+      <Buton tur="ikincil" @click="muadilBak">Muadil sor</Buton>
     </div>
     <div class="mt-3 grid grid-cols-2 gap-2">
       <input v-model="il" placeholder="İl" class="rounded-xl border border-cizgi px-3 py-2 text-sm" />
-      <input v-model="ilce" placeholder="İlçe" class="rounded-xl border border-cizgi px-3 py-2 text-sm" />
+      <input v-model="ilce" placeholder="İlçe (talep kaydı için)" class="rounded-xl border border-cizgi px-3 py-2 text-sm" />
     </div>
-    <Buton v-if="!eczaci" class="mt-2" tur="ikincil" tam-genislik @click="haberVer">Gelince haber ver</Buton>
+    <p class="mt-2 text-xs text-soluk">Stok bu ildeki eczanelerde aranır. İlçe yazılırsa stok yokken karşılanmayan talep kaydı açılır.</p>
+    <Buton v-if="!eczaci" class="mt-2" tur="ikincil" tam-genislik @click="haberVer">Stok gelince haber ver</Buton>
     <p v-if="konum" class="mt-2 text-xs text-soluk">Konum alındı; mesafe sıralaması kullanılacak.</p>
   </Kart>
 
@@ -514,7 +896,9 @@ onUnmounted(() => {
   </Kart>
   <p v-else-if="ozetHata" class="text-sm text-uyari">{{ ozetHata }}</p>
 
-  <Kart v-if="stok" baslik="Eczane stoğu" :alt-baslik="stok.ilac?.ad">
+  <Kart v-if="stok" id="stok-sonuc" baslik="Eczane stoğu" :alt-baslik="stok.ilac?.ad" :class="stokVurgu && 'kart-vurgu'">
+    <p class="mb-3 text-xs text-soluk">{{ stokOzetMetni() }}</p>
+    <p v-if="!ilce.trim()" class="mb-3 text-xs text-uyari">İlçe yazılmadı. Bu sorguda karşılanmayan talep kaydı açılmaz.</p>
     <div v-if="kalemlerIcin(barkod).length > 1" class="mb-3">
       <label class="mb-1 block text-xs text-soluk">Bu ilaç için birden fazla reçete kalemi var</label>
       <select v-model="secilenKalem[barkod]" class="w-full rounded-xl border border-cizgi px-3 py-2 text-sm">
@@ -542,21 +926,24 @@ onUnmounted(() => {
               <span v-if="e.guvenSkoru != null"> · güven {{ e.guvenSkoru }}</span>
             </p>
           </div>
-          <Buton v-if="e.adet > 0 && !eczaci" tur="ikincil" class="!px-3 !py-1 text-xs" @click="ayirt(e.eczaneKodu)">Ayırt</Buton>
+          <Buton v-if="e.adet > 0 && !eczaci" class="!px-3 !py-1.5 text-xs" @click="ayirt(e.eczaneKodu)">Ayırt</Buton>
         </li>
       </ul>
       <EczaneHaritasi v-else :eczaneler="stok.eczaneler" :ayirt-acik="!eczaci" @ayirt="ayirt" />
     </template>
-    <BosDurum v-else mesaj="Bu ilde stok yok." />
+    <BosDurum v-else :mesaj="`${bolgeMetni() || 'Seçilen il'} içinde eczane listesi yok. Varsa muadiller aşağıda listelenir.`" />
   </Kart>
 
-  <Kart v-if="muadil?.muadiller?.length" baslik="Muadiller">
+  <Kart v-if="muadil && !muadil.muadiller?.length" id="muadiller" baslik="Muadiller" alt-baslik="Aynı etken maddeye sahip diğer ilaçlar" :class="muadilVurgu && 'kart-vurgu'">
+    <BosDurum mesaj="Bu ilaç için kayıtlı muadil yok." />
+  </Kart>
+  <Kart v-if="muadil?.muadiller?.length" id="muadiller" baslik="Muadiller" alt-baslik="Aynı etken maddeye sahip diğer ilaçlar" :class="muadilVurgu && 'kart-vurgu'">
     <ul class="space-y-3 text-sm">
-      <li v-for="m in muadil.muadiller" :key="m.barkod" class="rounded-xl bg-zemin px-3 py-2">
+      <li v-for="m in gosterilenMuadiller" :key="m.barkod" class="rounded-xl bg-zemin px-3 py-2">
         <p class="font-medium">{{ m.ad }}</p>
-        <p class="text-xs text-soluk">{{ m.eczaneler?.length || 0 }} eczane</p>
+        <p class="text-xs text-soluk">{{ stokluEczaneMetni(m.eczaneler) }}</p>
         <div class="mt-2 flex gap-2">
-          <Buton tur="ikincil" class="!px-3 !py-1 text-xs" @click="stokBak(m.barkod)">Stok</Buton>
+          <Buton tur="ikincil" class="!px-3 !py-1 text-xs" @click="muadilStokSor(m)">Stok sor</Buton>
         </div>
         <div v-if="kalemlerIcin(m.barkod).length > 1" class="mt-2">
           <select v-model="secilenKalem[m.barkod]" class="w-full rounded-xl border border-cizgi px-3 py-2 text-sm">
@@ -571,14 +958,21 @@ onUnmounted(() => {
               {{ e.ad }} · {{ e.adet }}
               <span v-if="e.onerilenMi" class="ml-1 text-xs text-bilgi">Önerilen</span>
             </span>
-            <Buton v-if="e.adet > 0 && !eczaci" tur="ikincil" class="!px-3 !py-1 text-xs" @click="ayirt(e.eczaneKodu, m.barkod)">Ayırt</Buton>
+            <Buton v-if="e.adet > 0 && !eczaci" class="!px-3 !py-1.5 text-xs" @click="ayirt(e.eczaneKodu, m.barkod)">Ayırt</Buton>
           </li>
         </ul>
       </li>
     </ul>
+    <Buton v-if="siraliMuadiller.length > 8 && !muadilHepsi" class="mt-3" tur="ikincil" tam-genislik @click="muadilHepsi = true">
+      Tüm muadilleri göster ({{ siraliMuadiller.length }})
+    </Buton>
   </Kart>
 
-  <Kart v-if="!eczaci && ayirtmalar.length" baslik="Ayırtmalarım" alt-baslik="Son 30 gün">
+  </template>
+
+  <template v-if="hastaKayitlari && ilacSekme === 'kayitlar'">
+  <BosDurum v-if="!ayirtmalar.length && !haberler.length" mesaj="Bu hasta için ayırtma veya haber ver kaydı yok." />
+  <Kart v-if="ayirtmalar.length" :baslik="ayirtmaBaslik" alt-baslik="Son 30 gün">
     <p v-if="ayirtmalar.length > gosterilenAyirtmalar.length" class="mb-2 text-xs text-soluk">
       En yeni {{ gosterilenAyirtmalar.length }} kayıt gösteriliyor (toplam {{ ayirtmalar.length }}).
     </p>
@@ -606,7 +1000,7 @@ onUnmounted(() => {
     </ul>
   </Kart>
 
-  <Kart v-if="!eczaci && haberler.length" baslik="Haber ver kayıtlarım">
+  <Kart v-if="haberler.length" baslik="Haber ver kayıtlarım">
     <ul class="divide-y divide-cizgi text-sm">
       <li v-for="h in haberler" :key="h.haberVerId" class="flex items-center justify-between py-2">
         <span>{{ h.ilacAd || h.barkod }} · {{ h.il }} {{ h.ilce || '' }} · {{ h.durum }}</span>
@@ -614,15 +1008,16 @@ onUnmounted(() => {
       </li>
     </ul>
   </Kart>
+  </template>
 
-  <Kart baslik="Karşılanmayan talep listesi" alt-baslik="İl / ilçe bazında stokta bulunamayan ilaçlar">
+  <Kart v-if="talepGorebilir && ilacSekme === 'talepler'" baslik="Karşılanmayan talep listesi" :alt-baslik="eczaci ? 'Eczanenizin il / ilçesindeki stokta bulunamayan ilaçlar' : 'İl / ilçe bazında stokta bulunamayan ilaçlar'">
     <p class="mb-3 text-sm text-soluk">Bu kayıtlar il / ilçe bazında bir listedir. Karşılanmayan talep kaydı için ilçe gerekir; ilçe boşken talep yazılmaz.</p>
     <div class="mb-3 grid grid-cols-2 gap-2">
-      <input v-model="il" placeholder="İl" class="rounded-xl border border-cizgi px-3 py-2 text-sm" />
-      <input v-model="ilce" placeholder="İlçe" class="rounded-xl border border-cizgi px-3 py-2 text-sm" />
+      <input v-model="talepIl" placeholder="İl (boşsa tümü)" class="rounded-xl border border-cizgi px-3 py-2 text-sm" />
+      <input v-model="talepIlce" placeholder="İlçe" class="rounded-xl border border-cizgi px-3 py-2 text-sm" />
     </div>
-    <p v-if="!ilce.trim()" class="mb-3 text-sm text-uyari">İlçe yazılmadı. Stok sorgusunda karşılanmayan talep bu yüzden kaydedilmez.</p>
-    <Buton tur="ikincil" tam-genislik @click="haritaYukle">Listeyi getir</Buton>
+    <p v-if="!talepIlce.trim()" class="mb-3 text-sm text-uyari">İlçe yazılmadı. Stok sorgusunda karşılanmayan talep bu yüzden kaydedilmez.</p>
+    <Buton tur="ikincil" tam-genislik @click="haritaYukle()">Listeyi getir</Buton>
     <TalepHaritasi v-if="harita?.talepler?.length" class="mt-3" :talepler="harita.talepler" />
     <ul v-if="harita?.talepler?.length" class="mt-3 divide-y divide-cizgi text-sm">
       <li v-for="t in harita.talepler" :key="`${t.il}-${t.ilce}-${t.ilacId}`" class="py-2">
@@ -633,4 +1028,5 @@ onUnmounted(() => {
     <BosDurum v-else-if="harita" mesaj="Bu bölgede kayıtlı karşılanmayan talep yok." />
   </Kart>
   </template>
+  </div>
 </template>
