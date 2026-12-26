@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import Kart from '../components/Kart.vue'
 import Rozet from '../components/Rozet.vue'
 import Ikon from '../components/Ikon.vue'
+import Logo from '../components/Logo.vue'
 import { apiGet, aktifKullanici, bugunYerel, oturumVar } from '../api/istemci'
 import { randevulariGetir } from '../api/randevu'
 import { bugunkuDozlar } from '../api/doz'
@@ -47,10 +48,13 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-4">
-  <div class="rounded-2xl bg-gradient-to-br from-ana to-ana-koyu p-5 text-white">
-    <p class="text-sm opacity-80">Hoş geldin{{ kullanici ? `, ${kullanici.ad}` : '' }} 👋</p>
-    <p class="mt-1 text-xl font-semibold">Bugün sağlığın için neler var?</p>
-    <p class="mt-3 text-xs opacity-80">Sunucu: {{ gatewayDurum }}</p>
+  <div class="flex items-center gap-4 rounded-2xl bg-gradient-to-br from-ana to-ana-koyu p-5 text-white">
+    <Logo :boyut="64" />
+    <div class="min-w-0">
+      <p class="text-sm opacity-80">Hoş geldin{{ kullanici ? `, ${kullanici.ad}` : '' }} 👋</p>
+      <p class="mt-1 text-xl font-semibold">Bugün sağlığın için neler var?</p>
+      <p class="mt-3 text-xs opacity-80">Sunucu: {{ gatewayDurum }}</p>
+    </div>
   </div>
 
   <p v-if="ornekNotu" class="rounded-xl bg-uyari-acik px-4 py-2 text-sm text-uyari">{{ ornekNotu }}</p>

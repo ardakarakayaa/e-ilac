@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import Kart from '../components/Kart.vue'
 import Buton from '../components/Buton.vue'
+import Logo from '../components/Logo.vue'
 import { girisYap, kayitOl, sifreUnuttum, sifreSifirla, cikisYap, aktifKullanici, apiGet, seciliHastaId, hastaSec } from '../api/istemci'
 
 const kullanici = ref(aktifKullanici())
@@ -157,6 +158,10 @@ onMounted(() => kullanici.value && hastalariGetir())
 
 <template>
   <div class="space-y-4">
+  <div v-if="!kullanici" class="flex flex-col items-center pt-2">
+    <Logo :boyut="80" etiket="e-İlaç" />
+    <p class="mt-2 text-lg font-semibold">e-İlaç</p>
+  </div>
   <Kart v-if="!kullanici && mod === 'giris'" baslik="Giriş yap" alt-baslik="e-İlaç hesabınla giriş yap">
     <form class="space-y-3" @submit.prevent="gonder">
       <input v-model="eposta" type="email" required autocomplete="username" placeholder="E-posta"
