@@ -93,7 +93,7 @@ Hata durumlari: gecersiz barkod/istek (400, `soap:Client`), kimlik yok (401), ye
 
 **Karsilanamayan talep:** `StokSorgula` istegine istege bagli `ilce` verilmisse, ildeki **tum eczanelere ulasilmissa** ve hicbirinde kullanilabilir stok yoksa `dbo.IlacTalep`'e `Durum='KARSILANAMADI'`, `KaynakServis='ILACRADAR'` satiri yazilir (`IlacTalep.Ilce` NOT NULL oldugu icin ilce verilmezse kayit yazilmaz; deger uydurulmaz). Il/ilce eczane katalogundaki yazimiyla saklanir (Istanbul / İstanbul tek satirda toplanir). Ildeki eczanelerden **biri bile** ulasilamazsa (zaman asimi, kapali servis, bozuk yanit) talep kaydedilmez: o eczanenin stogu bilinmedigi icin "karsilanamadi" bilgisi kesin degildir. Talep yazilamazsa arama basarili doner, hata loglanir. `MuadilOner` talep yazmaz.
 
-**Talep haritasi:** `GET /talep-haritasi?il=&ilce=` gorunumu okur (il verilmezse en fazla 500 satir, karsilanmayan sayisina gore azalan). Her satirda, o il/ilcedeki konumlu eczanelerin `dbo.Eczane` ortalama konumu `merkezEnlem`/`merkezBoylam` olarak gelir (parametreli sorgu, yeni veri yok); eczanesi olmayan ilcede alanlar yoktur. Yalniz REST sunulur (**Aktif**): harita on yuz icin bir okuma modelidir, bu nedenle SOAP kontratinda karsiligi bilerek yoktur.
+**Talep haritasi:** `GET /talep-haritasi?il=&ilce=` gorunumu okur (il verilmezse en fazla 500 satir, karsilanmayan sayisina gore azalan). Yalniz `ADMIN` ve `ECZACI`. Eczaci yalniz aktif eczanelerinin il/ilcesindeki satirlari gorur; hasta, yakin ve doktor `403` alir. Her satirda, o il/ilcedeki konumlu eczanelerin `dbo.Eczane` ortalama konumu `merkezEnlem`/`merkezBoylam` olarak gelir (parametreli sorgu, yeni veri yok); eczanesi olmayan ilcede alanlar yoktur. Yalniz REST sunulur (**Aktif**): harita on yuz icin bir okuma modelidir, bu nedenle SOAP kontratinda karsiligi bilerek yoktur.
 
 Il/ilce karsilastirmasi `Latin1_General_100_CI_AI` collation'iyla yapilir: buyuk-kucuk harf ve Turkce karakter farki yok sayilir (`Istanbul` = `İstanbul`).
 
@@ -226,7 +226,7 @@ curl -s -H "$H" "$G/api/ilacradar/muadil?barkod=8699514010103&il=Ankara"
    "eczaneler":[{"eczaneKodu":"ECZ-06-001","adet":5,"nobetciMi":false,"guvenSkoru":4.5,"ad":"...","il":"...","ilce":"..."}]}]}
 ```
 
-**Talep haritasi** (`200`): il (ve istege bagli ilce) bazinda karsilanmayan talepler.
+**Talep haritasi** (`200`): il (ve istege bagli ilce) bazinda karsilanmayan talepler. Token `ADMIN` veya `ECZACI` olmalidir; hasta token'i `403` alir.
 
 ```bash
 curl -s -H "$H" "$G/api/ilacradar/talep-haritasi?il=Istanbul"
@@ -298,7 +298,8 @@ Baska eczanenin (`ECZ-45-002`) ayirtmasi icin hem `eczaci@eilac.local` (orada ya
 |---|---|---|
 | `GET /api/ilacradar/wsdl` | `200` (herkese acik) | `200` |
 | `GET /api/ilacradar/saglik` | `200` (herkese acik) | `200` |
-| `/api/ilacradar/stok`, `/muadil`, `/talep-haritasi`, `/ayirt`, `/ayirtmalar`, `/haber-ver`, `/ayirt/{kod}`, `/ayirt/{kod}/iptal`, `/eczane/ayirtmalar`, `/eczane/stok`, `/ayirt/{kod}/onayla`, `/reddet`, `/teslim`, `/soap` | `401` | `200`/`201` (eczaci uclari yalniz ECZACI rolune, aksi `403`) |
+| `/api/ilacradar/stok`, `/muadil`, `/ayirt`, `/ayirtmalar`, `/haber-ver`, `/ayirt/{kod}`, `/ayirt/{kod}/iptal`, `/eczane/ayirtmalar`, `/eczane/stok`, `/ayirt/{kod}/onayla`, `/reddet`, `/teslim`, `/soap` | `401` | `200`/`201` (eczaci uclari yalniz ECZACI rolune, aksi `403`; ADMIN `eczaneKodu` ile `/eczane/ayirtmalar` okur) |
+| `/api/ilacradar/talep-haritasi` | `401` | `200` yalniz `ADMIN` ve `ECZACI`; diger roller `403` |
 | Bozuk/yanlis token | `401` | - |
 
 Hata yanitlari servisin JSON formatindadir (`kod`, `mesaj`, `requestId`): ornegin gecersiz barkod `400` (`GECERSIZ_BARKOD`), yetersiz stok `409` (`STOK_YOK`), hedef eczane servisine ulasilamayan ayirtma `503` (`ECZANE_ERISILEMEZ`), baska hasta adina yetkisiz islem `403` (`YETKISIZ_ISLEM`). Olmayan hasta icin `404` (`HASTA_BULUNAMADI`) yalniz her hasta adina islem yapabilen `ADMIN`'e doner; digerleri `403` alir.

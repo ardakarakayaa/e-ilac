@@ -4,8 +4,8 @@ import { after, before, describe, test } from 'node:test'
 import { uygulamaOlustur, sec } from '../src/uygulama.js'
 import { PAROL, sahteOrtam } from './sahte.js'
 
-function baslat(ortam, fda = async () => null) {
-  const app = uygulamaOlustur({ sorgu: ortam.sorgu, sql: ortam.sql, fda })
+function baslat(ortam, fda = async () => null, turkce = null) {
+  const app = uygulamaOlustur({ sorgu: ortam.sorgu, sql: ortam.sql, fda, turkce })
   return new Promise((coz) => {
     const sunucu = app.listen(0, '127.0.0.1', () => {
       const taban = `http://127.0.0.1:${sunucu.address().port}`
@@ -33,6 +33,11 @@ describe('sec', () => {
     const p = sec(PAROL, 'Merhaba')
     assert.equal(p.length, 4)
     assert.match(p[0], /Hangi durumda/)
+  })
+  test('ne için kullanılır sorusu ilaç kelimesini aç sanmaz', () => {
+    const p = sec(PAROL, 'Bu ilaç ne için kullanılır?')
+    assert.match(p[0], /Hangi durumda: Hafif ve orta/)
+    assert.equal(p.some((x) => /Aç veya tok/.test(x)), false)
   })
 })
 
@@ -75,11 +80,118 @@ describe('Prospektüs servisi', () => {
   })
 
   test('bilinmeyen ilaç 404', async () => {
-    const { durum } = await s.iste('POST', '/sohbet', {
+    const { durum, govde } = await s.iste('POST', '/sohbet', {
       govde: { barkod: '000', soru: 'Nedir?' },
       basliklar: { 'X-Kullanici-Id': '2' },
     })
     assert.equal(durum, 404)
+    assert.match(govde.mesaj, /İlaç bulunamadı/)
+  })
+})
+
+describe('Prospektüs sohbet OpenFDA yedeği', () => {
+  test('yerel prospektüs yoksa etiket özetinden yanıtlar', async () => {
+    const yerelYok = {
+      ...PAROL,
+      IlacId: 2046,
+      Ad: 'PAROL 500 MG 20 TABLET',
+      Barkod: '8699717010109',
+      Endikasyon: null,
+      KullanimSekli: null,
+      AclikTokluk: null,
+      YanEtkiler: null,
+      Uyarilar: null,
+      Kaynak: null,
+    }
+    const s = await baslat(sahteOrtam({ ilac: yerelYok }), async () => ({
+      indications: 'For the temporary relief of minor aches and pains.',
+      dosage: 'Take 1 tablet every 6 hours.',
+      warnings: 'Liver warning.',
+      adverse: 'Rare rash.',
+      metin: 'For the temporary relief of minor aches and pains.',
+    }))
+    const { durum, govde } = await s.iste('POST', '/sohbet', {
+      govde: { barkod: '8699717010109', soru: 'Bu ilaç ne için kullanılır?' },
+      basliklar: { 'X-Kullanici-Id': '2' },
+    })
+    await s.kapat()
+    assert.equal(durum, 200)
+    assert.equal(govde.kaynak, 'OPENFDA')
+    assert.match(govde.cevap, /OpenFDA etiket özetinden/)
+    assert.match(govde.cevap, /minor aches and pains/)
+    assert.match(govde.cevap, /tıbbi tavsiye değildir/)
+  })
+
+  test('OpenFDA yanıtı Türkçe çeviri varsa Türkçe döner', async () => {
+    const yerelYok = {
+      ...PAROL,
+      IlacId: 2046,
+      Ad: 'PAROL 500 MG 20 TABLET',
+      Barkod: '8699717010109',
+      Endikasyon: null,
+      KullanimSekli: null,
+      AclikTokluk: null,
+      YanEtkiler: null,
+      Uyarilar: null,
+      Kaynak: null,
+    }
+    const s = await baslat(
+      sahteOrtam({ ilac: yerelYok }),
+      async () => ({
+        indications: 'For the temporary relief of minor aches and pains.',
+        dosage: 'Take 1 tablet every 6 hours.',
+        warnings: 'Liver warning.',
+        adverse: 'Rare rash.',
+        metin: 'For the temporary relief of minor aches and pains.',
+      }),
+      async () => 'Hafif ağrı ve ateşi geçici olarak hafifletir.',
+    )
+    const { durum, govde } = await s.iste('POST', '/sohbet', {
+      govde: { barkod: '8699717010109', soru: 'Bu ilaç ne için kullanılır?' },
+      basliklar: { 'X-Kullanici-Id': '2' },
+    })
+    await s.kapat()
+    assert.equal(durum, 200)
+    assert.equal(govde.kaynak, 'OPENFDA')
+    assert.match(govde.cevap, /Türkçe üretildi/)
+    assert.match(govde.cevap, /Hafif ağrı ve ateşi/)
+    assert.doesNotMatch(govde.cevap, /minor aches and pains/)
+  })
+
+  test('yerel kayıt varken İngilizce etiket dökümü yanıtta durmaz', async () => {
+    const s = await baslat(sahteOrtam(), async () => ({
+      indications: 'For the temporary relief of minor aches and pains.',
+      metin: 'For the temporary relief of minor aches and pains.',
+    }))
+    const { durum, govde } = await s.iste('POST', '/sohbet', {
+      govde: { ilacId: 1, soru: 'Ne zaman alınır?' },
+      basliklar: { 'X-Kullanici-Id': '2' },
+    })
+    await s.kapat()
+    assert.equal(durum, 200)
+    assert.match(govde.cevap, /Ne zaman: Günde 3 kez/)
+    assert.doesNotMatch(govde.cevap, /minor aches and pains/)
+    assert.match(govde.cevap, /tıbbi tavsiye değildir/)
+  })
+
+  test('yerel kayıt ve etiket yoksa 404', async () => {
+    const yerelYok = {
+      ...PAROL,
+      Endikasyon: null,
+      KullanimSekli: null,
+      AclikTokluk: null,
+      YanEtkiler: null,
+      Uyarilar: null,
+      Kaynak: null,
+    }
+    const s = await baslat(sahteOrtam({ ilac: yerelYok }), async () => null)
+    const { durum, govde } = await s.iste('POST', '/sohbet', {
+      govde: { ilacId: 1, soru: 'Nedir?' },
+      basliklar: { 'X-Kullanici-Id': '2' },
+    })
+    await s.kapat()
+    assert.equal(durum, 404)
+    assert.match(govde.mesaj, /etiket özeti yok/)
   })
 })
 

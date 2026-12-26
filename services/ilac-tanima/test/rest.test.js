@@ -153,6 +153,27 @@ describe('İlaç tanıma servisi (AI açık)', () => {
     assert.deepEqual(r.govde.ozet.sikYanEtkiler, ['Bulantı.', 'ishal.', 'metalik tat.'])
   })
 
+  test('ozet: OpenFDA kaynağı varsa yerel prospektüs olmasa da özet döner', async () => {
+    const fdaS = await baslat(sunucuOlustur, sahteDepoOlustur(), {
+      ai,
+      bugun: () => '2026-12-21',
+      fda: async () => ({
+        metin: 'Indications and usage: Used to improve glycemic control in adults with type 2 diabetes mellitus.',
+        indications: 'Used to improve glycemic control in adults with type 2 diabetes mellitus.',
+        dosage: 'The usual starting dose is 500 mg twice a day.',
+        url: 'https://open.fda.gov/apis/drug/label/',
+      }),
+    })
+    try {
+      const r = await fdaS.iste('GET', '/ilac/2/ozet', { kullanici: AYSE })
+      assert.equal(r.durum, 200)
+      assert.equal(r.govde.kaynak.tur, 'OPENFDA')
+      assert.equal(r.govde.ozet.neIcinKullanilir, 'Ağrıyı ve ateşi azaltmak için kullanılır.')
+    } finally {
+      await fdaS.kapat()
+    }
+  })
+
   test('ozet: prospektüsü olmayan ilaç 404, yenile yalnız ADMIN', async () => {
     assert.equal((await s.iste('GET', '/ilac/2/ozet', { kullanici: AYSE })).govde.kod, 'PROSPEKTUS_YOK')
     assert.equal((await s.iste('GET', '/ilac/99/ozet', { kullanici: AYSE })).govde.kod, 'ILAC_BULUNAMADI')

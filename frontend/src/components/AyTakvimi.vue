@@ -75,7 +75,7 @@ const gunSec = (h) => {
         :class="[
           h.anahtar === secili ? 'bg-ana text-white font-semibold'
             : h.anahtar === bugun ? 'bg-ana-acik text-ana-koyu font-semibold'
-            : h.buAy ? 'text-metin active:bg-zemin' : 'text-cizgi',
+            : h.buAy ? 'text-metin active:bg-zemin' : 'text-soluk/50',
         ]">
         {{ h.gun }}
         <span class="mt-0.5 flex h-1.5 gap-0.5">

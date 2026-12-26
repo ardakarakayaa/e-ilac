@@ -21,6 +21,7 @@ export function sahteDepoOlustur({ bugun = '2026-12-21' } = {}) {
     1: { kullaniciId: 2, adSoyad: 'Ayşe Yılmaz', dogumTarihi: '1952-04-12', yas: 74, cinsiyet: 'K' },
     2: { kullaniciId: 5, adSoyad: 'Elif Demir', dogumTarihi: '1994-09-30', yas: 32, cinsiyet: 'K' },
     3: { kullaniciId: null, adSoyad: 'Deniz Demir', dogumTarihi: ayEkle(bugun, -14), yas: 1, cinsiyet: 'E' },
+    4: { kullaniciId: 3, adSoyad: 'Mehmet Yılmaz', dogumTarihi: '1978-03-20', yas: 48, cinsiyet: 'E' },
   }
   const yakinlar = [
     { hastaId: 1, kullaniciId: 3, iliski: 'COCUK', onay: true },

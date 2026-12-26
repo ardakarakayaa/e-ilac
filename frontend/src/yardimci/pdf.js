@@ -125,6 +125,12 @@ class Belge {
   yeniSayfa() {
     this.sayfa = yeniTuval()
     this.sayfalar.push(this.sayfa)
+    if (this.sayfalar.length > 1) {
+      this.sayfa.ctx.fillStyle = '#c41e3a'
+      this.sayfa.ctx.font = '600 18px "Segoe UI", system-ui, sans-serif'
+      this.sayfa.ctx.fillText('e-İlaç', KENAR, this.sayfa.y)
+      this.sayfa.y += 28
+    }
   }
 
   yerAc(yukseklik) {
@@ -132,13 +138,22 @@ class Belge {
   }
 
   yazi(metin, { boyut = 22, renk = '#1f2937', kalin = false, ara = 10 } = {}) {
-    const { ctx } = this.sayfa
-    ctx.font = `${kalin ? '600' : '400'} ${boyut}px "Segoe UI", system-ui, sans-serif`
-    const satirlar = satirKir(ctx, metin, ICERIK_G)
+    const font = `${kalin ? '600' : '400'} ${boyut}px "Segoe UI", system-ui, sans-serif`
+    this.sayfa.ctx.font = font
+    const satirlar = satirKir(this.sayfa.ctx, metin, ICERIK_G)
     const satirYuk = Math.round(boyut * 1.35)
-    this.yerAc(satirlar.length * satirYuk + ara)
+    const toplam = satirlar.length * satirYuk + ara
+    // Sayfaya sığmayan uzun metin satır satır akar; aksi halde yeni sayfada üst yazıyla çakışır.
+    if (this.sayfa.y + toplam > SAYFA_Y - KENAR - ALT && toplam > SAYFA_Y - KENAR * 2 - ALT) {
+      for (const satir of satirlar) this.yazi(satir, { boyut, renk, kalin, ara: 4 })
+      this.sayfa.y += Math.max(0, ara - 4)
+      return
+    }
+    this.yerAc(toplam)
+    const { ctx } = this.sayfa
     ctx.fillStyle = renk
-    ctx.font = `${kalin ? '600' : '400'} ${boyut}px "Segoe UI", system-ui, sans-serif`
+    ctx.font = font
+    ctx.textBaseline = 'top'
     for (const satir of satirlar) {
       ctx.fillText(satir, KENAR, this.sayfa.y)
       this.sayfa.y += satirYuk
@@ -185,11 +200,15 @@ class Belge {
     this.yazi(baslik, { boyut: 24, kalin: true, ara: 8 })
     const enFazla = Math.max(1, ...ogeler.map((o) => Number(o.deger) || 0))
     for (const o of ogeler) {
-      this.yerAc(52)
+      this.sayfa.ctx.font = '400 20px "Segoe UI", system-ui, sans-serif'
+      const etiketSatirlari = satirKir(this.sayfa.ctx, `${o.etiket}`, ICERIK_G)
+      this.yerAc(etiketSatirlari.length * 24 + 28)
       this.sayfa.ctx.fillStyle = '#1f2937'
       this.sayfa.ctx.font = '400 20px "Segoe UI", system-ui, sans-serif'
-      this.sayfa.ctx.fillText(`${o.etiket}`, KENAR, this.sayfa.y)
-      this.sayfa.y += 26
+      for (const satir of etiketSatirlari) {
+        this.sayfa.ctx.fillText(satir, KENAR, this.sayfa.y)
+        this.sayfa.y += 24
+      }
       this.sayfa.ctx.fillStyle = '#e5e7eb'
       this.sayfa.ctx.fillRect(KENAR, this.sayfa.y, ICERIK_G, 14)
       this.sayfa.ctx.fillStyle = o.renk || '#c41e3a'
@@ -227,11 +246,16 @@ class Belge {
     this.yazi(baslik, { boyut: 24, kalin: true, ara: 8 })
     const sutunG = ICERIK_G / basliklar.length
     const satirCiz = (hucreler, kalin) => {
-      this.yerAc(32)
+      this.sayfa.ctx.font = `${kalin ? '600' : '400'} 18px "Segoe UI", system-ui, sans-serif`
+      const hucreSatirlari = hucreler.map((h) => satirKir(this.sayfa.ctx, String(h ?? ''), sutunG - 8))
+      const satirYuk = Math.max(...hucreSatirlari.map((s) => s.length)) * 22
+      this.yerAc(satirYuk + 10)
       this.sayfa.ctx.fillStyle = kalin ? '#6b7280' : '#1f2937'
       this.sayfa.ctx.font = `${kalin ? '600' : '400'} 18px "Segoe UI", system-ui, sans-serif`
-      hucreler.forEach((h, i) => this.sayfa.ctx.fillText(String(h ?? ''), KENAR + i * sutunG, this.sayfa.y))
-      this.sayfa.y += 28
+      hucreSatirlari.forEach((satirlar, i) => {
+        satirlar.forEach((satir, n) => this.sayfa.ctx.fillText(satir, KENAR + i * sutunG, this.sayfa.y + n * 22))
+      })
+      this.sayfa.y += satirYuk + 6
     }
     satirCiz(basliklar, true)
     for (const satir of satirlar) satirCiz(satir, false)

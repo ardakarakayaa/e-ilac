@@ -46,6 +46,7 @@ onMounted(async () => {
 </script>
 
 <template>
+  <div class="space-y-4">
   <div class="rounded-2xl bg-gradient-to-br from-ana to-ana-koyu p-5 text-white">
     <p class="text-sm opacity-80">Hoş geldin{{ kullanici ? `, ${kullanici.ad}` : '' }} 👋</p>
     <p class="mt-1 text-xl font-semibold">Bugün sağlığın için neler var?</p>
@@ -101,4 +102,5 @@ onMounted(async () => {
       <span class="text-sm font-medium text-ana">Raporları aç →</span>
     </Kart>
   </RouterLink>
+  </div>
 </template>

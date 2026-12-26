@@ -1,0 +1,466 @@
+<?xml version="1.0"?>
+<DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts"
+  DTS:refId="Package"
+  DTS:CreationDate="12/26/2026 6:59:33 PM"
+  DTS:CreationName="Microsoft.Package"
+  DTS:CreatorComputerName="DESKTOP-GFL23CG"
+  DTS:CreatorName="e-ilac"
+  DTS:DTSID="{1F508954-C877-4D3C-BB8D-96AEA498175A}"
+  DTS:ExecutableType="Microsoft.Package"
+  DTS:LastModifiedProductVersion="16.0.1000.6"
+  DTS:LocaleID="1055"
+  DTS:ObjectName="02_DataFlow_DimIlac"
+  DTS:VersionGUID="{AE0DECAE-4286-4BC2-A342-143B2FD5B375}">
+  <DTS:Property
+    DTS:Name="PackageFormatVersion">8</DTS:Property>
+  <DTS:ConnectionManagers>
+    <DTS:ConnectionManager
+      DTS:refId="Package.ConnectionManagers[EIlacDB]"
+      DTS:CreationName="OLEDB"
+      DTS:DTSID="{FBCC80C5-7E7B-4022-9A4F-87EF44462CC6}"
+      DTS:ObjectName="EIlacDB">
+      <DTS:ObjectData>
+        <DTS:ConnectionManager
+          DTS:ConnectRetryCount="1"
+          DTS:ConnectRetryInterval="5"
+          DTS:ConnectionString="Data Source=localhost\MSSQLSERVER01;Initial Catalog=EIlacDB;Provider=MSOLEDBSQL;Integrated Security=SSPI;TrustServerCertificate=True;" />
+      </DTS:ObjectData>
+    </DTS:ConnectionManager>
+  </DTS:ConnectionManagers>
+  <DTS:Variables />
+  <DTS:Executables>
+    <DTS:Executable
+      DTS:refId="Package\DimIlacMerge"
+      DTS:CreationName="Microsoft.ExecuteSQLTask"
+      DTS:DTSID="{591FF3FB-4A0E-40C4-8FDE-5C2E1FD70D0A}"
+      DTS:ExecutableType="Microsoft.ExecuteSQLTask"
+      DTS:LocaleID="-1"
+      DTS:ObjectName="DimIlacMerge"
+      DTS:ThreadHint="0">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <SQLTask:SqlTaskData
+          SQLTask:Connection="{FBCC80C5-7E7B-4022-9A4F-87EF44462CC6}"
+          SQLTask:SqlStatementSource="EXEC dw.sp_SsisSonrasiYukle;" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" />
+      </DTS:ObjectData>
+    </DTS:Executable>
+    <DTS:Executable
+      DTS:refId="Package\IlacBoyutuAkis"
+      DTS:CreationName="Microsoft.Pipeline"
+      DTS:DTSID="{393F48B8-4257-45AA-8B67-EB2B7B91EA9A}"
+      DTS:ExecutableType="Microsoft.Pipeline"
+      DTS:LocaleID="-1"
+      DTS:ObjectName="IlacBoyutuAkis"
+      DTS:TaskContact="Performs high-performance data extraction, transformation and loading;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved;http://www.microsoft.com/sql/support/default.asp;1">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <pipeline
+          version="1">
+          <components>
+            <component
+              refId="Package\IlacBoyutuAkis\Hedef"
+              componentClassID="Microsoft.OLEDBDestination"
+              contactInfo="OLE DB Destination;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;4"
+              description="OLE DB Destination"
+              name="Hedef"
+              usesDispositions="true"
+              version="4">
+              <properties>
+                <property
+                  dataType="System.Int32"
+                  description="The number of seconds before a command times out.  A value of 0 indicates an infinite time-out."
+                  name="CommandTimeout">0</property>
+                <property
+                  dataType="System.String"
+                  description="Specifies the name of the database object used to open a rowset."
+                  name="OpenRowset">[stg].[DimIlac]</property>
+                <property
+                  dataType="System.String"
+                  description="Specifies the variable that contains the name of the database object used to open a rowset."
+                  name="OpenRowsetVariable"></property>
+                <property
+                  dataType="System.String"
+                  description="The SQL command to be executed."
+                  name="SqlCommand"
+                  UITypeEditor="Microsoft.DataTransformationServices.Controls.ModalMultilineStringEditor"></property>
+                <property
+                  dataType="System.Int32"
+                  description="Specifies the column code page to use when code page information is unavailable from the data source."
+                  name="DefaultCodePage">1254</property>
+                <property
+                  dataType="System.Boolean"
+                  description="Forces the use of the DefaultCodePage property value when describing character data."
+                  name="AlwaysUseDefaultCodePage">false</property>
+                <property
+                  dataType="System.Int32"
+                  description="Specifies the mode used to access the database."
+                  name="AccessMode"
+                  typeConverter="AccessMode">0</property>
+                <property
+                  dataType="System.Boolean"
+                  description="Indicates whether the values supplied for identity columns will be copied to the destination. If false, values for identity columns will be auto-generated at the destination. Applies only if fast load is turned on."
+                  name="FastLoadKeepIdentity">false</property>
+                <property
+                  dataType="System.Boolean"
+                  description="Indicates whether the columns containing null will have null inserted in the destination. If false, columns containing null will have their default values inserted at the destination. Applies only if fast load is turned on."
+                  name="FastLoadKeepNulls">false</property>
+                <property
+                  dataType="System.String"
+                  description="Specifies options to be used with fast load.  Applies only if fast load is turned on."
+                  name="FastLoadOptions"></property>
+                <property
+                  dataType="System.Int32"
+                  description="Specifies when commits are issued during data insertion.  A value of 0 specifies that one commit will be issued at the end of data insertion.  Applies only if fast load is turned on."
+                  name="FastLoadMaxInsertCommitSize">2147483647</property>
+              </properties>
+              <connections>
+                <connection
+                  refId="Package\IlacBoyutuAkis\Hedef.Connections[OleDbConnection]"
+                  connectionManagerID="Package.ConnectionManagers[EIlacDB]"
+                  connectionManagerRefId="Package.ConnectionManagers[EIlacDB]"
+                  description="The OLE DB runtime connection used to access the database."
+                  name="OleDbConnection" />
+              </connections>
+              <inputs>
+                <input
+                  refId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input]"
+                  errorOrTruncationOperation="Insert"
+                  errorRowDisposition="FailComponent"
+                  hasSideEffects="true"
+                  name="OLE DB Destination Input">
+                  <inputColumns>
+                    <inputColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].Columns[IlacId]"
+                      cachedDataType="i4"
+                      cachedName="IlacId"
+                      externalMetadataColumnId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[IlacId]"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[IlacId]" />
+                    <inputColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].Columns[IlacAd]"
+                      cachedDataType="wstr"
+                      cachedLength="160"
+                      cachedName="IlacAd"
+                      externalMetadataColumnId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[IlacAd]"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[IlacAd]" />
+                    <inputColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].Columns[EtkenMadde]"
+                      cachedDataType="wstr"
+                      cachedLength="120"
+                      cachedName="EtkenMadde"
+                      externalMetadataColumnId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[EtkenMadde]"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[EtkenMadde]" />
+                    <inputColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].Columns[Form]"
+                      cachedCodepage="1254"
+                      cachedDataType="str"
+                      cachedLength="20"
+                      cachedName="Form"
+                      externalMetadataColumnId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[Form]"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[Form]" />
+                    <inputColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].Columns[ReceteTuru]"
+                      cachedCodepage="1254"
+                      cachedDataType="str"
+                      cachedLength="10"
+                      cachedName="ReceteTuru"
+                      externalMetadataColumnId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[ReceteTuru]"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[ReceteTuru]" />
+                  </inputColumns>
+                  <externalMetadataColumns
+                    isUsed="True">
+                    <externalMetadataColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[IlacId]"
+                      dataType="i4"
+                      name="IlacId" />
+                    <externalMetadataColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[IlacAd]"
+                      dataType="wstr"
+                      length="160"
+                      name="IlacAd" />
+                    <externalMetadataColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[EtkenMadde]"
+                      dataType="wstr"
+                      length="120"
+                      name="EtkenMadde" />
+                    <externalMetadataColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[Form]"
+                      codePage="1254"
+                      dataType="str"
+                      length="20"
+                      name="Form" />
+                    <externalMetadataColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[ReceteTuru]"
+                      codePage="1254"
+                      dataType="str"
+                      length="10"
+                      name="ReceteTuru" />
+                  </externalMetadataColumns>
+                </input>
+              </inputs>
+              <outputs>
+                <output
+                  refId="Package\IlacBoyutuAkis\Hedef.Outputs[OLE DB Destination Error Output]"
+                  exclusionGroup="1"
+                  isErrorOut="true"
+                  name="OLE DB Destination Error Output"
+                  synchronousInputId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input]">
+                  <outputColumns>
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]"
+                      dataType="i4"
+                      lineageId="Package\IlacBoyutuAkis\Hedef.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]"
+                      name="ErrorCode"
+                      specialFlags="1" />
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Hedef.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]"
+                      dataType="i4"
+                      lineageId="Package\IlacBoyutuAkis\Hedef.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]"
+                      name="ErrorColumn"
+                      specialFlags="2" />
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component
+              refId="Package\IlacBoyutuAkis\Kaynak"
+              componentClassID="Microsoft.OLEDBSource"
+              contactInfo="OLE DB Source;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;7"
+              description="OLE DB Source"
+              name="Kaynak"
+              usesDispositions="true"
+              version="7">
+              <properties>
+                <property
+                  dataType="System.Int32"
+                  description="The number of seconds before a command times out.  A value of 0 indicates an infinite time-out."
+                  name="CommandTimeout">0</property>
+                <property
+                  dataType="System.String"
+                  description="Specifies the name of the database object used to open a rowset."
+                  name="OpenRowset"></property>
+                <property
+                  dataType="System.String"
+                  description="Specifies the variable that contains the name of the database object used to open a rowset."
+                  name="OpenRowsetVariable"></property>
+                <property
+                  dataType="System.String"
+                  description="The SQL command to be executed."
+                  name="SqlCommand"
+                  UITypeEditor="Microsoft.DataTransformationServices.Controls.ModalMultilineStringEditor">SELECT i.IlacId, i.Ad AS IlacAd, e.Ad AS EtkenMadde, i.Form, i.ReceteTuru FROM dbo.Ilac i JOIN dbo.EtkenMadde e ON e.EtkenMaddeId = i.EtkenMaddeId</property>
+                <property
+                  dataType="System.String"
+                  description="The variable that contains the SQL command to be executed."
+                  name="SqlCommandVariable"></property>
+                <property
+                  dataType="System.Int32"
+                  description="Specifies the column code page to use when code page information is unavailable from the data source."
+                  name="DefaultCodePage">1254</property>
+                <property
+                  dataType="System.Boolean"
+                  description="Forces the use of the DefaultCodePage property value when describing character data."
+                  name="AlwaysUseDefaultCodePage">false</property>
+                <property
+                  dataType="System.Int32"
+                  description="Specifies the mode used to access the database."
+                  name="AccessMode"
+                  typeConverter="AccessMode">2</property>
+                <property
+                  dataType="System.String"
+                  description="The mappings between the parameters in the SQL command and variables."
+                  name="ParameterMapping"></property>
+              </properties>
+              <connections>
+                <connection
+                  refId="Package\IlacBoyutuAkis\Kaynak.Connections[OleDbConnection]"
+                  connectionManagerID="Package.ConnectionManagers[EIlacDB]"
+                  connectionManagerRefId="Package.ConnectionManagers[EIlacDB]"
+                  description="The OLE DB runtime connection used to access the database."
+                  name="OleDbConnection" />
+              </connections>
+              <outputs>
+                <output
+                  refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output]"
+                  name="OLE DB Source Output">
+                  <outputColumns>
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[IlacId]"
+                      dataType="i4"
+                      errorOrTruncationOperation="Conversion"
+                      errorRowDisposition="FailComponent"
+                      externalMetadataColumnId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[IlacId]"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[IlacId]"
+                      name="IlacId"
+                      truncationRowDisposition="FailComponent" />
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[IlacAd]"
+                      dataType="wstr"
+                      errorOrTruncationOperation="Conversion"
+                      errorRowDisposition="FailComponent"
+                      externalMetadataColumnId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[IlacAd]"
+                      length="160"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[IlacAd]"
+                      name="IlacAd"
+                      truncationRowDisposition="FailComponent" />
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[EtkenMadde]"
+                      dataType="wstr"
+                      errorOrTruncationOperation="Conversion"
+                      errorRowDisposition="FailComponent"
+                      externalMetadataColumnId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[EtkenMadde]"
+                      length="120"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[EtkenMadde]"
+                      name="EtkenMadde"
+                      truncationRowDisposition="FailComponent" />
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[Form]"
+                      codePage="1254"
+                      dataType="str"
+                      errorOrTruncationOperation="Conversion"
+                      errorRowDisposition="FailComponent"
+                      externalMetadataColumnId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[Form]"
+                      length="20"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[Form]"
+                      name="Form"
+                      truncationRowDisposition="FailComponent" />
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[ReceteTuru]"
+                      codePage="1254"
+                      dataType="str"
+                      errorOrTruncationOperation="Conversion"
+                      errorRowDisposition="FailComponent"
+                      externalMetadataColumnId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[ReceteTuru]"
+                      length="10"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].Columns[ReceteTuru]"
+                      name="ReceteTuru"
+                      truncationRowDisposition="FailComponent" />
+                  </outputColumns>
+                  <externalMetadataColumns
+                    isUsed="True">
+                    <externalMetadataColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[IlacId]"
+                      dataType="i4"
+                      name="IlacId" />
+                    <externalMetadataColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[IlacAd]"
+                      dataType="wstr"
+                      length="160"
+                      name="IlacAd" />
+                    <externalMetadataColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[EtkenMadde]"
+                      dataType="wstr"
+                      length="120"
+                      name="EtkenMadde" />
+                    <externalMetadataColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[Form]"
+                      codePage="1254"
+                      dataType="str"
+                      length="20"
+                      name="Form" />
+                    <externalMetadataColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[ReceteTuru]"
+                      codePage="1254"
+                      dataType="str"
+                      length="10"
+                      name="ReceteTuru" />
+                  </externalMetadataColumns>
+                </output>
+                <output
+                  refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output]"
+                  isErrorOut="true"
+                  name="OLE DB Source Error Output">
+                  <outputColumns>
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[IlacId]"
+                      dataType="i4"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[IlacId]"
+                      name="IlacId" />
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[IlacAd]"
+                      dataType="wstr"
+                      length="160"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[IlacAd]"
+                      name="IlacAd" />
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[EtkenMadde]"
+                      dataType="wstr"
+                      length="120"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[EtkenMadde]"
+                      name="EtkenMadde" />
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[Form]"
+                      codePage="1254"
+                      dataType="str"
+                      length="20"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[Form]"
+                      name="Form" />
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[ReceteTuru]"
+                      codePage="1254"
+                      dataType="str"
+                      length="10"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[ReceteTuru]"
+                      name="ReceteTuru" />
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[ErrorCode]"
+                      dataType="i4"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[ErrorCode]"
+                      name="ErrorCode"
+                      specialFlags="1" />
+                    <outputColumn
+                      refId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]"
+                      dataType="i4"
+                      lineageId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]"
+                      name="ErrorColumn"
+                      specialFlags="2" />
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+          </components>
+          <paths>
+            <path
+              refId="Package\IlacBoyutuAkis.Paths[OLE DB Source Output]"
+              endId="Package\IlacBoyutuAkis\Hedef.Inputs[OLE DB Destination Input]"
+              name="OLE DB Source Output"
+              startId="Package\IlacBoyutuAkis\Kaynak.Outputs[OLE DB Source Output]" />
+          </paths>
+        </pipeline>
+      </DTS:ObjectData>
+    </DTS:Executable>
+    <DTS:Executable
+      DTS:refId="Package\StagingTemizle"
+      DTS:CreationName="Microsoft.ExecuteSQLTask"
+      DTS:DTSID="{4A097B00-7353-4ED7-8407-40972B715B7E}"
+      DTS:ExecutableType="Microsoft.ExecuteSQLTask"
+      DTS:LocaleID="-1"
+      DTS:ObjectName="StagingTemizle"
+      DTS:ThreadHint="0">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <SQLTask:SqlTaskData
+          SQLTask:Connection="{FBCC80C5-7E7B-4022-9A4F-87EF44462CC6}"
+          SQLTask:SqlStatementSource="TRUNCATE TABLE stg.DimIlac;" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" />
+      </DTS:ObjectData>
+    </DTS:Executable>
+  </DTS:Executables>
+  <DTS:PrecedenceConstraints>
+    <DTS:PrecedenceConstraint
+      DTS:refId="Package.PrecedenceConstraints[{A7DAB973-21DA-4A6E-899A-A19642A5021D\}]"
+      DTS:CreationName=""
+      DTS:DTSID="{A7DAB973-21DA-4A6E-899A-A19642A5021D}"
+      DTS:From="Package\StagingTemizle"
+      DTS:LogicalAnd="True"
+      DTS:ObjectName="{A7DAB973-21DA-4A6E-899A-A19642A5021D}"
+      DTS:To="Package\IlacBoyutuAkis" />
+    <DTS:PrecedenceConstraint
+      DTS:refId="Package.PrecedenceConstraints[{F6BD8FBF-85AE-49DA-B4F9-66FF6B99F0DA\}]"
+      DTS:CreationName=""
+      DTS:DTSID="{F6BD8FBF-85AE-49DA-B4F9-66FF6B99F0DA}"
+      DTS:From="Package\IlacBoyutuAkis"
+      DTS:LogicalAnd="True"
+      DTS:ObjectName="{F6BD8FBF-85AE-49DA-B4F9-66FF6B99F0DA}"
+      DTS:To="Package\DimIlacMerge" />
+  </DTS:PrecedenceConstraints>
+</DTS:Executable>

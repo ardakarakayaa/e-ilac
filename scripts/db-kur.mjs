@@ -4,10 +4,14 @@
 //                                  + 15 (randevu tablosu, kayıt ve iptal)
 //                                  + 16 (yakın matrisi / 2026 aşı takvimi / ilaç tanıma)
 //                                  + 18 (İlaçRadar eczacı-eczane bağlantısı ve Manisa eczaneleri)
-//                                  + 19 (vital ölçüm ve KPI raporlama) scriptleri
+//                                  + 19 (vital ölçüm ve KPI raporlama)
+//                                  + 21 (üye kaydı / şifre sıfırlama)
+//                                  + 22 (yakın hesabına kendi hasta kaydı)
+//                                  + 23 (örnek vital yenileme) + 24 (5. ambar boyutu) + 25 (OLAP/SSAS bağlantısı)
 //                                  + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12, 17 ve 20 doğrulama
 //                                  DİKKAT: 00_veritabani.sql mevcut EIlacDB'yi siler.
-//   npm run db:guncelle         -> veritabanını silmeden 10, 11, 13, 14, 15, 16, 18 ve 19 scriptlerini uygular (mevcut veri korunur)
+//                                  ER diyagramı database/er/ER_Diyagrami.bin dosyasından geri yüklenir.
+//   npm run db:guncelle         -> veritabanını silmeden 10, 11, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24 ve 25 scriptlerini uygular
 //                                  + (MSSQL_APP_PASSWORD doluysa) 90
 //   npm run db:dogrula          -> yalnız 09_dogrulama.sql, 12_dogrulama_doz_takip.sql, 17_dogrulama_yakin_asi.sql
 //                                  ve 20_dogrulama_vital_kpi.sql
@@ -15,6 +19,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { erGeriYukle } from './er-geri-yukle.mjs'
 
 const kok = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dbKlasor = path.join(kok, 'database')
@@ -62,7 +67,7 @@ if (process.argv.includes('--yalniz-dogrula')) {
 const guncelleme = process.argv.includes('--guncelle')
 const kurulum = fs
   .readdirSync(dbKlasor)
-  .filter((f) => (guncelleme ? /^(1[01345689])_.+\.sql$/ : /^(0[0-8]|1[01345689])_.+\.sql$/).test(f))
+  .filter((f) => (guncelleme ? /^(1[01345689]|2[1-5])_.+\.sql$/ : /^(0[0-8]|1[01345689]|2[1-5])_.+\.sql$/).test(f))
   .sort()
 
 if (guncelleme) {
@@ -76,6 +81,7 @@ if (guncelleme) {
 
 for (const dosya of kurulum) calistir(dosya)
 if (env.MSSQL_APP_PASSWORD) calistir('90_uygulama_login.sql', ['-v', `UYGULAMA_SIFRE=${env.MSSQL_APP_PASSWORD}`])
+erGeriYukle({ sunucu, kimlik })
 if (guncelleme) {
   console.log('\nEIlacDB mevcut veriler korunarak güncellendi. Doğrulama: npm run db:dogrula')
   process.exit(0)

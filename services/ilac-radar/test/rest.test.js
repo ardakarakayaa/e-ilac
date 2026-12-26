@@ -48,6 +48,12 @@ describe('REST', () => {
     assert.equal((await getir('/stok?barkod=11111111&il=Ankara')).durum, 404)
   })
 
+  it('GET /stok GTIN-14 bastaki 0 ile katalog barkodunu bulur', async () => {
+    const { durum, govde } = await getir(`/stok?barkod=0${GLUKOFEN}&il=Istanbul`)
+    assert.equal(durum, 200)
+    assert.equal(govde.ilac.barkod, GLUKOFEN)
+  })
+
   it('POST /ayirt 201 ile BEKLIYOR ayirtma doner', async () => {
     const { durum, govde } = await ayirtGonder({ barkod: GLIFOR, eczaneKodu: 'ECZ-35-001', hastaId: 1 })
     assert.equal(durum, 201)

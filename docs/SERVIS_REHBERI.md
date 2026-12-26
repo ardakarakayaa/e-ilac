@@ -28,7 +28,7 @@ Planned rotalar aktif route gibi sunulmaz; belgede **planned** diye etiketlenir.
 
 ## 3) Gateway Yollari ve Herkese Acik Uclar
 
-Herkese acik (token gerekmez): `GET /api/health`, `POST /api/auth/giris`, `/actuator/health/**`, `/actuator/info`, `/api/prospektus/saglik`, `/api/ilacradar/wsdl`, `/api/ilacradar/saglik`, `/api/takip/saglik`, `/api/yakin/saglik`, `/api/asi/saglik`, `/api/asi/takvim`, `/api/ilac-tanima/saglik`, `/api/ilac-tanima/kamera`.
+Herkese acik (token gerekmez): `GET /api/health`, `POST /api/auth/giris`, `POST /api/auth/kayit`, `POST /api/auth/sifre-unuttum`, `POST /api/auth/sifre-sifirla`, `/actuator/health/**`, `/actuator/info`, `/api/prospektus/saglik`, `/api/ilacradar/wsdl`, `/api/ilacradar/saglik`, `/api/takip/saglik`, `/api/yakin/saglik`, `/api/asi/saglik`, `/api/asi/takvim`, `/api/ilac-tanima/saglik`, `/api/ilac-tanima/kamera`.
 
 Digerleri JWT ister. `ADMIN` rolu: `/api/doz/uyarilar/**`, `/api/takip/yonetim/**`, `/api/asi/yonetim/**`, `/api/ilac-tanima/yonetim/**`, `/api/raporlar/kpi/yenile` ve `/actuator/**`. `ADMIN` veya `DOKTOR`: `/api/raporlar/**`. Kaynak: `GuvenlikYapilandirmasi.java`.
 
@@ -47,7 +47,7 @@ Gateway, `yol` onekini `onek-kirp` kadar segment keserek servise iletir (`/api/p
 | TakipServisi | HTTP | `http://127.0.0.1:4004` | `/api/takip/**`, `/api/raporlar/**` | `TAKIP_URL`, `TAKIP_PORT` | Aktif |
 | YakinServisi | HTTP | `http://127.0.0.1:4005` | `/api/yakin/**` | `YAKIN_URL`, `YAKIN_PORT` | Aktif |
 | AsiServisi | HTTP | `http://127.0.0.1:4006` | `/api/asi/**` | `ASI_URL`, `ASI_PORT` | Aktif |
-| IlacTanimaServisi | HTTP | `http://127.0.0.1:4007` | `/api/ilac-tanima/**` | `ILAC_TANIMA_URL`, `ILAC_TANIMA_PORT` | Aktif (AI: `ANTHROPIC_API_KEY`) |
+| IlacTanimaServisi | HTTP | `http://127.0.0.1:4007` | `/api/ilac-tanima/**` | `ILAC_TANIMA_URL`, `ILAC_TANIMA_PORT` | Aktif (AI: `GEMINI_API_KEY`, yedek `ANTHROPIC_API_KEY`) |
 | OpenFDA | HTTPS | `https://api.fda.gov` | `/api/dis/openfda/**` | `OPENFDA_URL` | Aktif |
 
 Not: `registry` IlacRadar adresi `/soap` ile biter; `ILACRADAR_URL` ise yalniz kok adrestir (`http://127.0.0.1:4003`).

@@ -1,0 +1,454 @@
+<?xml version="1.0"?>
+<DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts"
+  DTS:refId="Package"
+  DTS:CreationDate="12/26/2026 6:59:33 PM"
+  DTS:CreationName="Microsoft.Package"
+  DTS:CreatorComputerName="DESKTOP-GFL23CG"
+  DTS:CreatorName="e-ilac"
+  DTS:DTSID="{B337FACE-34E4-4A4C-BA9A-5F78451A4C15}"
+  DTS:ExecutableType="Microsoft.Package"
+  DTS:LastModifiedProductVersion="16.0.1000.6"
+  DTS:LocaleID="1055"
+  DTS:ObjectName="03_Sequence_FactTalep"
+  DTS:VersionGUID="{460811BF-037B-4633-A604-919089F4C110}">
+  <DTS:Property
+    DTS:Name="PackageFormatVersion">8</DTS:Property>
+  <DTS:ConnectionManagers>
+    <DTS:ConnectionManager
+      DTS:refId="Package.ConnectionManagers[EIlacDB]"
+      DTS:CreationName="OLEDB"
+      DTS:DTSID="{70FBD404-F3F2-4E2F-B7D1-DBEC17F69EA6}"
+      DTS:ObjectName="EIlacDB">
+      <DTS:ObjectData>
+        <DTS:ConnectionManager
+          DTS:ConnectRetryCount="1"
+          DTS:ConnectRetryInterval="5"
+          DTS:ConnectionString="Data Source=localhost\MSSQLSERVER01;Initial Catalog=EIlacDB;Provider=MSOLEDBSQL;Integrated Security=SSPI;TrustServerCertificate=True;" />
+      </DTS:ObjectData>
+    </DTS:ConnectionManager>
+  </DTS:ConnectionManagers>
+  <DTS:Variables />
+  <DTS:Executables>
+    <DTS:Executable
+      DTS:refId="Package\TalepSirasi"
+      DTS:CreationName="STOCK:SEQUENCE"
+      DTS:DTSID="{3B2B37CE-6E6B-4EDA-B86D-9BCFBFE78590}"
+      DTS:ExecutableType="STOCK:SEQUENCE"
+      DTS:LocaleID="-1"
+      DTS:ObjectName="TalepSirasi">
+      <DTS:Variables />
+      <DTS:Executables>
+        <DTS:Executable
+          DTS:refId="Package\TalepSirasi\FactTalepYukle"
+          DTS:CreationName="Microsoft.ExecuteSQLTask"
+          DTS:DTSID="{FAA38628-8EE8-420D-8D60-0120A000F0BD}"
+          DTS:ExecutableType="Microsoft.ExecuteSQLTask"
+          DTS:LocaleID="-1"
+          DTS:ObjectName="FactTalepYukle"
+          DTS:ThreadHint="0">
+          <DTS:Variables />
+          <DTS:ObjectData>
+            <SQLTask:SqlTaskData
+              SQLTask:Connection="{70FBD404-F3F2-4E2F-B7D1-DBEC17F69EA6}"
+              SQLTask:SqlStatementSource="EXEC dw.sp_SsisSonrasiYukle;" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" />
+          </DTS:ObjectData>
+        </DTS:Executable>
+        <DTS:Executable
+          DTS:refId="Package\TalepSirasi\StagingTemizle"
+          DTS:CreationName="Microsoft.ExecuteSQLTask"
+          DTS:DTSID="{680D081D-37C3-4338-9193-FB00B5307481}"
+          DTS:ExecutableType="Microsoft.ExecuteSQLTask"
+          DTS:LocaleID="-1"
+          DTS:ObjectName="StagingTemizle"
+          DTS:ThreadHint="0">
+          <DTS:Variables />
+          <DTS:ObjectData>
+            <SQLTask:SqlTaskData
+              SQLTask:Connection="{70FBD404-F3F2-4E2F-B7D1-DBEC17F69EA6}"
+              SQLTask:SqlStatementSource="TRUNCATE TABLE stg.IlacTalep;" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" />
+          </DTS:ObjectData>
+        </DTS:Executable>
+        <DTS:Executable
+          DTS:refId="Package\TalepSirasi\TalepAkis"
+          DTS:CreationName="Microsoft.Pipeline"
+          DTS:DTSID="{1169528E-8AE4-48D3-9C18-09E26C83098B}"
+          DTS:ExecutableType="Microsoft.Pipeline"
+          DTS:LocaleID="-1"
+          DTS:ObjectName="TalepAkis"
+          DTS:TaskContact="Performs high-performance data extraction, transformation and loading;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved;http://www.microsoft.com/sql/support/default.asp;1">
+          <DTS:Variables />
+          <DTS:ObjectData>
+            <pipeline
+              version="1">
+              <components>
+                <component
+                  refId="Package\TalepSirasi\TalepAkis\Hedef"
+                  componentClassID="Microsoft.OLEDBDestination"
+                  contactInfo="OLE DB Destination;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;4"
+                  description="OLE DB Destination"
+                  name="Hedef"
+                  usesDispositions="true"
+                  version="4">
+                  <properties>
+                    <property
+                      dataType="System.Int32"
+                      description="The number of seconds before a command times out.  A value of 0 indicates an infinite time-out."
+                      name="CommandTimeout">0</property>
+                    <property
+                      dataType="System.String"
+                      description="Specifies the name of the database object used to open a rowset."
+                      name="OpenRowset">[stg].[IlacTalep]</property>
+                    <property
+                      dataType="System.String"
+                      description="Specifies the variable that contains the name of the database object used to open a rowset."
+                      name="OpenRowsetVariable"></property>
+                    <property
+                      dataType="System.String"
+                      description="The SQL command to be executed."
+                      name="SqlCommand"
+                      UITypeEditor="Microsoft.DataTransformationServices.Controls.ModalMultilineStringEditor"></property>
+                    <property
+                      dataType="System.Int32"
+                      description="Specifies the column code page to use when code page information is unavailable from the data source."
+                      name="DefaultCodePage">1254</property>
+                    <property
+                      dataType="System.Boolean"
+                      description="Forces the use of the DefaultCodePage property value when describing character data."
+                      name="AlwaysUseDefaultCodePage">false</property>
+                    <property
+                      dataType="System.Int32"
+                      description="Specifies the mode used to access the database."
+                      name="AccessMode"
+                      typeConverter="AccessMode">0</property>
+                    <property
+                      dataType="System.Boolean"
+                      description="Indicates whether the values supplied for identity columns will be copied to the destination. If false, values for identity columns will be auto-generated at the destination. Applies only if fast load is turned on."
+                      name="FastLoadKeepIdentity">false</property>
+                    <property
+                      dataType="System.Boolean"
+                      description="Indicates whether the columns containing null will have null inserted in the destination. If false, columns containing null will have their default values inserted at the destination. Applies only if fast load is turned on."
+                      name="FastLoadKeepNulls">false</property>
+                    <property
+                      dataType="System.String"
+                      description="Specifies options to be used with fast load.  Applies only if fast load is turned on."
+                      name="FastLoadOptions"></property>
+                    <property
+                      dataType="System.Int32"
+                      description="Specifies when commits are issued during data insertion.  A value of 0 specifies that one commit will be issued at the end of data insertion.  Applies only if fast load is turned on."
+                      name="FastLoadMaxInsertCommitSize">2147483647</property>
+                  </properties>
+                  <connections>
+                    <connection
+                      refId="Package\TalepSirasi\TalepAkis\Hedef.Connections[OleDbConnection]"
+                      connectionManagerID="Package.ConnectionManagers[EIlacDB]"
+                      connectionManagerRefId="Package.ConnectionManagers[EIlacDB]"
+                      description="The OLE DB runtime connection used to access the database."
+                      name="OleDbConnection" />
+                  </connections>
+                  <inputs>
+                    <input
+                      refId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input]"
+                      errorOrTruncationOperation="Insert"
+                      errorRowDisposition="FailComponent"
+                      hasSideEffects="true"
+                      name="OLE DB Destination Input">
+                      <inputColumns>
+                        <inputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].Columns[TarihKey]"
+                          cachedDataType="i4"
+                          cachedName="TarihKey"
+                          externalMetadataColumnId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[TarihKey]"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[TarihKey]" />
+                        <inputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].Columns[IlacKey]"
+                          cachedDataType="i4"
+                          cachedName="IlacKey"
+                          externalMetadataColumnId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[IlacKey]"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[IlacKey]" />
+                        <inputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].Columns[BolgeKey]"
+                          cachedDataType="i4"
+                          cachedName="BolgeKey"
+                          externalMetadataColumnId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[BolgeKey]"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[BolgeKey]" />
+                        <inputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].Columns[TalepSayisi]"
+                          cachedDataType="i4"
+                          cachedName="TalepSayisi"
+                          externalMetadataColumnId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[TalepSayisi]"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[TalepSayisi]" />
+                        <inputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].Columns[KarsilanmayanSayisi]"
+                          cachedDataType="i4"
+                          cachedName="KarsilanmayanSayisi"
+                          externalMetadataColumnId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[KarsilanmayanSayisi]"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[KarsilanmayanSayisi]" />
+                      </inputColumns>
+                      <externalMetadataColumns
+                        isUsed="True">
+                        <externalMetadataColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[TarihKey]"
+                          dataType="i4"
+                          name="TarihKey" />
+                        <externalMetadataColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[IlacKey]"
+                          dataType="i4"
+                          name="IlacKey" />
+                        <externalMetadataColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[BolgeKey]"
+                          dataType="i4"
+                          name="BolgeKey" />
+                        <externalMetadataColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[TalepSayisi]"
+                          dataType="i4"
+                          name="TalepSayisi" />
+                        <externalMetadataColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input].ExternalColumns[KarsilanmayanSayisi]"
+                          dataType="i4"
+                          name="KarsilanmayanSayisi" />
+                      </externalMetadataColumns>
+                    </input>
+                  </inputs>
+                  <outputs>
+                    <output
+                      refId="Package\TalepSirasi\TalepAkis\Hedef.Outputs[OLE DB Destination Error Output]"
+                      exclusionGroup="1"
+                      isErrorOut="true"
+                      name="OLE DB Destination Error Output"
+                      synchronousInputId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input]">
+                      <outputColumns>
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]"
+                          dataType="i4"
+                          lineageId="Package\TalepSirasi\TalepAkis\Hedef.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]"
+                          name="ErrorCode"
+                          specialFlags="1" />
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Hedef.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]"
+                          dataType="i4"
+                          lineageId="Package\TalepSirasi\TalepAkis\Hedef.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]"
+                          name="ErrorColumn"
+                          specialFlags="2" />
+                      </outputColumns>
+                      <externalMetadataColumns />
+                    </output>
+                  </outputs>
+                </component>
+                <component
+                  refId="Package\TalepSirasi\TalepAkis\Kaynak"
+                  componentClassID="Microsoft.OLEDBSource"
+                  contactInfo="OLE DB Source;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;7"
+                  description="OLE DB Source"
+                  name="Kaynak"
+                  usesDispositions="true"
+                  version="7">
+                  <properties>
+                    <property
+                      dataType="System.Int32"
+                      description="The number of seconds before a command times out.  A value of 0 indicates an infinite time-out."
+                      name="CommandTimeout">0</property>
+                    <property
+                      dataType="System.String"
+                      description="Specifies the name of the database object used to open a rowset."
+                      name="OpenRowset"></property>
+                    <property
+                      dataType="System.String"
+                      description="Specifies the variable that contains the name of the database object used to open a rowset."
+                      name="OpenRowsetVariable"></property>
+                    <property
+                      dataType="System.String"
+                      description="The SQL command to be executed."
+                      name="SqlCommand"
+                      UITypeEditor="Microsoft.DataTransformationServices.Controls.ModalMultilineStringEditor">SELECT CONVERT(INT, FORMAT(CAST(t.TalepZamani AS DATE),'yyyyMMdd')) AS TarihKey,
+                     di.IlacKey, b.BolgeKey,
+                     COUNT(*) AS TalepSayisi,
+                     SUM(CASE WHEN t.Durum = 'KARSILANAMADI' THEN 1 ELSE 0 END) AS KarsilanmayanSayisi
+              FROM dbo.IlacTalep t
+              JOIN dw.DimIlac di ON di.IlacId = t.IlacId
+              JOIN dw.DimBolge b ON b.Il = t.Il AND b.Ilce = t.Ilce
+              GROUP BY CAST(t.TalepZamani AS DATE), di.IlacKey, b.BolgeKey</property>
+                    <property
+                      dataType="System.String"
+                      description="The variable that contains the SQL command to be executed."
+                      name="SqlCommandVariable"></property>
+                    <property
+                      dataType="System.Int32"
+                      description="Specifies the column code page to use when code page information is unavailable from the data source."
+                      name="DefaultCodePage">1254</property>
+                    <property
+                      dataType="System.Boolean"
+                      description="Forces the use of the DefaultCodePage property value when describing character data."
+                      name="AlwaysUseDefaultCodePage">false</property>
+                    <property
+                      dataType="System.Int32"
+                      description="Specifies the mode used to access the database."
+                      name="AccessMode"
+                      typeConverter="AccessMode">2</property>
+                    <property
+                      dataType="System.String"
+                      description="The mappings between the parameters in the SQL command and variables."
+                      name="ParameterMapping"></property>
+                  </properties>
+                  <connections>
+                    <connection
+                      refId="Package\TalepSirasi\TalepAkis\Kaynak.Connections[OleDbConnection]"
+                      connectionManagerID="Package.ConnectionManagers[EIlacDB]"
+                      connectionManagerRefId="Package.ConnectionManagers[EIlacDB]"
+                      description="The OLE DB runtime connection used to access the database."
+                      name="OleDbConnection" />
+                  </connections>
+                  <outputs>
+                    <output
+                      refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output]"
+                      name="OLE DB Source Output">
+                      <outputColumns>
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[TarihKey]"
+                          dataType="i4"
+                          errorOrTruncationOperation="Conversion"
+                          errorRowDisposition="FailComponent"
+                          externalMetadataColumnId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[TarihKey]"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[TarihKey]"
+                          name="TarihKey"
+                          truncationRowDisposition="FailComponent" />
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[IlacKey]"
+                          dataType="i4"
+                          errorOrTruncationOperation="Conversion"
+                          errorRowDisposition="FailComponent"
+                          externalMetadataColumnId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[IlacKey]"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[IlacKey]"
+                          name="IlacKey"
+                          truncationRowDisposition="FailComponent" />
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[BolgeKey]"
+                          dataType="i4"
+                          errorOrTruncationOperation="Conversion"
+                          errorRowDisposition="FailComponent"
+                          externalMetadataColumnId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[BolgeKey]"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[BolgeKey]"
+                          name="BolgeKey"
+                          truncationRowDisposition="FailComponent" />
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[TalepSayisi]"
+                          dataType="i4"
+                          errorOrTruncationOperation="Conversion"
+                          errorRowDisposition="FailComponent"
+                          externalMetadataColumnId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[TalepSayisi]"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[TalepSayisi]"
+                          name="TalepSayisi"
+                          truncationRowDisposition="FailComponent" />
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[KarsilanmayanSayisi]"
+                          dataType="i4"
+                          errorOrTruncationOperation="Conversion"
+                          errorRowDisposition="FailComponent"
+                          externalMetadataColumnId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[KarsilanmayanSayisi]"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].Columns[KarsilanmayanSayisi]"
+                          name="KarsilanmayanSayisi"
+                          truncationRowDisposition="FailComponent" />
+                      </outputColumns>
+                      <externalMetadataColumns
+                        isUsed="True">
+                        <externalMetadataColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[TarihKey]"
+                          dataType="i4"
+                          name="TarihKey" />
+                        <externalMetadataColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[IlacKey]"
+                          dataType="i4"
+                          name="IlacKey" />
+                        <externalMetadataColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[BolgeKey]"
+                          dataType="i4"
+                          name="BolgeKey" />
+                        <externalMetadataColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[TalepSayisi]"
+                          dataType="i4"
+                          name="TalepSayisi" />
+                        <externalMetadataColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output].ExternalColumns[KarsilanmayanSayisi]"
+                          dataType="i4"
+                          name="KarsilanmayanSayisi" />
+                      </externalMetadataColumns>
+                    </output>
+                    <output
+                      refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output]"
+                      isErrorOut="true"
+                      name="OLE DB Source Error Output">
+                      <outputColumns>
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[TarihKey]"
+                          dataType="i4"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[TarihKey]"
+                          name="TarihKey" />
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[IlacKey]"
+                          dataType="i4"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[IlacKey]"
+                          name="IlacKey" />
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[BolgeKey]"
+                          dataType="i4"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[BolgeKey]"
+                          name="BolgeKey" />
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[TalepSayisi]"
+                          dataType="i4"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[TalepSayisi]"
+                          name="TalepSayisi" />
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[KarsilanmayanSayisi]"
+                          dataType="i4"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[KarsilanmayanSayisi]"
+                          name="KarsilanmayanSayisi" />
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[ErrorCode]"
+                          dataType="i4"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[ErrorCode]"
+                          name="ErrorCode"
+                          specialFlags="1" />
+                        <outputColumn
+                          refId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]"
+                          dataType="i4"
+                          lineageId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]"
+                          name="ErrorColumn"
+                          specialFlags="2" />
+                      </outputColumns>
+                      <externalMetadataColumns />
+                    </output>
+                  </outputs>
+                </component>
+              </components>
+              <paths>
+                <path
+                  refId="Package\TalepSirasi\TalepAkis.Paths[OLE DB Source Output]"
+                  endId="Package\TalepSirasi\TalepAkis\Hedef.Inputs[OLE DB Destination Input]"
+                  name="OLE DB Source Output"
+                  startId="Package\TalepSirasi\TalepAkis\Kaynak.Outputs[OLE DB Source Output]" />
+              </paths>
+            </pipeline>
+          </DTS:ObjectData>
+        </DTS:Executable>
+      </DTS:Executables>
+      <DTS:PrecedenceConstraints>
+        <DTS:PrecedenceConstraint
+          DTS:refId="Package\TalepSirasi.PrecedenceConstraints[{39CCBD99-7C29-4F14-BA71-45AAD7BBEDB2\}]"
+          DTS:CreationName=""
+          DTS:DTSID="{39CCBD99-7C29-4F14-BA71-45AAD7BBEDB2}"
+          DTS:From="Package\TalepSirasi\TalepAkis"
+          DTS:LogicalAnd="True"
+          DTS:ObjectName="{39CCBD99-7C29-4F14-BA71-45AAD7BBEDB2}"
+          DTS:To="Package\TalepSirasi\FactTalepYukle" />
+        <DTS:PrecedenceConstraint
+          DTS:refId="Package\TalepSirasi.PrecedenceConstraints[{CD661E33-2FEC-4685-B1A9-85748AF34F91\}]"
+          DTS:CreationName=""
+          DTS:DTSID="{CD661E33-2FEC-4685-B1A9-85748AF34F91}"
+          DTS:From="Package\TalepSirasi\StagingTemizle"
+          DTS:LogicalAnd="True"
+          DTS:ObjectName="{CD661E33-2FEC-4685-B1A9-85748AF34F91}"
+          DTS:To="Package\TalepSirasi\TalepAkis" />
+      </DTS:PrecedenceConstraints>
+    </DTS:Executable>
+  </DTS:Executables>
+</DTS:Executable>

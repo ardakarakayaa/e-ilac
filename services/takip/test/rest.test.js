@@ -326,6 +326,16 @@ describe('KPI raporu', () => {
     assert.equal((await s.iste('POST', '/raporlar/kpi/yenile', { kullanici: ADMIN, govde: { gun: 400 } })).durum, 400)
     assert.equal((await s.iste('GET', '/raporlar/kpi/yenile', { kullanici: ADMIN })).durum, 405)
   })
+
+  test('GET /raporlar/olap: ADMIN ve DOKTOR görür, HASTA 403', async () => {
+    assert.equal((await s.iste('GET', '/raporlar/olap', { kullanici: AYSE })).durum, 403)
+    const r = await s.iste('GET', '/raporlar/olap', { kullanici: DR_CAN })
+    assert.equal(r.durum, 200)
+    assert.equal(r.govde.kup, 'EIlac')
+    assert.equal(r.govde.yillik[0].yil, 2026)
+    assert.deepEqual(depo.cagrilar.at(-1), { islem: 'olap' })
+    assert.equal((await s.iste('GET', '/raporlar/olap', { kullanici: ADMIN })).durum, 200)
+  })
 })
 
 describe('Takip servisi hata eşleme', () => {

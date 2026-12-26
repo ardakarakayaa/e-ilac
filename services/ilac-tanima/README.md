@@ -16,7 +16,7 @@ Sahip: (atanmadı). Protokol: HTTP/JSON. Gateway yolu: `/api/ilac-tanima/**` (za
 - Kaynak önceliği: `dbo.ProspektusBelge` (ADMIN'in TİTCK KÜB/KT sisteminden yüklediği **resmi Kullanma Talimatı / KÜB metni**) > `dbo.Prospektus` (kayıtlı özet alanları). İkisi de yoksa `PROSPEKTUS_YOK` (özet uydurulmaz).
 - Model yalnız bu metni özetler; metinde olmayan bilgi, doz önerisi veya yorum eklemesi yasaktır. Çıktı JSON olarak ayrıştırılır, alanlar tür/uzunluk denetiminden geçer; **sesli metin modelden değil**, doğrulanmış alanlardan sabit kalıpla üretilir ve her zaman "tıbbi tavsiye değildir; dozu doktorunuz belirler" uyarısıyla biter.
 - Özet, kaynak metnin SHA-256'sı + model ile önbelleğe alınır (`dbo.ProspektusOzet`); belge değişince yeniden üretilir. `?yenile=true` yalnız ADMIN.
-- AI kapalıysa (`ANTHROPIC_API_KEY` boş) veya hata/zaman aşımı olursa: barkod/karekod tanıma çalışmaya devam eder, fotoğraftan tanıma `AI_KAPALI` (503) döner, özet kayıtlı prospektüs alanlarından verilir (`uretim.yontem = KURAL`).
+- AI kapalıysa (`GEMINI_API_KEY` ve `ANTHROPIC_API_KEY` boş) veya hata/zaman aşımı olursa: barkod/karekod tanıma çalışmaya devam eder, fotoğraftan tanıma `AI_KAPALI` (503) döner, özet kayıtlı prospektüs alanlarından verilir (`uretim.yontem = KURAL`).
 - Fotoğraflar saklanmaz; yalnız tanıma denetim kaydı (`dbo.IlacTanimaLog`: kim, yöntem, okunan değer, bulunan ilaç) tutulur. Fotoğraf en çok 5 MB, JPEG/PNG/WEBP/GIF, içerik imzası türle uyuşmalıdır.
 
 ## Uçlar
@@ -36,8 +36,9 @@ Sahip: (atanmadı). Protokol: HTTP/JSON. Gateway yolu: `/api/ilac-tanima/**` (za
 | Değişken | Varsayılan | Not |
 |---|---|---|
 | `ILAC_TANIMA_PORT` | 4007 | |
-| `ANTHROPIC_API_KEY` | (boş) | Boşsa AI kapalı. Repoya yazmayın, yalnız `.env` |
-| `ILAC_TANIMA_AI_MODEL` | `claude-haiku-5-5` | Görsel destekli bir Claude modeli |
+| `GEMINI_API_KEY` | (boş) | Ücretsiz AI Studio anahtarı. Doluysa Gemini kullanılır. Repoya yazmayın, yalnız `.env` |
+| `ANTHROPIC_API_KEY` | (boş) | Gemini yoksa Claude yedek. Repoya yazmayın, yalnız `.env` |
+| `ILAC_TANIMA_AI_MODEL` | `gemini-3.5-flash-lite` | Gemini için hızlı Flash modeli. Claude kullanılıyorsa görsel destekli bir Claude modeli |
 | `ILAC_TANIMA_AI_ZAMAN_ASIMI_MS` | 25000 | Gateway zaman aşımı (30000) bundan büyük olmalı |
 
 ## Çalıştırma ve test

@@ -37,7 +37,8 @@ async function istek(yontem, yol, govde) {
     hata.durum = yanit.status
     hata.kod = govdeHata?.kod
     hata.mesaj = govdeHata?.mesaj || govdeHata?.message
-    if (yanit.status === 401 && yol !== '/api/auth/giris' && token) oturumuDusur()
+    const acikAuth = ['/api/auth/giris', '/api/auth/kayit', '/api/auth/sifre-unuttum', '/api/auth/sifre-sifirla']
+    if (yanit.status === 401 && !acikAuth.includes(yol) && token) oturumuDusur()
     throw hata
   }
   if (yanit.status === 204) return null
@@ -61,8 +62,7 @@ export function bugunYerel() {
 }
 
 // ---------- Oturum ----------
-export async function girisYap(eposta, sifre) {
-  const c = await apiPost('/api/auth/giris', { eposta, sifre })
+function oturumuYaz(c) {
   localStorage.setItem(TOKEN, c.token)
   const kullanici = { kullaniciId: c.kullaniciId, ad: c.ad, rol: c.rol }
   localStorage.setItem(KULLANICI, JSON.stringify(kullanici))
@@ -70,6 +70,15 @@ export async function girisYap(eposta, sifre) {
   hastalarOnbellek = null
   return c
 }
+export async function girisYap(eposta, sifre) {
+  return oturumuYaz(await apiPost('/api/auth/giris', { eposta, sifre }))
+}
+export async function kayitOl(govde) {
+  return oturumuYaz(await apiPost('/api/auth/kayit', govde))
+}
+export const kullaniciEkle = (govde) => apiPost('/api/auth/kullanicilar', govde)
+export const sifreUnuttum = (eposta) => apiPost('/api/auth/sifre-unuttum', { eposta })
+export const sifreSifirla = (govde) => apiPost('/api/auth/sifre-sifirla', govde)
 export function cikisYap() {
   localStorage.removeItem(TOKEN)
   localStorage.removeItem(KULLANICI)

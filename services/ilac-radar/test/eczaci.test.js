@@ -3,7 +3,7 @@
 // eczaci@eilac.local (6) ECZ-45-001'de aktif, ECZ-45-002'de pasif; eczaci2@eilac.local (7) ECZ-45-001'de aktif.
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
-import { AYSE, DOKTOR, ECZACI1, ECZACI2, ELIF, GLIFOR, GLUKOFEN, PAROL, etiket, kimlikBasligi, soapCagir, sunucuBaslat } from './yardimci.js'
+import { ADMIN, AYSE, DOKTOR, ECZACI1, ECZACI2, ELIF, GLIFOR, GLUKOFEN, PAROL, etiket, kimlikBasligi, soapCagir, sunucuBaslat } from './yardimci.js'
 
 const DELIX = '8699540090019' // ECZ-45-001'de 4, ECZ-45-002'de 2 adet (data/stoklar.json)
 
@@ -313,6 +313,47 @@ describe('Eczaci stok guncelleme', () => {
     assert.equal(etiket(yanit.xml, 'adet'), '2')
     const oku = await soapCagir(s.taban, 'EczaneStokOku', { barkod: GLIFOR }, ECZACI1, 'ECZACI')
     assert.equal(etiket(oku.xml, 'adet'), '2')
+  })
+})
+
+describe('ADMIN eczane ve stok', () => {
+  let s
+  beforeEach(async () => { s = await sunucuBaslat() })
+  afterEach(() => s.kapat())
+
+  const cagir = async (metot, yol, kimlik, rol, govde) => {
+    const yanit = await fetch(`${s.taban}${yol}`, {
+      method: metot,
+      headers: { ...kimlikBasligi(kimlik, rol), ...(govde ? { 'Content-Type': 'application/json' } : {}) },
+      body: govde ? JSON.stringify(govde) : undefined,
+    })
+    return { durum: yanit.status, govde: await yanit.json() }
+  }
+
+  it('ADMIN eczane ekler, secer ve stok yazar; hasta ekleyemez', async () => {
+    const hasta = await cagir('POST', '/eczaneler', AYSE, 'HASTA', { ad: 'Deneme Eczanesi', il: 'Manisa', ilce: 'Şehzadeler' })
+    assert.equal(hasta.durum, 403)
+    const ekle = await cagir('POST', '/eczaneler', ADMIN, 'ADMIN', { ad: 'Deneme Eczanesi', il: 'Manisa', ilce: 'Şehzadeler' })
+    assert.equal(ekle.durum, 201)
+    assert.match(ekle.govde.eczaneKodu, /^ECZ-45-\d{3}$/)
+    const liste = await cagir('GET', '/eczaneler?il=Manisa', ADMIN, 'ADMIN')
+    assert.equal(liste.durum, 200)
+    assert.equal(liste.govde.eczaneler.some((e) => e.eczaneKodu === ekle.govde.eczaneKodu), true)
+    const eczaciListe = await cagir('GET', '/eczaneler', ECZACI1, 'ECZACI')
+    assert.equal(eczaciListe.durum, 200)
+    assert.deepEqual(eczaciListe.govde.eczaneler.map((e) => e.eczaneKodu), ['ECZ-45-001'])
+    const kodsuzAdmin = await cagir('GET', '/eczane/ayirtmalar', ADMIN, 'ADMIN')
+    assert.equal(kodsuzAdmin.durum, 400)
+    const adminKuyruk = await cagir('GET', '/eczane/ayirtmalar?eczaneKodu=ECZ-45-001', ADMIN, 'ADMIN')
+    assert.equal(adminKuyruk.durum, 200)
+    assert.equal(Array.isArray(adminKuyruk.govde.ayirtmalar), true)
+    const kodsuz = await cagir('POST', '/eczane/stok', ADMIN, 'ADMIN', { barkod: PAROL, adet: 7 })
+    assert.equal(kodsuz.durum, 400)
+    const yaz = await cagir('POST', '/eczane/stok', ADMIN, 'ADMIN', { barkod: PAROL, adet: 7, eczaneKodu: ekle.govde.eczaneKodu })
+    assert.equal(yaz.durum, 200)
+    assert.deepEqual(yaz.govde, { eczaneKodu: ekle.govde.eczaneKodu, barkod: PAROL, adet: 7 })
+    const oku = await cagir('GET', `/eczane/stok?barkod=${PAROL}&eczaneKodu=${ekle.govde.eczaneKodu}`, ADMIN, 'ADMIN')
+    assert.equal(oku.govde.adet, 7)
   })
 })
 

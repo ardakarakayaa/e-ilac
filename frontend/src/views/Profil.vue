@@ -2,29 +2,43 @@
 import { ref, onMounted } from 'vue'
 import Kart from '../components/Kart.vue'
 import Buton from '../components/Buton.vue'
-import { girisYap, cikisYap, aktifKullanici, apiGet, seciliHastaId, hastaSec } from '../api/istemci'
+import { girisYap, kayitOl, sifreUnuttum, sifreSifirla, cikisYap, aktifKullanici, apiGet, seciliHastaId, hastaSec } from '../api/istemci'
 
 const kullanici = ref(aktifKullanici())
+const mod = ref('giris') // giris | kayit | unuttum | sifirla
 const eposta = ref('')
 const sifre = ref('')
+const sifreTekrar = ref('')
+const ad = ref('')
+const soyad = ref('')
+const dogumTarihi = ref('')
+const telefon = ref('')
+const kod = ref('')
+const yerelKod = ref('')
 const hata = ref('')
+const bilgi = ref('')
 const yukleniyor = ref(false)
 const hastalar = ref([])
 const hasta = ref(seciliHastaId())
 const hastaYukleniyor = ref(false)
 const hastaHata = ref('')
 
-// GET /api/auth/hastalar: kullanıcının erişebildiği hastalar (hastaId ≠ kullaniciId olabilir)
 async function hastalariGetir() {
   hastaYukleniyor.value = true
   hastaHata.value = ''
   try {
     const y = await apiGet('/api/auth/hastalar')
-    hastalar.value = (Array.isArray(y) ? y : y?.hastalar ?? []).map((h) => ({
-      id: String(h.hastaId ?? h.HastaId),
-      ad: h.adSoyad ?? h.AdSoyad ?? [h.ad ?? h.Ad, h.soyad ?? h.Soyad].filter(Boolean).join(' '),
-    }))
+    hastalar.value = (Array.isArray(y) ? y : y?.hastalar ?? []).map((h) => {
+      const ad = h.adSoyad ?? h.AdSoyad ?? [h.ad ?? h.Ad, h.soyad ?? h.Soyad].filter(Boolean).join(' ')
+      const iliski = h.iliski ?? h.Iliski
+      return {
+        id: String(h.hastaId ?? h.HastaId),
+        ad: iliski === 'KENDISI' ? `Kendim · ${ad}` : ad,
+        iliski,
+      }
+    })
     if (!hasta.value && hastalar.value.length === 1) secimDegisti(hastalar.value[0].id)
+    else if (!hasta.value && kullanici.value?.rol === 'YAKIN' && hastalar.value[0]) secimDegisti(hastalar.value[0].id)
   } catch (e) {
     hastalar.value = []
     hastaHata.value = e.mesaj || 'Hasta listesi alınamadı. Gateway ve kimlik servisi açık mı?'
@@ -33,8 +47,17 @@ async function hastalariGetir() {
   }
 }
 
+function modaGec(yeni) {
+  mod.value = yeni
+  hata.value = ''
+  bilgi.value = ''
+  sifre.value = ''
+  sifreTekrar.value = ''
+}
+
 async function gonder() {
   hata.value = ''
+  bilgi.value = ''
   yukleniyor.value = true
   try {
     await girisYap(eposta.value, sifre.value)
@@ -42,7 +65,75 @@ async function gonder() {
     sifre.value = ''
     await hastalariGetir()
   } catch (e) {
-    hata.value = e.durum === 401 ? 'E-posta veya şifre hatalı.' : 'Sunucuya bağlanılamadı. Gateway açık mı?'
+    hata.value = e.durum === 401 ? 'E-posta veya şifre hatalı.' : (e.mesaj || 'Sunucuya bağlanılamadı. Gateway açık mı?')
+  } finally {
+    yukleniyor.value = false
+  }
+}
+
+async function kayitGonder() {
+  hata.value = ''
+  if (sifre.value !== sifreTekrar.value) {
+    hata.value = 'Şifreler eşleşmiyor.'
+    return
+  }
+  yukleniyor.value = true
+  try {
+    await kayitOl({
+      ad: ad.value.trim(),
+      soyad: soyad.value.trim(),
+      eposta: eposta.value.trim(),
+      sifre: sifre.value,
+      dogumTarihi: dogumTarihi.value,
+      ...(telefon.value.trim() ? { telefon: telefon.value.trim() } : {}),
+    })
+    kullanici.value = aktifKullanici()
+    sifre.value = ''
+    await hastalariGetir()
+  } catch (e) {
+    hata.value = e.durum === 409 ? 'Bu e-posta ile kayıtlı bir hesap var.' : (e.mesaj || 'Kayıt yapılamadı.')
+  } finally {
+    yukleniyor.value = false
+  }
+}
+
+async function unuttumGonder() {
+  hata.value = ''
+  bilgi.value = ''
+  yerelKod.value = ''
+  yukleniyor.value = true
+  try {
+    const c = await sifreUnuttum(eposta.value.trim())
+    bilgi.value = c.mesaj || 'Sıfırlama kodu oluşturuldu.'
+    if (c.kod) {
+      yerelKod.value = c.kod
+      kod.value = c.kod
+    }
+    mod.value = 'sifirla'
+  } catch (e) {
+    hata.value = e.mesaj || 'Sıfırlama isteği gönderilemedi.'
+  } finally {
+    yukleniyor.value = false
+  }
+}
+
+async function sifirlaGonder() {
+  hata.value = ''
+  if (sifre.value !== sifreTekrar.value) {
+    hata.value = 'Şifreler eşleşmiyor.'
+    return
+  }
+  yukleniyor.value = true
+  try {
+    const c = await sifreSifirla({ eposta: eposta.value.trim(), kod: kod.value.trim(), yeniSifre: sifre.value })
+    bilgi.value = c.mesaj || 'Şifren güncellendi.'
+    mod.value = 'giris'
+    sifre.value = ''
+    sifreTekrar.value = ''
+    kod.value = ''
+    yerelKod.value = ''
+  } catch (e) {
+    hata.value = e.mesaj || 'Şifre sıfırlanamadı.'
   } finally {
     yukleniyor.value = false
   }
@@ -58,22 +149,78 @@ function cikis() {
   kullanici.value = null
   hastalar.value = []
   hasta.value = ''
+  modaGec('giris')
 }
 
 onMounted(() => kullanici.value && hastalariGetir())
 </script>
 
 <template>
-  <Kart v-if="!kullanici" baslik="Giriş yap" alt-baslik="e-İlaç hesabınla giriş yap">
+  <div class="space-y-4">
+  <Kart v-if="!kullanici && mod === 'giris'" baslik="Giriş yap" alt-baslik="e-İlaç hesabınla giriş yap">
     <form class="space-y-3" @submit.prevent="gonder">
       <input v-model="eposta" type="email" required autocomplete="username" placeholder="E-posta"
         class="w-full rounded-xl border border-cizgi px-4 py-3 outline-none focus:border-ana" />
       <input v-model="sifre" type="password" required autocomplete="current-password" placeholder="Şifre"
         class="w-full rounded-xl border border-cizgi px-4 py-3 outline-none focus:border-ana" />
       <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
+      <p v-if="bilgi" class="text-sm text-ana-koyu">{{ bilgi }}</p>
       <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Giriş yapılıyor…' : 'Giriş yap' }}</Buton>
     </form>
+    <div class="mt-3 flex flex-wrap justify-between gap-2 text-sm">
+      <button type="button" class="text-ana" @click="modaGec('kayit')">Üye ol</button>
+      <button type="button" class="text-ana" @click="modaGec('unuttum')">Şifremi unuttum</button>
+    </div>
     <p class="mt-3 text-xs text-soluk">Demo: ayse@ · mehmet@ · dr.can@ · admin@ · eczaci@ — şifre Demo123!</p>
+  </Kart>
+
+  <Kart v-else-if="!kullanici && mod === 'kayit'" baslik="Üye ol" alt-baslik="Yeni hasta hesabı">
+    <form class="space-y-3" @submit.prevent="kayitGonder">
+      <div class="grid grid-cols-2 gap-2">
+        <input v-model="ad" required maxlength="60" placeholder="Ad" class="rounded-xl border border-cizgi px-3 py-3" />
+        <input v-model="soyad" required maxlength="60" placeholder="Soyad" class="rounded-xl border border-cizgi px-3 py-3" />
+      </div>
+      <input v-model="eposta" type="email" required autocomplete="username" placeholder="E-posta"
+        class="w-full rounded-xl border border-cizgi px-4 py-3" />
+      <input v-model="dogumTarihi" type="date" required class="w-full rounded-xl border border-cizgi px-4 py-3" />
+      <input v-model="telefon" inputmode="tel" placeholder="Telefon (isteğe bağlı)" class="w-full rounded-xl border border-cizgi px-4 py-3" />
+      <input v-model="sifre" type="password" required minlength="8" autocomplete="new-password" placeholder="Şifre (en az 8 karakter)"
+        class="w-full rounded-xl border border-cizgi px-4 py-3" />
+      <input v-model="sifreTekrar" type="password" required minlength="8" autocomplete="new-password" placeholder="Şifre tekrar"
+        class="w-full rounded-xl border border-cizgi px-4 py-3" />
+      <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
+      <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Kaydediliyor…' : 'Hesap oluştur' }}</Buton>
+    </form>
+    <button type="button" class="mt-3 text-sm text-ana" @click="modaGec('giris')">Girişe dön</button>
+  </Kart>
+
+  <Kart v-else-if="!kullanici && mod === 'unuttum'" baslik="Şifremi unuttum" alt-baslik="Kayıtlı e-posta adresini yaz">
+    <form class="space-y-3" @submit.prevent="unuttumGonder">
+      <input v-model="eposta" type="email" required autocomplete="username" placeholder="E-posta"
+        class="w-full rounded-xl border border-cizgi px-4 py-3" />
+      <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
+      <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Gönderiliyor…' : 'Sıfırlama kodu al' }}</Buton>
+    </form>
+    <button type="button" class="mt-3 text-sm text-ana" @click="modaGec('giris')">Girişe dön</button>
+  </Kart>
+
+  <Kart v-else-if="!kullanici && mod === 'sifirla'" baslik="Şifre sıfırla" alt-baslik="6 haneli kod ve yeni şifre">
+    <p v-if="yerelKod" class="mb-3 rounded-xl bg-ana-acik px-3 py-2 text-sm">
+      E-posta gönderimi bu ortamda kapalı. Sıfırlama kodun: <strong>{{ yerelKod }}</strong>
+    </p>
+    <form class="space-y-3" @submit.prevent="sifirlaGonder">
+      <input v-model="eposta" type="email" required placeholder="E-posta" class="w-full rounded-xl border border-cizgi px-4 py-3" />
+      <input v-model="kod" inputmode="numeric" required maxlength="6" placeholder="Sıfırlama kodu"
+        class="w-full rounded-xl border border-cizgi px-4 py-3" />
+      <input v-model="sifre" type="password" required minlength="8" autocomplete="new-password" placeholder="Yeni şifre"
+        class="w-full rounded-xl border border-cizgi px-4 py-3" />
+      <input v-model="sifreTekrar" type="password" required minlength="8" autocomplete="new-password" placeholder="Yeni şifre tekrar"
+        class="w-full rounded-xl border border-cizgi px-4 py-3" />
+      <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
+      <p v-if="bilgi" class="text-sm text-ana-koyu">{{ bilgi }}</p>
+      <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Kaydediliyor…' : 'Şifreyi güncelle' }}</Buton>
+    </form>
+    <button type="button" class="mt-3 text-sm text-ana" @click="modaGec('giris')">Girişe dön</button>
   </Kart>
 
   <template v-else>
@@ -81,7 +228,7 @@ onMounted(() => kullanici.value && hastalariGetir())
       <Buton tur="ikincil" tam-genislik @click="cikis">Çıkış yap</Buton>
     </Kart>
 
-    <Kart baslik="Takip edilen hasta" alt-baslik="Takvim, takip, ölçüm ve rapor bu hastaya göre gelir">
+    <Kart baslik="Takip edilen hasta" alt-baslik="Kendinizi veya yakını olduğunuz hastayı seçin. Takvim, takip, ölçüm, rapor ve ilaç işlemleri buna göre gelir">
       <p v-if="hastaYukleniyor" class="text-sm text-soluk">Hasta listesi yükleniyor…</p>
       <select v-else-if="hastalar.length" :value="hasta" @change="secimDegisti($event.target.value)"
         class="w-full rounded-xl border border-cizgi bg-yuzey px-4 py-3">
@@ -91,4 +238,5 @@ onMounted(() => kullanici.value && hastalariGetir())
       <p v-else class="text-sm text-soluk">{{ hastaHata || (kullanici.rol === 'ECZACI' ? 'Eczacı hesabında hasta takibi yok. Ayırtma kuyruğu İlaç sekmesinde.' : 'Takip edilen hasta yok.') }}</p>
     </Kart>
   </template>
+  </div>
 </template>

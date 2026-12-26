@@ -287,6 +287,12 @@ export function takipIsleriOlustur(depo) {
       return depo.kpiYenile({ gun })
     },
 
+    // GET /raporlar/olap - SSAS çok boyutlu küp; ADMIN ve DOKTOR
+    async olap({ kullanici }) {
+      if (!['ADMIN', 'DOKTOR'].includes(kullanici.rol)) throw new TakipHatasi('YETKI_YOK', 'OLAP küpü yalnız ADMIN ve DOKTOR rolüne açıktır.')
+      return depo.olap()
+    },
+
     async bildirimUret({ kullanici }) {
       if (kullanici.rol !== 'ADMIN') throw new TakipHatasi('YETKI_YOK', 'Bu işlem yalnız ADMIN rolüne açıktır.')
       return depo.bildirimUret()

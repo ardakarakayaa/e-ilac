@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
-import { GLIFOR, GLUKOFEN, PAROL, soapCagir, sunucuBaslat } from './yardimci.js'
+import { ADMIN, AYSE, ECZACI1, GLIFOR, GLUKOFEN, PAROL, kimlikBasligi, soapCagir, sunucuBaslat } from './yardimci.js'
 import { sahteDepoOlustur } from './sahte-depo.js'
 import { yerelKaynak } from '../src/veri/stokKaynagi.js'
 
@@ -9,10 +9,11 @@ describe('Karsilanamayan talep ve talep haritasi', () => {
   beforeEach(async () => { s = await sunucuBaslat() })
   afterEach(() => s.kapat())
 
-  const getir = async (yol) => {
-    const yanit = await fetch(`${s.taban}${yol}`)
+  const getir = async (yol, kimlik = null, rol) => {
+    const yanit = await fetch(`${s.taban}${yol}`, { headers: kimlikBasligi(kimlik, rol) })
     return { durum: yanit.status, govde: await yanit.json() }
   }
+  const harita = (yol, kimlik = ADMIN, rol = 'ADMIN') => getir(yol, kimlik, rol)
 
   it('stok yoksa ve ilce verilmisse talep kaydedilir, yanit etkilenmez', async () => {
     // Glifor Istanbul'daki tek eczanede (ECZ-34-001) stokta degil
@@ -44,21 +45,32 @@ describe('Karsilanamayan talep ve talep haritasi', () => {
     await getir(`/stok?barkod=${GLIFOR}&il=Istanbul&ilce=Kadikoy`)
     await getir(`/stok?barkod=${GLIFOR}&il=istanbul&ilce=kadikoy`)
     await getir(`/stok?barkod=${PAROL}&il=Izmir&ilce=Karsiyaka`)
-    const istanbul = await getir('/talep-haritasi?il=Istanbul')
+    const istanbul = await harita('/talep-haritasi?il=Istanbul')
     assert.equal(istanbul.durum, 200)
     assert.equal(istanbul.govde.talepler.length, 1)
     assert.deepEqual(
       [istanbul.govde.talepler[0].il, istanbul.govde.talepler[0].ilce, istanbul.govde.talepler[0].ilacAd, istanbul.govde.talepler[0].karsilanmayanSayisi],
       ['İstanbul', 'Kadıköy', 'Glifor 1000 mg', 2],
     )
-    assert.equal((await getir('/talep-haritasi')).govde.talepler.length, 2) // il yok: tum iller
-    assert.equal((await getir('/talep-haritasi?il=Izmir&ilce=Bornova')).govde.talepler.length, 0)
+    assert.equal((await harita('/talep-haritasi')).govde.talepler.length, 2) // il yok: tum iller
+    assert.equal((await harita('/talep-haritasi?il=Izmir&ilce=Bornova')).govde.talepler.length, 0)
+  })
+
+  it('talep haritasi kimlik ister; hasta 403, eczaci yalniz kendi il/ilcesini gorur', async () => {
+    await getir(`/stok?barkod=${GLIFOR}&il=Istanbul&ilce=Kadikoy`)
+    await getir(`/stok?barkod=${PAROL}&il=Manisa&ilce=Sehzadeler`)
+    assert.equal((await getir('/talep-haritasi?il=Istanbul')).durum, 401)
+    assert.equal((await harita('/talep-haritasi?il=Istanbul', AYSE, 'HASTA')).durum, 403)
+    const eczaci = await harita('/talep-haritasi', ECZACI1, 'ECZACI')
+    assert.equal(eczaci.durum, 200)
+    assert.equal(eczaci.govde.talepler.every((t) => t.il === 'Manisa' && t.ilce === 'Şehzadeler'), true)
+    assert.equal(eczaci.govde.talepler.some((t) => t.il === 'İstanbul'), false)
   })
 
   it('talep haritasi satirina ilcenin eczane konumlarindan merkez konumu eklenir; eczanesiz ilcede alan yoktur', async () => {
     await getir(`/stok?barkod=${GLIFOR}&il=Istanbul&ilce=Kadikoy`)
     await getir(`/stok?barkod=${GLIFOR}&il=Istanbul&ilce=Besiktas`) // katalogda Besiktas eczanesi yok
-    const { govde } = await getir('/talep-haritasi?il=Istanbul')
+    const { govde } = await harita('/talep-haritasi?il=Istanbul')
     const kadikoy = govde.talepler.find((t) => t.ilce === 'Kadıköy')
     assert.deepEqual([kadikoy.merkezEnlem, kadikoy.merkezBoylam], [40.9869, 29.0256])
     const besiktas = govde.talepler.find((t) => t.ilce === 'Besiktas')
@@ -67,7 +79,7 @@ describe('Karsilanamayan talep ve talep haritasi', () => {
   })
 
   it('gecersiz il (cok uzun) ve ilce 400 doner', async () => {
-    assert.equal((await getir(`/talep-haritasi?il=${'a'.repeat(41)}`)).durum, 400)
+    assert.equal((await harita(`/talep-haritasi?il=${'a'.repeat(41)}`)).durum, 400)
     assert.equal((await getir(`/stok?barkod=${GLIFOR}&il=Istanbul&ilce=${'a'.repeat(61)}`)).durum, 400)
   })
 })

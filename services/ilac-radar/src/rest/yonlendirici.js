@@ -63,9 +63,9 @@ function rotalar(radar) {
     {
       // Yalniz REST: on yuzun okudugu harita (dbo.vw_KarsilanmayanTalepHaritasi); SOAP kontratinda yok.
       desen: /^\/talep-haritasi$/,
-      GET: async ({ sorgu }) => ({
+      GET: async ({ sorgu, kimlik }) => ({
         durum: 200,
-        govde: await radar.talepHaritasi({ il: sorgu.get('il') ?? undefined, ilce: sorgu.get('ilce') ?? undefined }),
+        govde: await radar.talepHaritasi({ il: sorgu.get('il') ?? undefined, ilce: sorgu.get('ilce') ?? undefined }, kimlik),
       }),
     },
     {
@@ -121,7 +121,21 @@ function rotalar(radar) {
     // Eczaci tarafi: X-Kullanici-Rol = ECZACI ve ayirtmanin eczanesinde aktif calisan olmak gerekir.
     {
       desen: /^\/eczane\/ayirtmalar$/,
-      GET: async ({ kimlik }) => ({ durum: 200, govde: await radar.eczaneAyirtmalari(kimlik) }),
+      GET: async ({ sorgu, kimlik }) => ({
+        durum: 200,
+        govde: await radar.eczaneAyirtmalari(kimlik, sorgu.get('eczaneKodu') ?? undefined),
+      }),
+    },
+    {
+      desen: /^\/eczaneler$/,
+      GET: async ({ sorgu, kimlik }) => ({
+        durum: 200,
+        govde: await radar.eczaneListesi({ il: sorgu.get('il') ?? undefined }, kimlik),
+      }),
+      POST: async ({ govdeMetni, kimlik }) => {
+        const govde = jsonGovde(govdeMetni)
+        return { durum: 201, govde: await radar.eczaneEkle(govde, kimlik) }
+      },
     },
     {
       desen: /^\/eczane\/stok$/,

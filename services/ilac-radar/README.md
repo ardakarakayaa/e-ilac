@@ -89,13 +89,13 @@ Tek tek: `node src/kayit/index.js`, `ECZANE_KODU=ECZ-34-001 ECZANE_PORT=4101 ECZ
 | `POST /eczane/stok` | EczaneStokGuncelle (REST, JSON: `barkod`, `adet`; istege bagli `eczaneKodu`). **Kimlik + ECZACI rolu** |
 | `GET /muadil?barkod=&il=[&enlem=&boylam=]` | MuadilOner (REST) |
 | `GET /ayirtmalar[?hastaId=]` | Hastanin son 30 gundeki ayirtmalari, en yeni ustte (yalniz REST). `ilacAd` ve `eczaneAd` doner. Suresi dolanlar bu istekte `SURESI_DOLDU` yapilir. **Kimlik ister** |
-| `GET /talep-haritasi[?il=&ilce=]` | Karsilanmayan talep listesi (yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi`). Il/ilce eczane ortalamasi `merkezEnlem`/`merkezBoylam` |
+| `GET /talep-haritasi[?il=&ilce=]` | Karsilanmayan talep listesi (yalniz REST; `dbo.vw_KarsilanmayanTalepHaritasi`). **Kimlik + ADMIN veya ECZACI**. Eczaci yalniz kendi eczane il/ilcesini gorur. Il/ilce eczane ortalamasi `merkezEnlem`/`merkezBoylam` |
 
 Gateway uzerinden: `/api/ilacradar/<uc>` (ornek `/api/ilacradar/stok`). `wsdl` ve `saglik` disindaki uclar gateway'de JWT ister.
 
 ## Kimlik ve yetki
 
-Ayirt, AyirtmaDurum ve AyirtmaIptal (REST ve SOAP) hasta adina, AyirtmaOnayla/AyirtmaReddet/AyirtmaTeslimEt/EczaneAyirtmalari eczane adina islemdir ve **kimlik ister**; diger uclar (`/stok`, `/muadil`, `/talep-haritasi`, `/wsdl`, `/saglik`) istemez.
+Ayirt, AyirtmaDurum ve AyirtmaIptal (REST ve SOAP) hasta adina, AyirtmaOnayla/AyirtmaReddet/AyirtmaTeslimEt/EczaneAyirtmalari eczane adina islemdir ve **kimlik ister**. `/talep-haritasi` da kimlik ister ve yalniz `ADMIN`/`ECZACI` icindir. Diger uclar (`/stok`, `/muadil`, `/wsdl`, `/saglik`) istemez.
 
 - Kullanici, gateway'in JWT'den ekledigi `X-Kullanici-Id` basligindan okunur (`dbo.Kullanici.KullaniciId`). Baslik yoksa veya pozitif tam sayi degilse `401 KIMLIK_YOK` (SOAP'ta `soap:Fault`). `X-Kullanici-Rol` hasta islemlerinde kullanilmaz; eczaci islemlerinde `ECZACI` olmasi beklenir (asagida).
 - `hastaId` verilmezse islem kullanicinin kendi hastasi (`dbo.Hasta.KullaniciId`) adina yapilir; kullanici hasta degilse `400 GECERSIZ_ISTEK`.

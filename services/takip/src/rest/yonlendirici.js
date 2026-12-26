@@ -66,6 +66,10 @@ function rotalar(takip) {
       POST: async ({ kullanici, govdeMetni }) => ({ durum: 200, govde: await takip.kpiYenile({ kullanici, govde: jsonGovde(govdeMetni) }) }),
     },
     {
+      desen: /^\/raporlar\/olap$/,
+      GET: async ({ kullanici }) => ({ durum: 200, govde: await takip.olap({ kullanici }) }),
+    },
+    {
       desen: /^\/recete\/([^/]+)\/kontrol$/,
       PUT: async ({ kullanici, p, govdeMetni }) => ({
         durum: 200,

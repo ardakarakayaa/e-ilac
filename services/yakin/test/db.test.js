@@ -23,6 +23,7 @@ describe('YakinServisi + EIlacDB', { skip: atla }, () => {
   test('Mehmet (3) annesi Ayşe’yi görür; durum ve matris okunur', async () => {
     const { hastalar } = await isler.hastalarim({ kullanici: { id: 3, rol: 'YAKIN' } })
     assert.ok(hastalar.some((h) => h.hastaId === 1 && h.taraf === 'YAKIN'))
+    assert.ok(hastalar.some((h) => h.taraf === 'HASTA' && h.adSoyad === 'Mehmet Yılmaz'))
     const d = await isler.durum({ kullanici: { id: 3, rol: 'YAKIN' }, hastaId: '1', sorgu: new URLSearchParams() })
     assert.match(d.bugun, /^\d{4}-\d{2}-\d{2}$/)
     const m = await isler.yakinlar({ kullanici: { id: 2, rol: 'HASTA' }, hastaId: '1' })

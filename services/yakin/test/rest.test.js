@@ -37,9 +37,10 @@ describe('Yakın servisi', () => {
   test('hastalarim: Mehmet annesi Ayşe’yi bugünkü içti/içmedi özetiyle görür', async () => {
     const r = await s.iste('GET', '/hastalarim', { kullanici: MEHMET })
     assert.equal(r.durum, 200)
-    assert.equal(r.govde.hastalar.length, 1)
-    const h = r.govde.hastalar[0]
-    assert.equal(h.adSoyad, 'Ayşe Yılmaz')
+    assert.equal(r.govde.hastalar.length, 2)
+    assert.equal(r.govde.hastalar[0].adSoyad, 'Mehmet Yılmaz')
+    assert.equal(r.govde.hastalar[0].taraf, 'HASTA')
+    const h = r.govde.hastalar.find((x) => x.adSoyad === 'Ayşe Yılmaz')
     assert.equal(h.taraf, 'YAKIN')
     assert.deepEqual(h.benimYetkilerim, { dozOnay: 'EVET', ilacEkler: true, yakinYonetir: false })
     assert.equal(h.bugun.toplam, 4)

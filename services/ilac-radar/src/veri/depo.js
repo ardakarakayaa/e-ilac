@@ -101,11 +101,15 @@ export async function receteKalemBul(receteKalemId) {
 }
 
 export async function ilacBul(barkod) {
+  const adaylar = [barkod]
+  if (typeof barkod === 'string' && barkod.length === 14 && barkod.startsWith('0')) adaylar.push(barkod.slice(1))
+  if (typeof barkod === 'string' && barkod.length === 12) adaylar.push(`0${barkod}`)
   const satirlar = await sorgu(
-    `SELECT i.IlacId AS ilacId, i.Barkod AS barkod, i.Ad AS ad, e.Ad AS etkenMadde
+    `SELECT TOP (1) i.IlacId AS ilacId, i.Barkod AS barkod, i.Ad AS ad, e.Ad AS etkenMadde
      FROM dbo.Ilac i JOIN dbo.EtkenMadde e ON e.EtkenMaddeId = i.EtkenMaddeId
-     WHERE i.Barkod = @barkod`,
-    { barkod: [sql.VarChar(14), barkod] },
+     WHERE i.Barkod IN (@b0, @b1)
+     ORDER BY CASE WHEN i.Barkod = @b0 THEN 0 ELSE 1 END`,
+    { b0: [sql.VarChar(14), adaylar[0]], b1: [sql.VarChar(14), adaylar[1] ?? adaylar[0]] },
   )
   return satirlar[0] ?? null
 }
@@ -129,6 +133,37 @@ export async function eczaneleriListele(il) {
     il: [sql.NVarChar(40), il],
   })
   return satirlar.map(eczaneSatiri)
+}
+
+export async function eczaneleriTumunuListele(il) {
+  if (il) return eczaneleriListele(il)
+  const satirlar = await sorgu(`${SORGU_ECZANE} ORDER BY Il, Ad`)
+  return satirlar.map(eczaneSatiri)
+}
+
+export async function eczaneKodlari() {
+  const satirlar = await sorgu('SELECT IlacRadarRefId AS eczaneKodu FROM dbo.Eczane')
+  return satirlar.map((s) => s.eczaneKodu)
+}
+
+export async function eczaneEkle({ eczaneKodu, ad, il, ilce, telefon, enlem, boylam, nobetciMi }) {
+  const satirlar = await sorgu(
+    `INSERT INTO dbo.Eczane (IlacRadarRefId, Ad, Il, Ilce, Enlem, Boylam, Telefon, NobetciMi)
+     OUTPUT INSERTED.IlacRadarRefId AS eczaneKodu, INSERTED.Ad AS ad, INSERTED.Il AS il, INSERTED.Ilce AS ilce,
+            INSERTED.Enlem AS enlem, INSERTED.Boylam AS boylam, INSERTED.NobetciMi AS nobetciMi, INSERTED.GuvenSkoru AS guvenSkoru
+     VALUES (@kod, @ad, @il, @ilce, @enlem, @boylam, @telefon, @nobetci)`,
+    {
+      kod: [sql.VarChar(40), eczaneKodu],
+      ad: [sql.NVarChar(120), ad],
+      il: [sql.NVarChar(40), il],
+      ilce: [sql.NVarChar(60), ilce],
+      enlem: [sql.Decimal(9, 6), enlem],
+      boylam: [sql.Decimal(9, 6), boylam],
+      telefon: [sql.VarChar(20), telefon],
+      nobetci: [sql.Bit, nobetciMi ? 1 : 0],
+    },
+  )
+  return eczaneSatiri(satirlar[0])
 }
 
 // Donus: { [barkod]: { [eczaneKodu]: kullanilabilirAdet } }
@@ -395,6 +430,23 @@ export async function eczaneAyirtmalari(kullaniciId) {
      WHERE ${AKTIF_AYIRTMA} AND dbo.fn_EczaciEczaneYetkisi(@kullanici, a.EczaneId) = 1
      ORDER BY a.BitisZamani, a.AyirtmaKodu`,
     { kullanici: [sql.Int, kullaniciId] },
+  )
+  return satirlar.map((s) => ({ ...s, adet: Number(s.adet), hastaId: Number(s.hastaId), kalanDakika: Math.max(0, Number(s.kalanDakika)) }))
+}
+
+export async function eczaneAyirtmalariEczane(eczaneKodu) {
+  const satirlar = await sorgu(
+    `SELECT a.AyirtmaKodu AS ayirtmaKodu, a.Durum AS durum, e.IlacRadarRefId AS eczaneKodu, i.Barkod AS barkod, i.Ad AS ilacAd,
+            a.Adet AS adet, a.HastaId AS hastaId, h.Ad + N' ' + h.Soyad AS hastaAdSoyad,
+            ${ISO('a.BaslangicZamani')} AS baslangicZamani, ${ISO('a.BitisZamani')} AS bitisZamani,
+            DATEDIFF(MINUTE, SYSDATETIME(), a.BitisZamani) AS kalanDakika
+     FROM dbo.IlacAyirtma a
+     JOIN dbo.Eczane e ON e.EczaneId = a.EczaneId
+     JOIN dbo.Ilac i ON i.IlacId = a.IlacId
+     JOIN dbo.Hasta h ON h.HastaId = a.HastaId
+     WHERE ${AKTIF_AYIRTMA} AND e.IlacRadarRefId = @kod
+     ORDER BY a.BitisZamani, a.AyirtmaKodu`,
+    { kod: [sql.VarChar(40), eczaneKodu] },
   )
   return satirlar.map((s) => ({ ...s, adet: Number(s.adet), hastaId: Number(s.hastaId), kalanDakika: Math.max(0, Number(s.kalanDakika)) }))
 }
