@@ -4,6 +4,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import Kart from '../components/Kart.vue'
 import Buton from '../components/Buton.vue'
+import DerinKutu from '../components/DerinKutu.vue'
 import AnalizKart from '../components/AnalizKart.vue'
 import KilitKatman from '../components/KilitKatman.vue'
 import { dozGecmisi } from '../api/doz'
@@ -96,7 +97,7 @@ async function raporlariYukle() {
   await kpiYukle()
   await olapYukle()
   if (veriHazir.value && analiz.value.raporHazir === false) {
-    bildir('Rapor için yeterli kayıt yok. Doz geçmişi oluşunca rapor üretilebilir.', 'hata')
+    bildir('Rapor için yeterli kayıt yok. Doz geçmişi oluşunca rapor üretilebilir.', 'bilgi', { kisa: true })
   }
 }
 
@@ -312,54 +313,54 @@ async function raporPdf(tur = 'tam') {
   </KilitKatman>
 
   <template v-else>
-  <Kart baslik="İndirilebilir raporlar" alt-baslik="Doz geçmişi ve ilaç uyumu PDF olarak alınır">
+  <DerinKutu ikon="grafik" baslik="İndirilebilir raporlar" alt-baslik="Doz geçmişi ve ilaç uyumu PDF olarak alınır">
     <div class="grid gap-2">
-      <Buton tam-genislik :disabled="pdfYukleniyor || !veriHazir" @click="raporPdf('doz')">
+      <Buton tur="beyaz" tam-genislik :disabled="pdfYukleniyor || !veriHazir" @click="raporPdf('doz')">
         {{ pdfYukleniyor ? 'Rapor hazırlanıyor…' : 'Doz raporu indir' }}
       </Buton>
-      <Buton tur="ikincil" tam-genislik :disabled="pdfYukleniyor || !veriHazir" @click="raporPdf('uyum')">Uyum raporu indir</Buton>
-      <Buton tur="hayalet" tam-genislik :disabled="pdfYukleniyor || !veriHazir" @click="raporPdf('tam')">Sağlık raporu indir</Buton>
+      <button type="button" class="min-h-11 w-full rounded-xl border border-white/60 bg-white/15 text-sm font-semibold disabled:opacity-50" :disabled="pdfYukleniyor || !veriHazir" @click="raporPdf('uyum')">Uyum raporu indir</button>
+      <button type="button" class="min-h-11 w-full rounded-xl text-sm font-semibold text-white/95 disabled:opacity-50" :disabled="pdfYukleniyor || !veriHazir" @click="raporPdf('tam')">Sağlık raporu indir</button>
     </div>
-  </Kart>
+  </DerinKutu>
 
   <AnalizKart v-if="veriHazir" :analiz="analiz" :pdf-yukleniyor="pdfYukleniyor" @pdf="raporPdf('tam')" />
 
   <template v-if="kpiGorebilir()">
-    <Kart baslik="KPI panosu" :alt-baslik="kpiPano ? `${kpiPano.donem}${kpiPano.veri?.guncelMi ? '' : ' · veri eski'}` : 'Veri ambarı göstergeleri'">
-      <p v-if="kpiHata" class="text-sm text-hata">{{ kpiHata }}</p>
-      <p v-else-if="kpiYukleniyor" class="text-sm text-soluk">Yükleniyor…</p>
+    <DerinKutu ikon="grafik" baslik="KPI panosu" :alt-baslik="kpiPano ? `${kpiPano.donem}${kpiPano.veri?.guncelMi ? '' : ' · veri eski'}` : 'Veri ambarı göstergeleri'">
+      <p v-if="kpiHata" class="text-sm">{{ kpiHata }}</p>
+      <p v-else-if="kpiYukleniyor" class="text-sm text-white/85">Yükleniyor…</p>
       <template v-else-if="kpiPano">
-        <div class="grid grid-cols-2 gap-3">
-          <div><p class="text-xs text-soluk">Tedavi uyumu</p><p class="text-2xl font-semibold">{{ kpiPano.panel.tedaviUyumOrani ?? '–' }}%</p></div>
-          <div><p class="text-xs text-soluk">Geciken doz</p><p class="text-2xl font-semibold">{{ kpiPano.panel.gecikenDozSayisi }}</p></div>
-          <div><p class="text-xs text-soluk">Aşı tamamlanma</p><p class="text-2xl font-semibold">{{ kpiPano.panel.asiTamamlanmaOrani ?? '–' }}%</p></div>
-          <div><p class="text-xs text-soluk">Karşılanmayan talep</p><p class="text-2xl font-semibold">{{ kpiPano.panel.karsilanmayanTalep }}</p></div>
-          <div><p class="text-xs text-soluk">Kritik vital uyarı</p><p class="text-2xl font-semibold">{{ kpiPano.panel.kritikVitalUyari }}</p></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="derin-ic px-3 py-2"><p class="text-xs text-white/80">Tedavi uyumu</p><p class="text-2xl font-semibold">{{ kpiPano.panel.tedaviUyumOrani ?? '–' }}%</p></div>
+          <div class="derin-ic px-3 py-2"><p class="text-xs text-white/80">Geciken doz</p><p class="text-2xl font-semibold">{{ kpiPano.panel.gecikenDozSayisi }}</p></div>
+          <div class="derin-ic px-3 py-2"><p class="text-xs text-white/80">Aşı tamamlanma</p><p class="text-2xl font-semibold">{{ kpiPano.panel.asiTamamlanmaOrani ?? '–' }}%</p></div>
+          <div class="derin-ic px-3 py-2"><p class="text-xs text-white/80">Karşılanmayan talep</p><p class="text-2xl font-semibold">{{ kpiPano.panel.karsilanmayanTalep }}</p></div>
+          <div class="derin-ic px-3 py-2"><p class="text-xs text-white/80">Kritik vital uyarı</p><p class="text-2xl font-semibold">{{ kpiPano.panel.kritikVitalUyari }}</p></div>
         </div>
         <div v-if="kpiPano.aylik?.length" class="mt-4">
           <div class="flex gap-2">
-            <div class="flex h-32 flex-col justify-between text-[11px] text-soluk">
+            <div class="flex h-32 flex-col justify-between text-[11px] text-white/80">
               <span>%{{ Math.round(kpiEnFazla) }}</span>
               <span>%{{ Math.round(kpiEnFazla / 2) }}</span>
               <span>%0</span>
             </div>
-            <div class="flex h-32 flex-1 items-end gap-1 border-b border-l border-cizgi pl-1">
+            <div class="flex h-32 flex-1 items-end gap-1 border-b border-l border-white/30 pl-1">
               <div v-for="a in kpiPano.aylik" :key="`${a.yil}-${a.ay}`" class="flex flex-1 flex-col items-center justify-end">
                 <span class="mb-0.5 text-[10px] font-medium">{{ a.tedaviUyumOrani ?? '–' }}</span>
-                <div class="w-full rounded-t" :style="{ height: `${Math.max(6, ((a.tedaviUyumOrani ?? 0) / kpiEnFazla) * 96)}px`, background: 'var(--color-grafik)' }"
+                <div class="w-full rounded-t bg-white" :style="{ height: `${Math.max(6, ((a.tedaviUyumOrani ?? 0) / kpiEnFazla) * 96)}px` }"
                   :title="`${ayEtiket(a.yil, a.ay)} uyum %${a.tedaviUyumOrani ?? '–'}`" />
               </div>
             </div>
           </div>
-          <div class="mt-1 flex gap-1 pl-8 text-center text-[11px] text-soluk">
+          <div class="mt-1 flex gap-1 pl-8 text-center text-[11px] text-white/80">
             <span v-for="a in kpiPano.aylik" :key="`ay-${a.yil}-${a.ay}`" class="flex-1">{{ ayEtiket(a.yil, a.ay) }}</span>
           </div>
         </div>
-        <p class="mt-2 text-xs text-soluk">Son ETL: {{ kpiPano.veri?.sonEtlZamani || 'yok' }}</p>
-        <Buton v-if="adminMi" class="mt-3" tur="ikincil" @click="kpiTazele">KPI yenile</Buton>
-        <p v-if="kpiNot" class="mt-2 text-sm text-ana-koyu">{{ kpiNot }}</p>
+        <p class="mt-2 text-xs text-white/80">Son ETL: {{ kpiPano.veri?.sonEtlZamani || 'yok' }}</p>
+        <Buton v-if="adminMi" class="mt-3" tur="beyaz" @click="kpiTazele">KPI yenile</Buton>
+        <p v-if="kpiNot" class="mt-2 text-sm">{{ kpiNot }}</p>
       </template>
-    </Kart>
+    </DerinKutu>
     <Kart baslik="SSAS küpü" :alt-baslik="olapPano ? `${olapPano.katalog} · ${olapPano.kup}` : 'Çok boyutlu OLAP'">
       <p v-if="olapHata" class="text-sm text-hata">{{ olapHata }}</p>
       <p v-else-if="olapYukleniyor" class="text-sm text-soluk">Küp yükleniyor…</p>
@@ -395,23 +396,24 @@ async function raporPdf(tur = 'tam') {
 
   <!-- Göstergeler -->
   <div class="grid grid-cols-2 gap-3">
-    <div class="rounded-2xl p-4 shadow-sm" :class="kpi.uyum != null && kpi.uyum < 70 ? 'bg-hata-acik' : 'bg-yuzey'">
-      <p class="text-xs text-soluk">İlaç uyumu (14 gün)</p>
-      <p class="mt-1 text-3xl font-semibold" :class="kpi.uyum != null && kpi.uyum < 70 ? 'text-hata' : ''">{{ kpi.uyum ?? '–' }}<span class="text-lg">%</span></p>
+    <div class="derin-kutu p-4">
+      <p class="text-xs text-white/80">İlaç uyumu (14 gün)</p>
+      <p class="mt-1 text-3xl font-semibold">{{ kpi.uyum ?? '–' }}<span class="text-lg">%</span></p>
     </div>
-    <div class="rounded-2xl p-4 shadow-sm" :class="kpi.kacirilan ? 'bg-hata-acik' : 'bg-yuzey'">
-      <p class="text-xs" :class="kpi.kacirilan ? 'text-hata' : 'text-soluk'">Kaçırılan doz</p>
-      <p class="mt-1 text-3xl font-semibold" :class="kpi.kacirilan ? 'text-hata' : ''">{{ kpi.kacirilan }}</p>
+    <div class="derin-kutu p-4">
+      <p class="text-xs text-white/80">Kaçırılan doz</p>
+      <p class="mt-1 text-3xl font-semibold">{{ kpi.kacirilan }}</p>
+      <p v-if="kpi.kacirilan" class="text-xs font-medium">⚠ Kaçırılan doz var</p>
     </div>
-    <div class="rounded-2xl p-4 shadow-sm" :class="kpi.gecikenAsi ? 'bg-hata-acik' : asi.tur === 'ERISKIN' ? 'bg-eriskin-acik' : asi.tur === 'COCUK' ? 'bg-cocuk-acik' : 'bg-yuzey'">
-      <p class="text-xs" :class="asi.tur === 'ERISKIN' ? 'text-eriskin' : asi.tur === 'COCUK' ? 'text-cocuk' : 'text-soluk'">
+    <div class="derin-kutu p-4">
+      <p class="text-xs text-white/80">
         {{ asi.tur === 'ERISKIN' ? 'Erişkin aşı' : asi.tur === 'COCUK' ? 'Çocuk aşı tamamlanma' : 'Aşı tamamlanma' }}
       </p>
       <p class="mt-1 text-3xl font-semibold">{{ kpi.asi ?? '–' }}<span class="text-lg">%</span></p>
-      <p v-if="kpi.gecikenAsi" class="text-xs font-medium text-hata">{{ kpi.gecikenAsi }} aşı gecikti</p>
+      <p v-if="kpi.gecikenAsi" class="text-xs font-medium">{{ kpi.gecikenAsi }} aşı gecikti</p>
     </div>
-    <div class="rounded-2xl bg-yuzey p-4 shadow-sm">
-      <p class="text-xs text-soluk">Yaklaşan randevu</p>
+    <div class="derin-kutu p-4">
+      <p class="text-xs text-white/80">Yaklaşan randevu</p>
       <p class="mt-1 text-3xl font-semibold">{{ kpi.randevu }}</p>
     </div>
   </div>

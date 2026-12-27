@@ -3,6 +3,7 @@ package com.eilac.app;
 import android.Manifest;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.location.Location;
@@ -14,6 +15,7 @@ import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
@@ -39,6 +41,10 @@ public class MainActivity extends BridgeActivity {
 
     private TextToSpeech tts;
     private volatile boolean ttsHazir = false;
+    private volatile boolean ttsDuraklatildi = false;
+    private String ttsMetin = "";
+    private int ttsKonum = 0;
+    private int ttsParcaBas = 0;
     private String kisayolRota = "";
     private boolean kopruYenilendi = false;
     private String bekleyenKonumIstek = null;
@@ -52,10 +58,23 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         kanalKur();
+        HatirlatmaYoneticisi.baslat(this);
         izinIste();
+        tamSaatIzniIste();
         tts = new TextToSpeech(this, durum -> {
             if (durum == TextToSpeech.SUCCESS && tts != null) {
                 tts.setLanguage(new Locale("tr", "TR"));
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String utteranceId) { /* okuma başladı */ }
+                    @Override public void onDone(String utteranceId) {
+                        if (!ttsDuraklatildi) ttsKonum = 0;
+                    }
+                    @Override public void onError(String utteranceId) { ttsDuraklatildi = false; }
+                    @Override
+                    public void onRangeStart(String utteranceId, int start, int end, int frame) {
+                        ttsKonum = Math.min(ttsMetin.length(), ttsParcaBas + start);
+                    }
+                });
                 ttsHazir = true;
             }
         });
@@ -122,8 +141,15 @@ public class MainActivity extends BridgeActivity {
 
     private void kanalKur() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        NotificationChannel kanal = new NotificationChannel(KANAL, "e-İlaç bildirimleri", NotificationManager.IMPORTANCE_DEFAULT);
+        HatirlatmaYoneticisi.kanalKur(this);
+        NotificationChannel kanal = new NotificationChannel(KANAL, "e-İlaç bildirimleri", NotificationManager.IMPORTANCE_HIGH);
         kanal.setDescription("Doz, randevu ve takip bildirimleri");
+        kanal.enableVibration(true);
+        kanal.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
+            new android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build());
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) nm.createNotificationChannel(kanal);
     }
@@ -145,8 +171,6 @@ public class MainActivity extends BridgeActivity {
         ArrayList<String> eksik = new ArrayList<>();
         String[] izinler = new String[] {
             Manifest.permission.CAMERA,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.ACCESS_FINE_LOCATION,
         };
         for (String izin : izinler) {
             if (!izinVar(izin)) eksik.add(izin);
@@ -281,6 +305,13 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private String dozIdCikar(String etiket) {
+        if (etiket == null || !etiket.startsWith("doz-")) return "";
+        String kalan = etiket.substring(4);
+        int tire = kalan.indexOf('-');
+        return tire < 0 ? kalan : kalan.substring(0, tire);
+    }
+
     private String hataJson(String mesaj) {
         try {
             JSONObject j = new JSONObject();
@@ -308,28 +339,61 @@ public class MainActivity extends BridgeActivity {
         public void sesliOku(String metin) {
             if (tts == null || metin == null) return;
             runOnUiThread(() -> {
-                if (ttsHazir) tts.speak(metin, TextToSpeech.QUEUE_FLUSH, null, "eilac-ses");
+                if (!ttsHazir) return;
+                ttsMetin = metin;
+                ttsKonum = 0;
+                ttsParcaBas = 0;
+                ttsDuraklatildi = false;
+                tts.speak(metin, TextToSpeech.QUEUE_FLUSH, null, "eilac-ses");
             });
         }
 
         @JavascriptInterface
         public void sesDurdur() {
-            if (tts != null) runOnUiThread(() -> tts.stop());
+            runOnUiThread(() -> {
+                ttsDuraklatildi = false;
+                ttsKonum = 0;
+                ttsParcaBas = 0;
+                if (tts != null) tts.stop();
+            });
         }
 
         @JavascriptInterface
         public void sesDuraklat() {
-            if (tts != null) runOnUiThread(() -> tts.stop());
+            runOnUiThread(() -> {
+                ttsDuraklatildi = true;
+                if (tts != null) tts.stop();
+            });
         }
 
         @JavascriptInterface
         public void sesDevam() {
-            /* Android TTS duraklatmayı güvenilir sürdürmez; JS tarafı metni yeniden okur. */
+            runOnUiThread(() -> {
+                if (!ttsHazir || tts == null || ttsMetin.isEmpty()) return;
+                ttsDuraklatildi = false;
+                int bas = Math.max(0, Math.min(ttsKonum, ttsMetin.length()));
+                ttsParcaBas = bas;
+                String kalan = ttsMetin.substring(bas);
+                if (kalan.isEmpty()) kalan = ttsMetin;
+                tts.speak(kalan, TextToSpeech.QUEUE_FLUSH, null, "eilac-ses");
+            });
         }
 
         @JavascriptInterface
         public boolean sesCalisiyor() {
             return tts != null && tts.isSpeaking();
+        }
+
+        @JavascriptInterface
+        public boolean sesDuraklatildi() {
+            return ttsDuraklatildi;
+        }
+
+        @JavascriptInterface
+        public void konumIzniIste() {
+            runOnUiThread(() -> {
+                if (!MainActivity.this.konumIzniVar()) MainActivity.this.konumIzniIste();
+            });
         }
 
         @JavascriptInterface
@@ -356,15 +420,29 @@ public class MainActivity extends BridgeActivity {
         public void bildirimGoster(String baslik, String mesaj, String etiket) {
             runOnUiThread(() -> {
                 if (!bildirimIzniVar()) return;
-                NotificationCompat.Builder b = new NotificationCompat.Builder(MainActivity.this, KANAL)
+                String dozId = dozIdCikar(etiket);
+                String rota = dozId.isEmpty() ? "/" : "/?aldim=" + dozId;
+                Intent ac = new Intent(MainActivity.this, MainActivity.class);
+                ac.putExtra("rota", rota);
+                ac.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                int id = etiket == null ? (int) (System.currentTimeMillis() & 0xffff) : etiket.hashCode();
+                PendingIntent pi = PendingIntent.getActivity(
+                    MainActivity.this, id, ac, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                NotificationCompat.Builder b = new NotificationCompat.Builder(MainActivity.this, HatirlatmaYoneticisi.KANAL)
                     .setSmallIcon(R.mipmap.ic_launcher)
                     .setContentTitle(baslik == null ? "e-İlaç" : baslik)
                     .setContentText(mesaj == null ? "" : mesaj)
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(mesaj == null ? "" : mesaj))
                     .setAutoCancel(true)
-                    .setPriority(NotificationCompat.PRIORITY_DEFAULT);
+                    .setContentIntent(pi)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setDefaults(NotificationCompat.DEFAULT_ALL)
+                    .setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION))
+                    .setVibrate(new long[] { 0, 250, 150, 250 });
+                if (!dozId.isEmpty()) {
+                    b.addAction(0, "Aldım", pi);
+                }
                 NotificationManager nm = getSystemService(NotificationManager.class);
-                int id = etiket == null ? (int) (System.currentTimeMillis() & 0xffff) : etiket.hashCode();
                 if (nm != null) nm.notify(id, b.build());
             });
         }
@@ -373,5 +451,36 @@ public class MainActivity extends BridgeActivity {
         public String kisayolRota() {
             return kisayolRota == null ? "" : kisayolRota;
         }
+
+        @JavascriptInterface
+        public void oturumYaz(String token, String apiTaban, String hastalarJson) {
+            HatirlatmaYoneticisi.oturumYaz(MainActivity.this, token, apiTaban, hastalarJson);
+        }
+
+        @JavascriptInterface
+        public void oturumSil() {
+            HatirlatmaYoneticisi.oturumSil(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void dozlariYaz(String json) {
+            HatirlatmaYoneticisi.dozlariYaz(MainActivity.this, json);
+        }
+
+        @JavascriptInterface
+        public void widgetYaz(String json) {
+            HatirlatmaYoneticisi.widgetYaz(MainActivity.this, json);
+        }
+    }
+
+    private void tamSaatIzniIste() {
+        if (Build.VERSION.SDK_INT < 31) return;
+        android.app.AlarmManager am = getSystemService(android.app.AlarmManager.class);
+        if (am == null || am.canScheduleExactAlarms()) return;
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+            i.setData(android.net.Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception ignored) { /* ayar ekranı yok */ }
     }
 }

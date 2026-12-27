@@ -285,7 +285,7 @@ $nesne = Add-TitleOnly $sunum 'Programlanabilir nesneler'
 $nesneSatir = @(
   @('Nesne', 'Adet'),
   @('View', '16'),
-  @('Stored procedure', '36'),
+  @('Stored procedure', '37'),
   @('Kullanıcı tanımlı fonksiyon', '26'),
   @('Trigger', '3')
 )
@@ -334,7 +334,7 @@ $matrisSatir = @(
 Konuya yönelik: doz uyumu, talep, vital ve aşı ayrı olgulardır.
 Bütünleşik ve zamana bağlı: tüm olgular ortak DimTarih boyutunu kullanır.
 Kimliksiz: DimHasta ad veya T.C. no tutmaz; yaş grubu ve cinsiyet tutar.
-Canlı satırlar: DimTarih 118, DimHasta 13, DimIlac 18.296, DimBolge 39, DimVital 6.
+Canlı satırlar: DimTarih 366, DimHasta 13, DimIlac 18.296, DimBolge 39, DimVital 6.
 "@ 40 328 880 120 15)
 [void](Add-Caption $matris 'Tablo 6. Olgu tabloları ve bağlı oldukları boyutlar' 40 478 620)
 
@@ -379,16 +379,16 @@ FROM [EIlac]
 $mdxSatir = @(
   @('İl', 'Talep', 'Karşılanmayan'),
   @('İstanbul', '39', '34'),
-  @('İzmir', '31', '26'),
+  @('İzmir', '39', '34'),
   @('Ankara', '8', '3'),
   @('Manisa', '5', '5')
 )
 [void](Add-Table $mdx $mdxSatir 40 196 520 170 13 @(2.2, 1.4, 1.8))
 [void](Add-BodyBox $mdx @"
 Canlı küp yanıtı:
-• 2026 planlanan doz: 149
-• Zamanında alınan: 37
-• Uyum oranı: %24,8
+• 2026 planlanan doz: 151
+• Zamanında alınan: 38
+• Uyum oranı: %25,2
 • Manisa taleplerinin tümü karşılanmamış
 • Kritik ölçüm en çok kan şekerinde (2)
 "@ 580 196 340 210 14)
@@ -397,7 +397,7 @@ Canlı küp yanıtı:
 $grafikSlayt = $sunum.Slides.AddSlide($sunum.Slides.Count + 1, (Get-Layout $sunum 'Başlıklı Resim'))
 Set-ShapeText $grafikSlayt.Shapes.Title 'Küp sonuçları'
 $grafikMetin = Get-ShapeByPlaceholder $grafikSlayt 2
-Set-ShapeText $grafikMetin "Planlanan doz: 149`rZamanında: 37`rGeç alınan: 10`rKaçırılan: 102`rUyum: %24,8`rGecikme ort.: 17,5 dk`rKritik ölçüm: %8,3`rKarşılanmama: %81,9"
+Set-ShapeText $grafikMetin "Planlanan doz: 151`rZamanında: 38`rGeç alınan: 10`rKaçırılan: 103`rUyum: %25,2`rGecikme ort.: 17,3 dk`rKritik ölçüm: %8,3`rKarşılanmama: %83,5"
 if ($grafikMetin) { $grafikMetin.TextFrame.TextRange.Font.Size = 16 }
 $gPic = Get-ShapeByPlaceholder $grafikSlayt 18
 $gLeft = 408; $gTop = 78; $gW = 486; $gH = 384

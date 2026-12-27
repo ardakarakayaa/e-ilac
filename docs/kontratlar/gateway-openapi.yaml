@@ -742,6 +742,19 @@ paths:
         '201': { description: Eklendi, content: { application/json: { schema: { type: object, properties: { receteId: { type: integer }, receteKalemId: { type: integer }, eklenenDoz: { type: integer }, mesaj: { type: string } } } } } }
         '403': { $ref: '#/components/responses/Hata' }
         '404': { $ref: '#/components/responses/Hata' }
+  /api/yakin/hasta/{hastaId}/ilaclar/{receteKalemId}:
+    delete:
+      tags: [Yakin]
+      x-durum: HAZIR
+      summary: İlaç kaydını listeden kaldırır; bekleyen dozlar iptal edilir
+      x-sql: dbo.sp_IlacKaydiniKaldir
+      parameters:
+        - { $ref: '#/components/parameters/HastaId' }
+        - { name: receteKalemId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Kaldırıldı }
+        '403': { $ref: '#/components/responses/Hata' }
+        '404': { $ref: '#/components/responses/Hata' }
   /api/asi/saglik:
     get:
       tags: [Asi]

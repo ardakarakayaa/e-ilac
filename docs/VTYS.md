@@ -84,7 +84,7 @@ npm run ssis:calistir
 npm run ssas:kur
 ```
 
-`09_dogrulama.sql` 5 boyutu ve ER diyagramını kontrol eder. `db:kur` veritabanını siler; mevcut kurulumda `db:guncelle` kullanın.
+`09_dogrulama.sql` 5 boyutu ve ER diyagramını kontrol eder. `db:kur` veritabanını siler; mevcut kurulumda `db:guncelle` kullanın. `db:guncelle` `29_ilac_sil.sql` dahil güncel şema scriptlerini uygular.
 
 ## Teslim bağlantıları
 

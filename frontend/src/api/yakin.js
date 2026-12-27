@@ -8,8 +8,8 @@ export async function yakinDurum(gun = 7) {
   return apiGet(`/api/yakin/hasta/${encodeURIComponent(id)}/durum?gun=${gun}`)
 }
 
-export async function yakinlar() {
-  const id = await hastaYoluGerekli()
+export async function yakinlar(hastaId) {
+  const id = hastaId ?? await hastaYoluGerekli()
   return apiGet(`/api/yakin/hasta/${encodeURIComponent(id)}/yakinlar`)
 }
 
@@ -18,8 +18,8 @@ export async function yakinEkle(govde) {
   return apiPost(`/api/yakin/hasta/${encodeURIComponent(id)}/yakinlar`, govde)
 }
 
-export async function yakinGuncelle(yakinKullaniciId, govde) {
-  const id = await hastaYoluGerekli()
+export async function yakinGuncelle(yakinKullaniciId, govde, hastaId) {
+  const id = hastaId ?? await hastaYoluGerekli()
   return apiPatch(`/api/yakin/hasta/${encodeURIComponent(id)}/yakinlar/${encodeURIComponent(yakinKullaniciId)}`, govde)
 }
 
@@ -33,12 +33,17 @@ export async function onayModuKaydet(onayModu) {
   return apiPut(`/api/yakin/hasta/${encodeURIComponent(id)}/onay-modu`, { onayModu })
 }
 
-export async function hastaIlaclari() {
-  const id = await hastaYoluGerekli()
+export async function hastaIlaclari(hastaId) {
+  const id = hastaId ?? await hastaYoluGerekli()
   return apiGet(`/api/yakin/hasta/${encodeURIComponent(id)}/ilaclar`)
 }
 
-export async function ilacEkle(govde) {
-  const id = await hastaYoluGerekli()
+export async function ilacEkle(govde, hastaId) {
+  const id = hastaId ?? await hastaYoluGerekli()
   return apiPost(`/api/yakin/hasta/${encodeURIComponent(id)}/ilaclar`, govde)
+}
+
+export async function ilacKaldir(receteKalemId, hastaId) {
+  const id = hastaId ?? await hastaYoluGerekli()
+  return apiDelete(`/api/yakin/hasta/${encodeURIComponent(id)}/ilaclar/${encodeURIComponent(receteKalemId)}`)
 }

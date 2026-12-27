@@ -77,8 +77,8 @@ Yerel kurulumda TCP/IP protokolu varsayilan olarak **kapali** olabilir (yalniz S
 Kurulum ve dogrulama:
 
 ```bash
-npm run db:kur        # database/00..08 + 10 + 11 + 13 + 14 + 15 + 16 + 18 + 19 + 21 + 22 + 23 (vital yenileme) + 24 (5. ambar boyutu) + 25 (OLAP/SSAS) + 26 (doktor hasta kaydı ve ayırtma) + 27 (üretilmiş prospektüs özeti) + 28 (TİTCK KÜB/KT indeksi) + ER diyagrami geri yukleme + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12, 17 ve 20 dogrulama
-npm run db:guncelle   # mevcut EIlacDB'yi silmeden 10, 11, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24, 25, 26, 27 ve 28 scriptlerini uygular; TITCK ilac katalogu ve ER diyagrami korunur
+npm run db:kur        # database/00..08 + 10 + 11 + 13 + 14 + 15 + 16 + 18 + 19 + 21 + 22 + 23 (vital yenileme) + 24 (5. ambar boyutu) + 25 (OLAP/SSAS) + 26 (doktor hasta kaydı ve ayırtma) + 27 (üretilmiş prospektüs özeti) + 28 (TİTCK KÜB/KT indeksi) + 29 (ilaç kaydını listeden kaldırma) + ER diyagrami geri yukleme + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12, 17 ve 20 dogrulama
+npm run db:guncelle   # mevcut EIlacDB'yi silmeden 10, 11, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28 ve 29 scriptlerini uygular; TITCK ilac katalogu ve ER diyagrami korunur
 npm run db:dogrula    # yalniz 09_dogrulama.sql, 12_dogrulama_doz_takip.sql, 17_dogrulama_yakin_asi.sql ve 20_dogrulama_vital_kpi.sql
 ```
 

@@ -78,8 +78,9 @@ export function sahteDepoOlustur({ bugun = '2026-12-21' } = {}) {
       return { erisim: erisim(h, k), hastaVar: Boolean(hastalar[h]) }
     },
     async hastalarim(k) {
+      const admin = aktifRol(k) === 'ADMIN'
       return Object.entries(hastalar)
-        .filter(([h, x]) => x.kullaniciId === k || yakin(Number(h), k))
+        .filter(([h, x]) => admin || x.kullaniciId === k || yakin(Number(h), k))
         .map(([h, x]) => {
           const id = Number(h)
           return {
@@ -88,7 +89,7 @@ export function sahteDepoOlustur({ bugun = '2026-12-21' } = {}) {
             dogumTarihi: '1952-04-12',
             yas: x.yas,
             onayModu: x.onayModu,
-            taraf: x.kullaniciId === k ? 'HASTA' : 'YAKIN',
+            taraf: x.kullaniciId === k ? 'HASTA' : yakin(id, k) ? 'YAKIN' : 'ADMIN',
             iliski: yakin(id, k)?.iliski ?? null,
             benimYetkilerim: { dozOnay: dozOnayi(id, k), ilacEkler: ilacEkler(id, k), yakinYonetir: yonetir(id, k) },
             uyumYuzdesi30Gun: 82.5,
@@ -195,7 +196,7 @@ export function sahteDepoOlustur({ bugun = '2026-12-21' } = {}) {
       hastalar[hastaId].onayModu = onayModu
     },
     async ilaclar(h) {
-      return kalemler.filter((k) => k.hastaId === h)
+      return kalemler.filter((k) => k.hastaId === h && k.aktifMi !== false)
     },
     async barkodlaIlac(barkod) {
       const kisa = barkod.length === 14 && barkod.startsWith('0') ? barkod.slice(1) : barkod
@@ -208,9 +209,17 @@ export function sahteDepoOlustur({ bugun = '2026-12-21' } = {}) {
       if (!ilacEkler(g.hastaId, g.islemYapanId)) throw sqlHatasi(50101, 'Bu hastaya ilaç ekleme yetkiniz yok.')
       if (!ilaclar[g.ilacId]) throw sqlHatasi(50108, 'İlaç bulunamadı veya piyasada değil.')
       const gun = Math.round((Date.parse(g.bitisTarihi) - Date.parse(g.baslangicTarihi)) / 86400000) + 1
-      const kalem = { receteKalemId: 100 + kalemler.length, receteId: 50 + kalemler.length, hastaId: g.hastaId, ilacId: g.ilacId, ilacAd: ilaclar[g.ilacId].ad, saatler: g.saatler, ekleyen: { kaynak: kendisi(g.hastaId, g.islemYapanId) ? 'HASTA' : 'YAKIN', adSoyad: kullanicilar[g.islemYapanId].ad } }
+      const kalem = { receteKalemId: 100 + kalemler.length, receteId: 50 + kalemler.length, hastaId: g.hastaId, ilacId: g.ilacId, ilacAd: ilaclar[g.ilacId].ad, saatler: g.saatler, aktifMi: true, ekleyen: { kaynak: kendisi(g.hastaId, g.islemYapanId) ? 'HASTA' : 'YAKIN', adSoyad: kullanicilar[g.islemYapanId].ad } }
       kalemler.push(kalem)
       return { receteId: kalem.receteId, receteKalemId: kalem.receteKalemId, eklenenDoz: gun * g.gunlukDozSayisi }
+    },
+    async ilacKaldir({ hastaId, islemYapanId, receteKalemId }) {
+      hastaVarMi(hastaId)
+      if (!ilacEkler(hastaId, islemYapanId)) throw sqlHatasi(50101, 'Bu hastanın ilaç listesini değiştirme yetkiniz yok.')
+      const kalem = kalemler.find((k) => k.receteKalemId === receteKalemId && k.hastaId === hastaId && k.aktifMi !== false)
+      if (!kalem) throw sqlHatasi(50110, 'İlaç kaydı bulunamadı veya zaten kaldırılmış.')
+      kalem.aktifMi = false
+      return { receteKalemId, ilacAd: kalem.ilacAd }
     },
   }
 }

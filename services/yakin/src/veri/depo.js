@@ -33,11 +33,17 @@ export async function hastalarim(kullaniciId) {
      INSERT INTO @Liste (HastaId)
      SELECT h.HastaId FROM dbo.Hasta h
      WHERE dbo.fn_AktifRolKodu(@k) IS NOT NULL
-       AND (h.KullaniciId = @k OR EXISTS (SELECT 1 FROM dbo.HastaYakin y WHERE y.HastaId = h.HastaId AND y.YakinKullaniciId = @k));
+       AND (h.KullaniciId = @k
+            OR EXISTS (SELECT 1 FROM dbo.HastaYakin y WHERE y.HastaId = h.HastaId AND y.YakinKullaniciId = @k)
+            OR dbo.fn_AktifRolKodu(@k) = N'ADMIN');
 
      SELECT h.HastaId, h.Ad + N' ' + h.Soyad AS AdSoyad, ${TARIH('h.DogumTarihi')} AS DogumTarihi,
             dbo.fn_YasHesapla(h.DogumTarihi, ${BUGUN}) AS Yas, h.OnayModu,
-            CASE WHEN h.KullaniciId = @k THEN 'HASTA' ELSE 'YAKIN' END AS Taraf, y.Iliski,
+            CASE
+              WHEN h.KullaniciId = @k THEN 'HASTA'
+              WHEN EXISTS (SELECT 1 FROM dbo.HastaYakin y2 WHERE y2.HastaId = h.HastaId AND y2.YakinKullaniciId = @k) THEN 'YAKIN'
+              ELSE 'ADMIN'
+            END AS Taraf, y.Iliski,
             m.DozOnay, dbo.fn_IlacEklemeYetkisi(h.HastaId, @k) AS IlacEkler, dbo.fn_YakinYonetimYetkisi(h.HastaId, @k) AS YakinYonetir,
             dbo.fn_TedaviUyumOrani(h.HastaId, DATEADD(DAY, -30, ${BUGUN}), ${BUGUN}) AS Uyum30
      FROM @Liste l
@@ -305,4 +311,16 @@ export async function ilacEkle(g) {
     },
   )
   return { receteId: r.ReceteId, receteKalemId: r.ReceteKalemId, eklenenDoz: r.EklenenDoz }
+}
+
+export async function ilacKaldir({ hastaId, islemYapanId, receteKalemId }) {
+  const [r] = await sorgu(
+    `EXEC dbo.sp_IlacKaydiniKaldir @HastaId = @h, @IslemYapanKullaniciId = @k, @ReceteKalemId = @kalem;`,
+    {
+      h: [sql.Int, hastaId],
+      k: [sql.Int, islemYapanId],
+      kalem: [sql.Int, receteKalemId],
+    },
+  )
+  return { receteKalemId: r.ReceteKalemId, ilacAd: r.IlacAd }
 }

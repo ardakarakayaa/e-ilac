@@ -35,5 +35,9 @@ export function rotalar(isler) {
       POST: async ({ kullanici, p, govdeMetni }) =>
         tamam(await isler.ilacEkle({ kullanici, hastaId: p[0], govde: jsonGovde(govdeMetni) }), 201),
     },
+    {
+      desen: /^\/hasta\/([^/]+)\/ilaclar\/([^/]+)$/,
+      DELETE: async ({ kullanici, p }) => tamam(await isler.ilacKaldir({ kullanici, hastaId: p[0], receteKalemId: p[1] })),
+    },
   ]
 }

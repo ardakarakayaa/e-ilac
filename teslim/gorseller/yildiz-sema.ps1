@@ -35,7 +35,7 @@ function Kutu([int]$x, [int]$y, [int]$w, [int]$h, [string]$baslik, [string]$alt,
 }
 
 $g.DrawString('Boyutlar', $fontBaslik, $fircaKoyu, 36, 18)
-Kutu 36 70 290 168 'DimTarih' "Yıl, çeyrek, ay, gün`n118 satır" $false
+Kutu 36 70 290 168 'DimTarih' "Yıl, çeyrek, ay, gün`n366 satır" $false
 Kutu 346 70 290 168 'DimHasta' "Yaş grubu, cinsiyet`nkimliksiz · 13 satır" $false
 Kutu 656 70 290 168 'DimIlac' "Ad, etken madde, form`n18.296 satır" $false
 Kutu 966 70 290 168 'DimBolge' "İl, ilçe`n39 satır" $false

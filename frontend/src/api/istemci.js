@@ -79,12 +79,16 @@ export async function kayitOl(govde) {
 export const kullaniciEkle = (govde) => apiPost('/api/auth/kullanicilar', govde)
 export const sifreUnuttum = (eposta) => apiPost('/api/auth/sifre-unuttum', { eposta })
 export const sifreSifirla = (govde) => apiPost('/api/auth/sifre-sifirla', govde)
+export function oturumToken() {
+  return localStorage.getItem(TOKEN) || ''
+}
 export function cikisYap() {
   localStorage.removeItem(TOKEN)
   localStorage.removeItem(KULLANICI)
   localStorage.removeItem('eilac_hasta')
   oturumKullanici.value = null
   hastalarOnbellek = null
+  try { window.EIlacNative?.oturumSil?.() } catch { /* web */ }
 }
 export const oturumVar = () => !!localStorage.getItem(TOKEN)
 export const aktifKullanici = () => oturumKullanici.value

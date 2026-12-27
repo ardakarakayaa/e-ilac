@@ -257,5 +257,12 @@ export function islerOlustur({ depo }) {
         mesaj: `İlaç eklendi: ${trTarih(g.baslangicTarihi)} - ${trTarih(g.bitisTarihi)}, günde ${g.gunlukDozSayisi} kez (${g.saatler.join(', ')}). ${s.eklenenDoz} doz planlandı.`,
       }
     },
+
+    async ilacKaldir({ kullanici, hastaId, receteKalemId }) {
+      const id = kimlik(hastaId, 'hastaId')
+      const kalem = kimlik(receteKalemId, 'receteKalemId')
+      const s = await depo.ilacKaldir({ hastaId: id, islemYapanId: kullanici.id, receteKalemId: kalem })
+      return { ...s, mesaj: `${s.ilacAd} listeden kaldırıldı.` }
+    },
   }
 }

@@ -34,6 +34,14 @@ describe('Yakın servisi', () => {
     assert.ok(r.govde.requestId)
   })
 
+  test('hastalarim: ADMIN kayıtlı hastaları seçebilir', async () => {
+    const r = await s.iste('GET', '/hastalarim', { kullanici: ADMIN })
+    assert.equal(r.durum, 200)
+    assert.ok(r.govde.hastalar.length >= 3)
+    assert.ok(r.govde.hastalar.every((h) => h.taraf === 'ADMIN' || h.taraf === 'HASTA'))
+    assert.ok(r.govde.hastalar.some((h) => h.adSoyad === 'Ayşe Yılmaz'))
+  })
+
   test('hastalarim: Mehmet annesi Ayşe’yi bugünkü içti/içmedi özetiyle görür', async () => {
     const r = await s.iste('GET', '/hastalarim', { kullanici: MEHMET })
     assert.equal(r.durum, 200)
@@ -194,6 +202,22 @@ describe('Yakın servisi', () => {
     assert.equal(tarihler.durum, 400)
     const hicbiri = await s.iste('POST', '/hasta/1/ilaclar', { kullanici: AYSE, govde: { gunlukDozSayisi: 1, saatler: ['09:00'] } })
     assert.match(hicbiri.govde.mesaj, /ilacId veya barkod/)
+  })
+
+  test('ilaç kaldır: yetkili siler, yetkisiz 403, yoksa 404', async () => {
+    const ekle = await s.iste('POST', '/hasta/1/ilaclar', {
+      kullanici: AYSE,
+      govde: { ilacId: 4, gunlukDozSayisi: 1, saatler: ['09:00'], baslangicTarihi: '2026-12-21', bitisTarihi: '2026-12-25', toplamAdet: 10 },
+    })
+    assert.equal(ekle.durum, 201)
+    const id = ekle.govde.receteKalemId
+    assert.equal((await s.iste('DELETE', `/hasta/1/ilaclar/${id}`, { kullanici: DR_CAN })).durum, 403)
+    const sil = await s.iste('DELETE', `/hasta/1/ilaclar/${id}`, { kullanici: AYSE })
+    assert.equal(sil.durum, 200)
+    assert.match(sil.govde.mesaj, /kaldırıldı/)
+    const liste = await s.iste('GET', '/hasta/1/ilaclar', { kullanici: AYSE })
+    assert.equal(liste.govde.ilaclar.some((i) => i.receteKalemId === id), false)
+    assert.equal((await s.iste('DELETE', `/hasta/1/ilaclar/${id}`, { kullanici: AYSE })).durum, 404)
   })
 
   test('bilinmeyen uç 404, yanlış metot 405 + Allow', async () => {

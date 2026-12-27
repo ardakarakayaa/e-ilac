@@ -1,6 +1,9 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import SifreAlani from '../components/SifreAlani.vue'
 import Kart from '../components/Kart.vue'
+import DerinKutu from '../components/DerinKutu.vue'
+import Ikon from '../components/Ikon.vue'
 import Buton from '../components/Buton.vue'
 import BosDurum from '../components/BosDurum.vue'
 import Rozet from '../components/Rozet.vue'
@@ -12,6 +15,7 @@ import KilitKatman from '../components/KilitKatman.vue'
 import MetinAlani from '../components/MetinAlani.vue'
 import { erisilenHastalar, hastaSec, kullaniciEkle, oturumKullanici, oturumVar, seciliHastaId } from '../api/istemci'
 import { bildir } from '../yardimci/anlik'
+import IlIlce from '../components/IlIlce.vue'
 import { ildenKonum, konumIste, konumIzniVarMi } from '../yardimci/konum'
 import { sesDevam, sesDuraklat as konusmayiDuraklat, sesKes as konusmayiKes, sesliOku as konusmayiBaslat } from '../yardimci/ses'
 import { barkodOku, belgeYukle, ilacAra, ilacOzeti } from '../api/tanima'
@@ -87,7 +91,8 @@ const girisVar = computed(() => !!oturumKullanici.value || oturumVar())
 const eczaci = computed(() => oturumKullanici.value?.rol === 'ECZACI')
 const admin = computed(() => oturumKullanici.value?.rol === 'ADMIN')
 const doktor = computed(() => oturumKullanici.value?.rol === 'DOKTOR')
-const hastaKayitlari = computed(() => girisVar.value && !eczaci.value && !admin.value)
+const hastaKayitlari = computed(() => girisVar.value && !eczaci.value)
+const hastalarYukleniyor = ref(false)
 const ayirtEdebilir = computed(() => !eczaci.value && (!doktor.value || !!seciliHasta.value))
 const talepGorebilir = computed(() => admin.value || eczaci.value)
 const hastalar = ref([])
@@ -354,14 +359,11 @@ async function kameraSonuc(r) {
 async function ara() {
   hata.value = ''
   if (!girisVar.value) { hata.value = 'Giriş yapman gerekiyor.'; return }
-  if (barkod.value.trim()) {
-    await tani()
-    return
-  }
   if (ad.value.trim().length < 2) {
     hata.value = 'Aramak için en az 2 karakter yaz.'
     return
   }
+  barkod.value = ''
   try {
     const y = await ilacAra(ad.value.trim())
     arama.value = y.ilaclar ?? y.sonuclar ?? (Array.isArray(y) ? y : [])
@@ -369,6 +371,13 @@ async function ara() {
   } catch (e) {
     hata.value = e.mesaj || 'Arama yapılamadı.'
   }
+}
+
+const oneriYok = ref(false)
+function adYazildi() {
+  oneriYok.value = false
+  arama.value = []
+  if (ad.value.trim()) barkod.value = ''
 }
 
 function kalemlerIcin(hedefBarkod) {
@@ -747,11 +756,6 @@ async function sesliOku() {
     bildir('Okunacak özet metni yok.', 'hata')
     return
   }
-  if (sesDurumu.value === 'duraklatildi') {
-    sesDevam()
-    sesDurumu.value = 'okuyor'
-    return
-  }
   sesDurumu.value = 'okuyor'
   const ok = await konusmayiBaslat(metin, {
     onstart: () => { sesDurumu.value = 'okuyor' },
@@ -773,6 +777,12 @@ function sesDuraklat() {
   sesDurumu.value = 'duraklatildi'
 }
 
+function sesDevamEt() {
+  if (sesDurumu.value !== 'duraklatildi') return
+  sesDevam()
+  sesDurumu.value = 'okuyor'
+}
+
 async function adaySec(ilac) {
   barkod.value = ilac.barkod
   ad.value = ilac.ad || ad.value
@@ -785,8 +795,10 @@ watch(il, (v) => { if (String(v || '').trim()) ilElleGerekli.value = false })
 async function hastalariYukle() {
   if (!hastaKayitlari.value) {
     hastalar.value = []
+    hastalarYukleniyor.value = false
     return
   }
+  hastalarYukleniyor.value = true
   try {
     hastalar.value = (await erisilenHastalar()).map((h) => ({
       ...h,
@@ -795,13 +807,15 @@ async function hastalariYukle() {
     const rol = oturumKullanici.value?.rol
     const kendi = hastalar.value.find((h) => h.iliski === 'KENDISI')
     const ilk = kendi || hastalar.value[0]
-    if (!seciliHasta.value && ilk && ['YAKIN', 'HASTA', 'DOKTOR'].includes(rol)) {
+    if (!seciliHasta.value && ilk && ['YAKIN', 'HASTA', 'DOKTOR', 'ADMIN'].includes(rol)) {
       hastaDegisti(ilk.id)
     } else if (seciliHasta.value && !hastalar.value.some((h) => h.id === String(seciliHasta.value))) {
       if (ilk) hastaDegisti(ilk.id)
     }
   } catch {
     hastalar.value = []
+  } finally {
+    hastalarYukleniyor.value = false
   }
 }
 
@@ -815,15 +829,19 @@ function hastaDegisti(id) {
 async function ilacYukle() {
   if (!girisVar.value) return
   ilacSekme.value = varsayilanSekme()
-  if (await konumIzniVarMi()) await konumAl({ sessiz: true })
-  else konumDurum.value = 'Eczane araması için konum izni ver veya ili yaz.'
-  await hastalariYukle()
+  const hastalarHazir = hastalariYukle()
+  const konumHazir = (async () => {
+    if (await konumIzniVarMi()) await konumAl({ sessiz: true })
+    else konumDurum.value = 'Eczane araması için Konumu kullan’a bas; cihaz konum izni ister.'
+  })()
+  await hastalarHazir
   ayirtlariYukle()
   haberleriYukle()
   kalemleriYukle()
   await eczaneleriYukle()
   kuyrukYukle()
   haritaYukle(true)
+  await konumHazir
 }
 
 onMounted(() => {
@@ -856,24 +874,23 @@ onUnmounted(() => {
     </div>
   </KilitKatman>
   <template v-else>
-  <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
-  <p v-if="not" class="text-sm text-ana-koyu">{{ not }}</p>
-  <Kart v-if="hastaKayitlari && hastalar.length" baslik="İşlem yapılacak kişi" alt-baslik="Kendiniz, yakını olduğunuz veya reçetesini yazdığınız hasta">
-    <select :value="seciliHasta" class="w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5" @change="hastaDegisti($event.target.value)">
+  <p v-if="hata" class="rounded-xl bg-hata-acik px-4 py-3 text-sm text-hata" role="alert">{{ hata }}</p>
+  <p v-if="not" class="rounded-xl bg-bilgi-acik px-4 py-3 text-sm text-bilgi">{{ not }}</p>
+  <DerinKutu v-if="hastaKayitlari" class="liste-tasar" ikon="kisi" baslik="İşlem yapılacak kişi" alt-baslik="Kendiniz, yakını olduğunuz veya reçetesini yazdığınız hasta">
+    <p v-if="hastalarYukleniyor && !hastalar.length" class="text-sm">Kişiler yükleniyor…</p>
+    <select v-else-if="hastalar.length" :value="seciliHasta" class="w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5 text-metin" @change="hastaDegisti($event.target.value)">
       <option v-for="h in hastalar" :key="h.id" :value="h.id">{{ h.etiket }}</option>
     </select>
-  </Kart>
-  <p v-else-if="hastaKayitlari && doktor" class="text-sm text-uyari">İşlem yapılacak hasta listesi boş. Kendi kaydınız veya reçete yazdığınız hastalar burada görünür.</p>
+    <p v-else-if="doktor || admin" class="text-sm">İşlem yapılacak hasta listesi boş. Kendi kaydınız veya reçete yazdığınız hastalar burada görünür.</p>
+    <p v-else class="text-sm">İşlem yapılacak kişi bulunamadı.</p>
+  </DerinKutu>
   <SekmeGrubu v-model="ilacSekme" :sekmeler="ilacSekmeler" />
 
   <template v-if="admin && ilacSekme === 'yonetim'">
   <Kart baslik="Eczane yönetimi" alt-baslik="Eczane ekle, seç ve stok yaz">
     <form class="space-y-2" @submit.prevent="eczaneKaydet">
       <input v-model="yeniEczane.ad" required maxlength="120" placeholder="Eczane adı" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
-      <div class="grid grid-cols-2 gap-2">
-        <input v-model="yeniEczane.il" required maxlength="40" placeholder="İl" class="rounded-xl border border-cizgi px-3 py-2.5" />
-        <input v-model="yeniEczane.ilce" required maxlength="60" placeholder="İlçe" class="rounded-xl border border-cizgi px-3 py-2.5" />
-      </div>
+      <IlIlce v-model:il="yeniEczane.il" v-model:ilce="yeniEczane.ilce" zorunlu girdi="w-full min-w-0 rounded-xl border border-cizgi px-3 py-2.5" />
       <input v-model="yeniEczane.telefon" maxlength="20" placeholder="Telefon (isteğe bağlı)" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
       <Buton type="submit" tam-genislik>Eczane ekle</Buton>
     </form>
@@ -903,7 +920,7 @@ onUnmounted(() => {
         <input v-model="yeniKullanici.soyad" required maxlength="60" placeholder="Soyad" class="rounded-xl border border-cizgi px-3 py-2.5" />
       </div>
       <input v-model="yeniKullanici.eposta" type="email" required placeholder="E-posta" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
-      <input v-model="yeniKullanici.sifre" type="password" required minlength="8" autocomplete="new-password" placeholder="İlk şifre (en az 8 karakter)" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+      <SifreAlani v-model="yeniKullanici.sifre" required minlength="8" autocomplete="new-password" placeholder="İlk şifre (en az 8 karakter)" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
       <input v-model="yeniKullanici.telefon" maxlength="20" placeholder="Telefon (isteğe bağlı)" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
       <template v-if="yeniKullanici.rol === 'DOKTOR'">
         <input v-model="yeniKullanici.brans" required maxlength="80" placeholder="Branş" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
@@ -990,97 +1007,155 @@ onUnmounted(() => {
   </template>
 
   <template v-if="ilacSekme === 'tanima'">
-  <Kart baslik="İlaç tanıma" alt-baslik="Barkod, kamera veya ad">
-    <p class="mb-3 text-xs text-soluk">Barkod doluysa ad yok sayılır. Bulunan ilacın adı yazılır; stok yoksa muadiller gelir.</p>
-    <form class="space-y-3" @submit.prevent="tani">
-      <MetinAlani v-model="barkod" inputmode="numeric" placeholder="Barkod" />
-      <Buton type="submit" tam-genislik>Barkodu tanı</Buton>
-    </form>
-    <form class="mt-3 flex gap-2" @submit.prevent="ara">
-      <MetinAlani v-model="ad" placeholder="İlaç adı" />
-      <Buton type="submit" tur="ikincil">Ara</Buton>
-    </form>
-    <div class="mt-3 grid grid-cols-2 gap-2">
-      <input v-model="il" data-stok-il placeholder="İl" class="min-w-0 rounded-xl border border-cizgi px-3 py-2 text-sm" />
-      <input v-model="ilce" placeholder="İlçe" class="min-w-0 rounded-xl border border-cizgi px-3 py-2 text-sm" />
-    </div>
-    <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
-      <p class="min-w-0 flex-1 text-xs text-soluk">{{ konumDurum || 'Eczane araması konum veya yazdığın ile göre yapılır.' }}</p>
-      <Buton tur="hayalet" class="shrink-0 !px-3 !py-1 text-xs" @click="konumAl()">Konumu kullan</Buton>
-    </div>
-    <p v-if="ilElleGerekli" class="mt-2 text-xs text-uyari">Konum kullanılamadı. Eczane araması için ili elle yaz.</p>
-    <div class="mt-3">
-      <Buton tur="ikincil" tam-genislik @click="kameraAcik = true">Kamera ile tara</Buton>
+  <DerinKutu class="liste-tasar" ikon="barkod" baslik="İlaç tanıma" alt-baslik="Kamera, barkod veya ad ile bul">
+    <img src="/kapsul.png" alt="" class="pointer-events-none absolute -right-4 -top-4 w-24 opacity-50" />
+    <div class="relative space-y-3">
+      <button type="button"
+        class="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white font-semibold text-[#b81b36] shadow-lg transition active:scale-[0.99]"
+        @click="kameraAcik = true">
+        <Ikon ad="kamera" /> Kamera ile tara
+      </button>
       <KameraTarayici v-if="kameraAcik" @sonuc="kameraSonuc" @hata="(m) => hata = m" @kapat="kameraAcik = false" />
+
+      <div class="derin-ic space-y-3 p-3">
+        <form @submit.prevent="tani">
+          <p class="mb-1 text-xs font-medium text-white/90">Barkod numarası</p>
+          <div class="flex gap-2">
+            <MetinAlani v-model="barkod" inputmode="numeric" placeholder="Örn. 8699…" />
+            <button type="submit" class="shrink-0 rounded-xl border border-white/60 bg-white/15 px-4 text-sm font-semibold active:bg-white/30">Tanı</button>
+          </div>
+        </form>
+        <form @submit.prevent="ara">
+          <p class="mb-1 text-xs font-medium text-white/90">İlaç adı</p>
+          <div class="flex gap-2">
+            <MetinAlani v-model="ad" autocomplete="off" placeholder="İlaç adını yaz, örn. Parol" @update:model-value="adYazildi" />
+            <button type="submit" class="shrink-0 rounded-xl border border-white/60 bg-white/15 px-4 text-sm font-semibold active:bg-white/30">Ara</button>
+          </div>
+        </form>
+        <ul v-if="arama.length" class="max-h-80 divide-y divide-cizgi overflow-y-auto rounded-xl bg-yuzey text-metin shadow-lg" aria-label="Bulunan ilaçlar">
+          <li v-for="i in arama" :key="i.ilacId || i.barkod">
+            <button type="button" class="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left active:bg-ana-acik" @click="adaySec(i)">
+              <Ikon ad="hap" :boyut="20" class="shrink-0 text-ana" />
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-medium">{{ i.ad }}</span>
+                <span class="block text-xs text-soluk">{{ i.barkod }}</span>
+              </span>
+              <span class="text-ana" aria-hidden="true">›</span>
+            </button>
+          </li>
+        </ul>
+        <p v-else-if="oneriYok" class="text-xs text-white/90" role="status">Bu ada uyan ilaç bulunamadı.</p>
+      </div>
+
+      <div class="derin-ic p-3">
+        <p class="mb-1 text-xs font-medium text-white/90">Eczane araması için yer</p>
+        <IlIlce v-model:il="il" v-model:ilce="ilce" stok-il girdi="w-full min-w-0 rounded-xl px-3 py-2.5 text-sm" />
+        <div class="mt-2 flex items-center justify-between gap-2">
+          <p class="min-w-0 flex-1 text-xs text-white/90">{{ konumDurum || 'Konumunu kullan veya ili yaz.' }}</p>
+          <button type="button" class="min-h-10 shrink-0 rounded-xl border border-white/60 bg-white/15 px-3 text-xs font-semibold active:bg-white/30" @click="konumAl()">Konumu kullan</button>
+        </div>
+        <p v-if="ilElleGerekli" class="mt-2 text-xs font-semibold">⚠ Konum kullanılamadı. Eczane araması için ili elle yaz.</p>
+      </div>
+        <p class="text-xs text-white/85">Ad ile aramak için adı yazıp Ara’ya bas. Bulunan ilacın adı yazılır; stok yoksa muadiller gelir.</p>
     </div>
-  </Kart>
+  </DerinKutu>
 
-  <Kart v-if="arama.length" baslik="Arama sonuçları">
-    <ul class="divide-y divide-cizgi">
-      <li v-for="i in arama" :key="i.ilacId || i.barkod">
-        <button type="button" class="w-full py-2 text-left text-sm" @click="adaySec(i)">{{ i.ad }} · {{ i.barkod }}</button>
-      </li>
-    </ul>
-  </Kart>
-
-  <Kart v-if="sonuc?.ilac" :baslik="sonuc.ilac.ad" :alt-baslik="sonuc.ilac.etkenMadde">
-    <p class="text-sm text-soluk">{{ sonuc.ilac.form }} {{ sonuc.ilac.doz }} · {{ sonuc.ilac.uretici }}</p>
-    <ul v-if="sonuc.uyarilar?.length" class="mt-2 text-sm text-uyari">
+  <Kart v-if="sonuc?.ilac">
+    <div class="flex items-start gap-3">
+      <div class="shrink-0 rounded-2xl bg-ana-acik p-3 text-ana"><Ikon ad="hap" /></div>
+      <div class="min-w-0">
+        <h2 class="text-lg font-semibold leading-tight">{{ sonuc.ilac.ad }}</h2>
+        <p class="text-sm text-soluk">{{ sonuc.ilac.etkenMadde }}</p>
+        <p class="mt-1 text-xs text-soluk">{{ sonuc.ilac.form }} {{ sonuc.ilac.doz }} · {{ sonuc.ilac.uretici }}</p>
+      </div>
+    </div>
+    <ul v-if="sonuc.uyarilar?.length" class="mt-3 space-y-1 rounded-xl bg-uyari-acik px-3 py-2 text-sm text-uyari">
       <li v-for="u in sonuc.uyarilar" :key="u.kod">{{ u.mesaj }}</li>
     </ul>
+    <div class="mt-4 rounded-xl bg-zemin p-3">
+      <p class="mb-2 text-sm font-medium">Nerede arayalım?</p>
+      <IlIlce v-model:il="il" v-model:ilce="ilce" stok-il il-baslik="İl" ilce-baslik="İlçe (isteğe bağlı)" ilce-yer="Talep kaydı için" girdi="w-full min-w-0 rounded-xl border border-cizgi px-3 py-2 text-sm" />
+      <p v-if="ilElleGerekli" class="mt-2 text-xs text-uyari">Konum kullanılamadı. Eczane araması için ili elle yaz.</p>
+      <p class="mt-2 text-xs text-soluk">{{ ilce.trim() ? `Stok ${bolgeMetni()} eczanelerinde aranır.` : 'Stok yazdığın ildeki eczanelerde aranır.' }} İlçe yazılırsa stok yokken karşılanmayan talep kaydı açılır.</p>
+      <p v-if="konumDurum" class="mt-1 text-xs text-soluk">{{ konumDurum }}</p>
+      <p v-if="konum" class="mt-1 text-xs text-soluk">Konum alındı; mesafe sıralaması kullanılacak.</p>
+    </div>
     <div class="mt-3 grid grid-cols-2 gap-2">
-      <Buton tur="ikincil" @click="stokSor()">Stok sor</Buton>
+      <Buton @click="stokSor()">Stok sor</Buton>
       <Buton tur="ikincil" @click="muadilBak">Muadil sor</Buton>
     </div>
-    <div class="mt-3 grid grid-cols-2 gap-2">
-      <input v-model="il" data-stok-il placeholder="İl" class="min-w-0 rounded-xl border border-cizgi px-3 py-2 text-sm" />
-      <input v-model="ilce" placeholder="İlçe" class="min-w-0 rounded-xl border border-cizgi px-3 py-2 text-sm" />
-    </div>
-    <p v-if="ilElleGerekli" class="mt-2 text-xs text-uyari">Konum kullanılamadı. Eczane araması için ili elle yaz.</p>
-    <p class="mt-2 text-xs text-soluk">{{ ilce.trim() ? `Stok ${bolgeMetni()} eczanelerinde aranır.` : 'Stok yazdığın ildeki eczanelerde aranır.' }} İlçe yazılırsa stok yokken karşılanmayan talep kaydı açılır.</p>
-    <p v-if="konumDurum" class="mt-1 text-xs text-soluk">{{ konumDurum }}</p>
-    <Buton v-if="!eczaci" class="mt-2" tur="ikincil" tam-genislik @click="haberVer">Stok gelince haber ver</Buton>
-    <p v-if="konum" class="mt-2 text-xs text-soluk">Konum alındı; mesafe sıralaması kullanılacak.</p>
+    <Buton v-if="!eczaci" class="mt-1" tur="hayalet" tam-genislik @click="haberVer">Stok gelince haber ver</Buton>
   </Kart>
 
   <Kart v-if="ozet" baslik="Prospektüs özeti" :alt-baslik="ozet.kaynak?.aciklama">
-    <p class="text-sm">{{ ozet.ozet?.neIcinKullanilir }}</p>
-    <p class="mt-2 text-sm text-soluk">{{ ozet.ozet?.nasilKullanilir }}</p>
-    <p v-if="ozet.ozet?.acTok" class="mt-2 text-sm">{{ AC_TOK[ozet.ozet.acTok] || ozet.ozet.acTok }}</p>
-    <ul v-if="ozet.ozet?.onemliUyarilar?.length" class="mt-2 list-disc pl-5 text-sm">
-      <li v-for="u in ozet.ozet.onemliUyarilar" :key="u">{{ u }}</li>
-    </ul>
-    <p v-if="ozet.ozet?.sikYanEtkiler?.length" class="mt-2 text-sm text-soluk">Yan etki: {{ ozet.ozet.sikYanEtkiler.join(', ') }}</p>
-    <p v-if="ozet.ozet?.kimlerKullanmamali?.length" class="mt-1 text-sm text-soluk">Kullanmamalı: {{ ozet.ozet.kimlerKullanmamali.join(', ') }}</p>
-    <p v-if="ozet.ozet?.hemenDoktoraBasvurun?.length" class="mt-1 text-sm text-hata">Doktora başvur: {{ ozet.ozet.hemenDoktoraBasvurun.join(', ') }}</p>
-    <p v-if="ozet.ozet?.etkilesimler?.length" class="mt-1 text-sm text-soluk">Etkileşim: {{ ozet.ozet.etkilesimler.join(', ') }}</p>
-    <p v-if="ozet.ozet?.saklama" class="mt-1 text-sm text-soluk">Saklama: {{ ozet.ozet.saklama }}</p>
-    <p v-if="ozet.uyari" class="mt-2 text-xs text-soluk">{{ ozet.uyari }}</p>
-    <div class="mt-3 flex flex-wrap gap-2">
-      <Buton tur="ikincil" @click="sesliOku">{{ sesDurumu === 'okuyor' ? 'Baştan oku' : sesDurumu === 'duraklatildi' ? 'Devam' : 'Sesli oku' }}</Buton>
-      <Buton v-if="sesDurumu === 'okuyor'" tur="ikincil" @click="sesDuraklat">Duraklat</Buton>
-      <Buton v-if="sesDurumu" tur="ikincil" @click="sesKes">Durdur</Buton>
+    <div class="space-y-3 text-sm">
+      <p v-if="/OpenFDA/.test(ozet.kaynak?.aciklama ?? '')" class="rounded-xl bg-uyari-acik px-3 py-2 text-uyari">Bu metin ABD kaynaklı{{ ozet.uretim?.yontem === 'AI' ? '' : ' ve İngilizcedir' }}. Türkiye'deki ilacın kullanımı ve dozu farklı olabilir; kutudaki talimata veya eczacına bak.</p>
+      <div v-if="ozet.ozet?.neIcinKullanilir">
+        <h3 class="text-xs font-semibold text-ana">Ne için kullanılır?</h3>
+        <p class="mt-0.5">{{ ozet.ozet?.neIcinKullanilir }}</p>
+      </div>
+      <div v-if="ozet.ozet?.nasilKullanilir || ozet.ozet?.acTok">
+        <h3 class="text-xs font-semibold text-ana">Nasıl kullanılır?</h3>
+        <p v-if="ozet.ozet?.nasilKullanilir" class="mt-0.5">{{ ozet.ozet?.nasilKullanilir }}</p>
+        <p v-if="ozet.ozet?.acTok" class="mt-1.5 inline-flex rounded-full bg-bilgi-acik px-3 py-1 text-xs font-medium text-bilgi">{{ AC_TOK[ozet.ozet.acTok] || ozet.ozet.acTok }}</p>
+      </div>
+      <div v-if="ozet.ozet?.onemliUyarilar?.length" class="rounded-xl bg-uyari-acik px-3 py-2 text-uyari">
+        <h3 class="text-xs font-semibold">⚠ Önemli uyarılar</h3>
+        <ul class="mt-0.5 list-disc pl-5">
+          <li v-for="u in ozet.ozet.onemliUyarilar" :key="u">{{ u }}</li>
+        </ul>
+      </div>
+      <div v-if="ozet.ozet?.hemenDoktoraBasvurun?.length" class="rounded-xl bg-hata-acik px-3 py-2 text-hata">
+        <h3 class="text-xs font-semibold">Hemen doktora başvur</h3>
+        <p class="mt-0.5">{{ ozet.ozet.hemenDoktoraBasvurun.join(', ') }}</p>
+      </div>
+      <div v-if="ozet.ozet?.kimlerKullanmamali?.length">
+        <h3 class="text-xs font-semibold text-ana">Kimler kullanmamalı?</h3>
+        <p class="mt-0.5">{{ ozet.ozet.kimlerKullanmamali.join(', ') }}</p>
+      </div>
+      <div v-if="ozet.ozet?.sikYanEtkiler?.length">
+        <h3 class="text-xs font-semibold text-ana">Sık yan etkiler</h3>
+        <ul class="mt-1 flex flex-wrap gap-1.5">
+          <li v-for="y in ozet.ozet.sikYanEtkiler" :key="y" class="rounded-xl bg-zemin px-2.5 py-1 text-xs">{{ y }}</li>
+        </ul>
+      </div>
+      <div v-if="ozet.ozet?.etkilesimler?.length">
+        <h3 class="text-xs font-semibold text-ana">Etkileşimler</h3>
+        <p class="mt-0.5">{{ ozet.ozet.etkilesimler.join(', ') }}</p>
+      </div>
+      <div v-if="ozet.ozet?.saklama">
+        <h3 class="text-xs font-semibold text-ana">Saklama</h3>
+        <p class="mt-0.5">{{ ozet.ozet.saklama }}</p>
+      </div>
     </div>
-    <p v-if="sesDurumu" class="mt-2 text-xs text-soluk">{{ sesDurumu === 'okuyor' ? 'Okunuyor…' : 'Duraklatıldı' }}</p>
-    <form class="mt-4 space-y-2" @submit.prevent="sohbetSor">
-      <p class="text-sm font-medium">Prospektüse sor</p>
-      <input v-model="sohbetSoru" maxlength="1000" placeholder="Örn. Bu ilaç ne için kullanılır?" class="w-full rounded-xl border border-cizgi px-3 py-2 text-sm" />
-      <Buton type="submit" tur="ikincil" tam-genislik :disabled="sohbetYukleniyor || !sohbetSoru.trim()">{{ sohbetYukleniyor ? 'Yanıtlanıyor…' : 'Sor' }}</Buton>
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+      <Buton tur="ikincil" @click="sesliOku">{{ sesDurumu ? 'Baştan başla' : 'Başla' }}</Buton>
+      <Buton tur="ikincil" :disabled="sesDurumu !== 'okuyor'" @click="sesDuraklat">Durdur</Buton>
+      <Buton tur="ikincil" :disabled="sesDurumu !== 'duraklatildi'" @click="sesDevamEt">Devam et</Buton>
+      <span v-if="sesDurumu" class="text-xs text-soluk" role="status">{{ sesDurumu === 'okuyor' ? 'Okunuyor…' : 'Durduruldu' }}</span>
+    </div>
+    <form class="mt-4 rounded-xl bg-zemin p-3" @submit.prevent="sohbetSor">
+      <label for="ilac-soru" class="block text-sm font-medium">Prospektüse sor</label>
+      <div class="mt-2 flex gap-2">
+        <input id="ilac-soru" v-model="sohbetSoru" maxlength="1000" placeholder="Bu ilaç ne için kullanılır?" class="min-w-0 flex-1 rounded-xl border border-cizgi px-3 py-2 text-sm" />
+        <Buton type="submit" :disabled="sohbetYukleniyor || !sohbetSoru.trim()">{{ sohbetYukleniyor ? 'Yanıtlanıyor…' : 'Sor' }}</Buton>
+      </div>
+      <p v-if="sohbetHata" class="mt-2 text-sm text-hata">{{ sohbetHata }}</p>
+      <p v-if="sohbetCevap" class="mt-3 whitespace-pre-wrap rounded-xl bg-yuzey px-3 py-2 text-sm">{{ sohbetCevap }}</p>
     </form>
-    <p v-if="sohbetHata" class="mt-2 text-sm text-hata">{{ sohbetHata }}</p>
-    <p v-if="sohbetCevap" class="mt-3 whitespace-pre-wrap text-sm">{{ sohbetCevap }}</p>
+    <p v-if="ozet.uyari" class="mt-3 text-xs text-soluk">{{ ozet.uyari }}</p>
   </Kart>
-  <p v-else-if="ozetHata" class="text-sm text-uyari">{{ ozetHata }}</p>
+  <p v-else-if="ozetHata" class="rounded-xl bg-uyari-acik px-4 py-3 text-sm text-uyari">{{ ozetHata }}</p>
 
   <Kart v-if="stok" id="stok-sonuc" baslik="Eczane stoğu" :alt-baslik="stok.ilac?.ad" :class="stokVurgu && 'kart-vurgu'">
-    <p class="mb-3 text-xs text-soluk">{{ stokOzetMetni() }}</p>
+    <p class="mb-2 text-sm">{{ stokOzetMetni() }}</p>
     <div v-if="ilGeneliOneri" class="mb-3 rounded-xl bg-uyari-acik px-3 py-2 text-sm">
       <p v-if="ilGeneliOneri.n > 0">{{ ilGeneliOneri.ilce }} içinde stok yok. {{ ilGeneliOneri.il }} genelinde {{ ilGeneliOneri.n }} eczanede stok var. İl genelinde bakmak ister misiniz?</p>
       <p v-else-if="ilGeneliOneri.n === 0">{{ ilGeneliOneri.ilce }} içinde stok yok. {{ ilGeneliOneri.il }} genelinde de stoklu eczane yok.</p>
       <p v-else>{{ ilGeneliOneri.ilce }} içinde stok yok. {{ ilGeneliOneri.il }} genelinde bakmak ister misiniz?</p>
       <Buton v-if="ilGeneliOneri.n !== 0" class="mt-2" tur="ikincil" tam-genislik @click="ilGenelindeBak">İl genelinde bak</Buton>
     </div>
-    <p v-if="!ilce.trim()" class="mb-3 text-xs text-uyari">İlçe yazılmadı. Bu sorguda karşılanmayan talep kaydı açılmaz.</p>
+    <p v-if="!ilce.trim()" class="mb-3 text-xs text-soluk">İlçe yazılmadı. Bu sorguda karşılanmayan talep kaydı açılmaz.</p>
     <div v-if="kalemlerIcin(barkod).length > 1" class="mb-3">
       <label class="mb-1 block text-xs text-soluk">Bu ilaç için birden fazla reçete kalemi var</label>
       <select v-model="secilenKalem[barkod]" class="w-full rounded-xl border border-cizgi px-3 py-2 text-sm">
@@ -1094,21 +1169,22 @@ onUnmounted(() => {
     </p>
     <template v-if="stok.eczaneler?.length">
       <SekmeGrubu v-model="gorunum" class="mb-3" :sekmeler="[{ deger: 'liste', etiket: 'Liste' }, { deger: 'harita', etiket: 'Harita' }]" />
-      <ul v-if="gorunum === 'liste'" class="divide-y divide-cizgi">
-        <li v-for="e in stok.eczaneler" :key="e.eczaneKodu" class="flex items-center justify-between gap-2 py-2 text-sm">
-          <div>
+      <ul v-if="gorunum === 'liste'" class="space-y-2">
+        <li v-for="e in stok.eczaneler" :key="e.eczaneKodu" class="flex items-center gap-3 rounded-xl bg-zemin px-3 py-2.5 text-sm">
+          <div class="min-w-0 flex-1">
             <p class="font-medium">
               {{ e.ad }}
               <span v-if="e.onerilenMi" class="ml-1 rounded-full bg-bilgi-acik px-2 py-0.5 text-xs font-medium text-bilgi">Önerilen</span>
             </p>
             <p class="text-xs text-soluk">
-              {{ e.ilce }} · {{ e.adet }} adet
+              {{ e.ilce }}
               <span v-if="e.nobetciMi"> · nöbetçi</span>
               <span v-if="e.mesafeKm != null"> · {{ e.mesafeKm }} km</span>
               <span v-if="e.guvenSkoru != null"> · güven {{ e.guvenSkoru }}</span>
             </p>
           </div>
-          <Buton v-if="e.adet > 0 && ayirtEdebilir" class="!px-3 !py-1.5 text-xs" @click="ayirt(e.eczaneKodu)">Ayırt</Buton>
+          <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="e.adet > 0 ? 'bg-basari-acik text-basari' : 'bg-yuzey text-soluk'">{{ e.adet }} adet</span>
+          <Buton v-if="e.adet > 0 && ayirtEdebilir" class="shrink-0 !px-3 text-xs" @click="ayirt(e.eczaneKodu)">Ayırt</Buton>
         </li>
       </ul>
       <EczaneHaritasi v-else :eczaneler="stok.eczaneler" :ayirt-acik="ayirtEdebilir" @ayirt="ayirt" />
@@ -1121,11 +1197,14 @@ onUnmounted(() => {
   </Kart>
   <Kart v-if="muadil?.muadiller?.length" id="muadiller" baslik="Muadiller" alt-baslik="Aynı etken maddeye sahip diğer ilaçlar" :class="muadilVurgu && 'kart-vurgu'">
     <ul class="space-y-3 text-sm">
-      <li v-for="m in gosterilenMuadiller" :key="m.barkod" class="rounded-xl bg-zemin px-3 py-2">
-        <p class="font-medium">{{ m.ad }}</p>
-        <p class="text-xs text-soluk">{{ stokluEczaneMetni(m.eczaneler) }}</p>
-        <div class="mt-2 flex gap-2">
-          <Buton tur="ikincil" class="!px-3 !py-1 text-xs" @click="muadilStokSor(m)">Stok sor</Buton>
+      <li v-for="m in gosterilenMuadiller" :key="m.barkod" class="rounded-xl bg-zemin p-3">
+        <div class="flex items-center gap-3">
+          <Ikon ad="hap" :boyut="20" class="shrink-0 text-ana" />
+          <div class="min-w-0 flex-1">
+            <p class="font-medium">{{ m.ad }}</p>
+            <p class="text-xs text-soluk">{{ stokluEczaneMetni(m.eczaneler) }}</p>
+          </div>
+          <Buton tur="ikincil" class="shrink-0 !px-3 text-xs" @click="muadilStokSor(m)">Stok sor</Buton>
         </div>
         <div v-if="kalemlerIcin(m.barkod).length > 1" class="mt-2">
           <select v-model="secilenKalem[m.barkod]" class="w-full rounded-xl border border-cizgi px-3 py-2 text-sm">
@@ -1134,13 +1213,14 @@ onUnmounted(() => {
             </option>
           </select>
         </div>
-        <ul v-if="m.eczaneler?.length" class="mt-2 divide-y divide-cizgi">
-          <li v-for="e in m.eczaneler" :key="e.eczaneKodu" class="flex items-center justify-between py-1">
-            <span>
-              {{ e.ad }} · {{ e.adet }}
-              <span v-if="e.onerilenMi" class="ml-1 text-xs text-bilgi">Önerilen</span>
+        <ul v-if="m.eczaneler?.length" class="mt-3 space-y-2">
+          <li v-for="e in m.eczaneler" :key="e.eczaneKodu" class="flex items-center gap-2 rounded-xl bg-yuzey px-3 py-2">
+            <span class="min-w-0 flex-1">
+              {{ e.ad }}
+              <span v-if="e.onerilenMi" class="block text-xs font-medium text-bilgi">Önerilen</span>
             </span>
-            <Buton v-if="e.adet > 0 && ayirtEdebilir" class="!px-3 !py-1.5 text-xs" @click="ayirt(e.eczaneKodu, m.barkod)">Ayırt</Buton>
+            <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="e.adet > 0 ? 'bg-basari-acik text-basari' : 'bg-zemin text-soluk'">{{ e.adet }} adet</span>
+            <Buton v-if="e.adet > 0 && ayirtEdebilir" class="shrink-0 !px-3 text-xs" @click="ayirt(e.eczaneKodu, m.barkod)">Ayırt</Buton>
           </li>
         </ul>
       </li>
@@ -1194,10 +1274,7 @@ onUnmounted(() => {
 
   <Kart v-if="talepGorebilir && ilacSekme === 'talepler'" baslik="Karşılanmayan talep listesi" :alt-baslik="eczaci ? 'Eczanenizin il / ilçesindeki stokta bulunamayan ilaçlar' : 'İl / ilçe bazında stokta bulunamayan ilaçlar'">
     <p class="mb-3 text-sm text-soluk">Bu kayıtlar il / ilçe bazında bir listedir. Karşılanmayan talep kaydı için ilçe gerekir; ilçe boşken talep yazılmaz.</p>
-    <div class="mb-3 grid grid-cols-2 gap-2">
-      <input v-model="talepIl" placeholder="İl (boşsa tümü)" class="rounded-xl border border-cizgi px-3 py-2 text-sm" />
-      <input v-model="talepIlce" placeholder="İlçe" class="rounded-xl border border-cizgi px-3 py-2 text-sm" />
-    </div>
+    <IlIlce v-model:il="talepIl" v-model:ilce="talepIlce" class="mb-3" il-yer="İl (boşsa tümü)" girdi="w-full min-w-0 rounded-xl border border-cizgi px-3 py-2 text-sm" />
     <p v-if="!talepIlce.trim()" class="mb-3 text-sm text-uyari">İlçe yazılmadı. Stok sorgusunda karşılanmayan talep bu yüzden kaydedilmez.</p>
     <Buton tur="ikincil" tam-genislik @click="haritaYukle()">Listeyi getir</Buton>
     <TalepHaritasi v-if="harita?.talepler?.length" class="mt-3" :talepler="harita.talepler" />

@@ -1,23 +1,23 @@
 <?xml version="1.0"?>
 <DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts"
   DTS:refId="Package"
-  DTS:CreationDate="12/27/2026 2:09:38 PM"
+  DTS:CreationDate="12/27/2026 9:23:33 PM"
   DTS:CreationName="Microsoft.Package"
   DTS:CreatorComputerName="DESKTOP-GFL23CG"
   DTS:CreatorName="e-ilac"
-  DTS:DTSID="{A4D9CB27-389D-4C21-8A3A-C068BFF6CA5B}"
+  DTS:DTSID="{0D4EE656-A6C1-4237-A9DB-4F3141C746C8}"
   DTS:ExecutableType="Microsoft.Package"
   DTS:LastModifiedProductVersion="16.0.1000.6"
   DTS:LocaleID="1055"
   DTS:ObjectName="03_Sequence_FactTalep"
-  DTS:VersionGUID="{EFA1155A-4833-4915-BD67-DDB5F329D7C4}">
+  DTS:VersionGUID="{478CCEF1-5437-4D21-AF2A-906ED3B08A03}">
   <DTS:Property
     DTS:Name="PackageFormatVersion">8</DTS:Property>
   <DTS:ConnectionManagers>
     <DTS:ConnectionManager
       DTS:refId="Package.ConnectionManagers[EIlacDB]"
       DTS:CreationName="OLEDB"
-      DTS:DTSID="{FB975E9F-65BA-4BB2-800E-E95A30414101}"
+      DTS:DTSID="{44BF71E8-055C-4734-9B3C-C976CA1E9590}"
       DTS:ObjectName="EIlacDB">
       <DTS:ObjectData>
         <DTS:ConnectionManager
@@ -32,7 +32,7 @@
     <DTS:Executable
       DTS:refId="Package\TalepSirasi"
       DTS:CreationName="STOCK:SEQUENCE"
-      DTS:DTSID="{3FCE4322-22B9-4C70-A06C-C07316F3609D}"
+      DTS:DTSID="{2E6C775F-EBED-4B50-97E3-15918F84225F}"
       DTS:ExecutableType="STOCK:SEQUENCE"
       DTS:LocaleID="-1"
       DTS:ObjectName="TalepSirasi">
@@ -41,7 +41,7 @@
         <DTS:Executable
           DTS:refId="Package\TalepSirasi\FactTalepYukle"
           DTS:CreationName="Microsoft.ExecuteSQLTask"
-          DTS:DTSID="{95CB506D-795D-4AFF-B946-556E9A124951}"
+          DTS:DTSID="{C9A44631-A532-47A8-AFBC-411B935A4ADC}"
           DTS:ExecutableType="Microsoft.ExecuteSQLTask"
           DTS:LocaleID="-1"
           DTS:ObjectName="FactTalepYukle"
@@ -49,14 +49,14 @@
           <DTS:Variables />
           <DTS:ObjectData>
             <SQLTask:SqlTaskData
-              SQLTask:Connection="{FB975E9F-65BA-4BB2-800E-E95A30414101}"
+              SQLTask:Connection="{44BF71E8-055C-4734-9B3C-C976CA1E9590}"
               SQLTask:SqlStatementSource="EXEC dw.sp_SsisSonrasiYukle;" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" />
           </DTS:ObjectData>
         </DTS:Executable>
         <DTS:Executable
           DTS:refId="Package\TalepSirasi\StagingTemizle"
           DTS:CreationName="Microsoft.ExecuteSQLTask"
-          DTS:DTSID="{7CB0913F-B77B-48A5-97DC-9C1D6835583B}"
+          DTS:DTSID="{9A7A7C55-7472-4D8E-A17B-2B7866AB1CDF}"
           DTS:ExecutableType="Microsoft.ExecuteSQLTask"
           DTS:LocaleID="-1"
           DTS:ObjectName="StagingTemizle"
@@ -64,14 +64,14 @@
           <DTS:Variables />
           <DTS:ObjectData>
             <SQLTask:SqlTaskData
-              SQLTask:Connection="{FB975E9F-65BA-4BB2-800E-E95A30414101}"
+              SQLTask:Connection="{44BF71E8-055C-4734-9B3C-C976CA1E9590}"
               SQLTask:SqlStatementSource="TRUNCATE TABLE stg.IlacTalep;" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" />
           </DTS:ObjectData>
         </DTS:Executable>
         <DTS:Executable
           DTS:refId="Package\TalepSirasi\TalepAkis"
           DTS:CreationName="Microsoft.Pipeline"
-          DTS:DTSID="{EBE94308-A9CB-4287-924A-1DF7A52C7995}"
+          DTS:DTSID="{1DA835CA-180B-4F91-BD36-D7A2928137E9}"
           DTS:ExecutableType="Microsoft.Pipeline"
           DTS:LocaleID="-1"
           DTS:ObjectName="TalepAkis"
@@ -433,21 +433,21 @@
       </DTS:Executables>
       <DTS:PrecedenceConstraints>
         <DTS:PrecedenceConstraint
-          DTS:refId="Package\TalepSirasi.PrecedenceConstraints[{718DA435-945A-48E3-BBFE-F9468C9F004A\}]"
+          DTS:refId="Package\TalepSirasi.PrecedenceConstraints[{0FA95539-36A9-495B-8A13-9437E9FBDC64\}]"
           DTS:CreationName=""
-          DTS:DTSID="{718DA435-945A-48E3-BBFE-F9468C9F004A}"
-          DTS:From="Package\TalepSirasi\StagingTemizle"
-          DTS:LogicalAnd="True"
-          DTS:ObjectName="{718DA435-945A-48E3-BBFE-F9468C9F004A}"
-          DTS:To="Package\TalepSirasi\TalepAkis" />
-        <DTS:PrecedenceConstraint
-          DTS:refId="Package\TalepSirasi.PrecedenceConstraints[{A0566E3D-90D8-49F0-9E82-FDCE754C53FC\}]"
-          DTS:CreationName=""
-          DTS:DTSID="{A0566E3D-90D8-49F0-9E82-FDCE754C53FC}"
+          DTS:DTSID="{0FA95539-36A9-495B-8A13-9437E9FBDC64}"
           DTS:From="Package\TalepSirasi\TalepAkis"
           DTS:LogicalAnd="True"
-          DTS:ObjectName="{A0566E3D-90D8-49F0-9E82-FDCE754C53FC}"
+          DTS:ObjectName="{0FA95539-36A9-495B-8A13-9437E9FBDC64}"
           DTS:To="Package\TalepSirasi\FactTalepYukle" />
+        <DTS:PrecedenceConstraint
+          DTS:refId="Package\TalepSirasi.PrecedenceConstraints[{AB90A55E-1743-4ACD-B7E8-54FFA2572A13\}]"
+          DTS:CreationName=""
+          DTS:DTSID="{AB90A55E-1743-4ACD-B7E8-54FFA2572A13}"
+          DTS:From="Package\TalepSirasi\StagingTemizle"
+          DTS:LogicalAnd="True"
+          DTS:ObjectName="{AB90A55E-1743-4ACD-B7E8-54FFA2572A13}"
+          DTS:To="Package\TalepSirasi\TalepAkis" />
       </DTS:PrecedenceConstraints>
     </DTS:Executable>
   </DTS:Executables>

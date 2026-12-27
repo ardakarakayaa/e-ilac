@@ -15,6 +15,8 @@ async function hastaYolu(ek) {
 export const bugunkuDozlar = () =>
   yukle(async () => ({ liste: await hastaYolu('bugun') }), () => ({ liste: ornekDozlar }))
 
+export const hastaBugunkuDozlar = (hastaId) => apiGet(`/api/doz/hasta/${encodeURIComponent(hastaId)}/bugun`)
+
 export const dozGecmisi = (gun = 14) =>
   yukle(async () => ({ liste: await hastaYolu(`gecmis?gun=${gun}`) }), () => ({ liste: ornekGecmis }))
 

@@ -9,5 +9,7 @@
     <string name="kisayol_takvim">Takvim</string>
     <string name="kisayol_rapor">Raporlar</string>
     <string name="kisayol_rapor_uzun">Sağlık raporları</string>
+    <string name="widget_ozet_ad">e-İlaç özeti</string>
+    <string name="widget_ozet_aciklama">Sıradaki ilaç ve saati</string>
 </resources>
 

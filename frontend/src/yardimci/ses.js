@@ -48,14 +48,19 @@ export function sesKes() {
 }
 
 export function sesDuraklat() {
-  try { yerel()?.sesDuraklat?.() } catch { /* native yok */ }
+  try {
+    if (yerel()?.sesDuraklat) {
+      yerel().sesDuraklat()
+      return
+    }
+  } catch { /* web sese düş */ }
   window.speechSynthesis?.pause()
 }
 
 export function sesDevam() {
   try {
-    if (yerel()?.sesliOku && sonMetin) {
-      yerel().sesliOku(sonMetin)
+    if (yerel()?.sesDevam) {
+      yerel().sesDevam()
       return
     }
   } catch { /* web sese düş */ }
@@ -77,6 +82,7 @@ export async function sesliOku(metin, { onstart, onend, onerror } = {}) {
           clearInterval(izle)
           return
         }
+        if (kopru.sesDuraklatildi?.()) return
         if (!kopru.sesCalisiyor?.()) {
           clearInterval(izle)
           onend?.()
@@ -95,7 +101,7 @@ export async function sesliOku(metin, { onstart, onend, onerror } = {}) {
   if (n !== nesil) return false
   window.speechSynthesis.cancel()
   window.speechSynthesis.resume()
-  const u = new SpeechSynthesisUtterance(metin)
+  const u = new SpeechSynthesisUtterance(sonMetin)
   u.lang = 'tr-TR'
   u.rate = 0.92
   const ses = turkceSes()

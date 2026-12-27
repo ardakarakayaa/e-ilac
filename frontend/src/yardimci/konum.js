@@ -1,4 +1,4 @@
-import { nativeKopru } from './mobil'
+import { kopruyuBekle, nativeKopru } from './mobil'
 
 const IL_ESLE = {
   istanbul: 'İstanbul', izmir: 'İzmir', ankara: 'Ankara', manisa: 'Manisa', bursa: 'Bursa',
@@ -86,7 +86,7 @@ function nativeKonumIste(kopru) {
 }
 
 export async function konumIzniVarMi() {
-  const kopru = nativeKopru()
+  const kopru = nativeKopru() || await kopruyuBekle()
   if (kopru?.konumIzniVar) {
     try { return Boolean(kopru.konumIzniVar()) } catch { return false }
   }
@@ -98,8 +98,8 @@ export async function konumIzniVarMi() {
   }
 }
 
-export function konumIste() {
-  const kopru = nativeKopru()
+export async function konumIste() {
+  const kopru = nativeKopru() || await kopruyuBekle()
   if (kopru?.konumIste) return nativeKonumIste(kopru)
   return tarayiciKonumIste()
 }

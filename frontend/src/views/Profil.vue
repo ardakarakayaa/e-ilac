@@ -1,8 +1,11 @@
 <script setup>
 import { ref, onMounted } from 'vue'
+import SifreAlani from '../components/SifreAlani.vue'
 import Kart from '../components/Kart.vue'
 import Buton from '../components/Buton.vue'
 import Logo from '../components/Logo.vue'
+import ProfilOzeti from '../components/ProfilOzeti.vue'
+import { bildir } from '../yardimci/anlik'
 import { girisYap, kayitOl, sifreUnuttum, sifreSifirla, cikisYap, aktifKullanici, apiGet, seciliHastaId, hastaSec } from '../api/istemci'
 
 const kullanici = ref(aktifKullanici())
@@ -34,7 +37,8 @@ async function hastalariGetir() {
       const iliski = h.iliski ?? h.Iliski
       return {
         id: String(h.hastaId ?? h.HastaId),
-        ad: iliski === 'KENDISI' ? `Kendim · ${ad}` : ad,
+        ad,
+        yas: h.yas,
         iliski,
       }
     })
@@ -134,6 +138,7 @@ async function sifirlaGonder() {
   try {
     const c = await sifreSifirla({ eposta: eposta.value.trim(), kod: kod.value.trim(), yeniSifre: sifre.value })
     bilgi.value = c.mesaj || 'Şifren güncellendi.'
+    if (kullanici.value) bildir(bilgi.value)
     mod.value = 'giris'
     sifre.value = ''
     sifreTekrar.value = ''
@@ -172,7 +177,7 @@ onMounted(() => kullanici.value && hastalariGetir())
     <form class="space-y-3" @submit.prevent="gonder">
       <input v-model="eposta" type="email" required autocomplete="username" placeholder="E-posta"
         class="w-full rounded-xl border border-cizgi px-4 py-3 outline-none focus:border-ana" />
-      <input v-model="sifre" type="password" required autocomplete="current-password" placeholder="Şifre"
+      <SifreAlani v-model="sifre" required autocomplete="current-password" placeholder="Şifre"
         class="w-full rounded-xl border border-cizgi px-4 py-3 outline-none focus:border-ana" />
       <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
       <p v-if="bilgi" class="text-sm text-ana-koyu">{{ bilgi }}</p>
@@ -195,27 +200,27 @@ onMounted(() => kullanici.value && hastalariGetir())
         class="w-full rounded-xl border border-cizgi px-4 py-3" />
       <input v-model="dogumTarihi" type="date" required class="w-full rounded-xl border border-cizgi px-4 py-3" />
       <input v-model="telefon" inputmode="tel" placeholder="Telefon (isteğe bağlı)" class="w-full rounded-xl border border-cizgi px-4 py-3" />
-      <input v-model="sifre" type="password" required minlength="8" autocomplete="new-password" placeholder="Şifre (en az 8 karakter)"
+      <SifreAlani v-model="sifre" required minlength="8" autocomplete="new-password" placeholder="Şifre (en az 8 karakter)"
         class="w-full rounded-xl border border-cizgi px-4 py-3" />
-      <input v-model="sifreTekrar" type="password" required minlength="8" autocomplete="new-password" placeholder="Şifre tekrar"
+      <SifreAlani v-model="sifreTekrar" required minlength="8" autocomplete="new-password" placeholder="Şifre tekrar"
         class="w-full rounded-xl border border-cizgi px-4 py-3" />
       <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
       <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Kaydediliyor…' : 'Hesap oluştur' }}</Buton>
     </form>
-    <Buton class="mt-3" tur="ikincil" tam-genislik @click="modaGec('giris')">Girişe dön</Buton>
+    <Buton class="mt-3" tur="ikincil" tam-genislik @click="modaGec('giris')">{{ kullanici ? 'Profile dön' : 'Girişe dön' }}</Buton>
   </Kart>
 
-  <Kart v-else-if="!kullanici && mod === 'unuttum'" baslik="Şifremi unuttum" alt-baslik="Kayıtlı e-posta adresini yaz">
+  <Kart v-else-if="mod === 'unuttum'" baslik="Şifremi unuttum" alt-baslik="Kayıtlı e-posta adresini yaz">
     <form class="space-y-3" @submit.prevent="unuttumGonder">
       <input v-model="eposta" type="email" required autocomplete="username" placeholder="E-posta"
         class="w-full rounded-xl border border-cizgi px-4 py-3" />
       <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
       <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Gönderiliyor…' : 'Sıfırlama kodu al' }}</Buton>
     </form>
-    <Buton class="mt-3" tur="ikincil" tam-genislik @click="modaGec('giris')">Girişe dön</Buton>
+    <Buton class="mt-3" tur="ikincil" tam-genislik @click="modaGec('giris')">{{ kullanici ? 'Profile dön' : 'Girişe dön' }}</Buton>
   </Kart>
 
-  <Kart v-else-if="!kullanici && mod === 'sifirla'" baslik="Şifre sıfırla" alt-baslik="6 haneli kod ve yeni şifre">
+  <Kart v-else-if="mod === 'sifirla'" baslik="Şifre sıfırla" alt-baslik="6 haneli kod ve yeni şifre">
     <p v-if="yerelKod" class="mb-3 rounded-xl bg-ana-acik px-3 py-3 text-sm">
       E-posta gönderimi bu ortamda kapalı. Sıfırlama kodun:
       <strong class="mt-1 block text-2xl tracking-[0.3em]">{{ yerelKod }}</strong>
@@ -227,31 +232,18 @@ onMounted(() => kullanici.value && hastalariGetir())
       <input v-model="eposta" type="email" required placeholder="E-posta" class="w-full rounded-xl border border-cizgi px-4 py-3" />
       <input v-model="kod" inputmode="numeric" required maxlength="6" placeholder="Sıfırlama kodu"
         class="w-full rounded-xl border border-cizgi px-4 py-3" />
-      <input v-model="sifre" type="password" required minlength="8" autocomplete="new-password" placeholder="Yeni şifre"
+      <SifreAlani v-model="sifre" required minlength="8" autocomplete="new-password" placeholder="Yeni şifre"
         class="w-full rounded-xl border border-cizgi px-4 py-3" />
-      <input v-model="sifreTekrar" type="password" required minlength="8" autocomplete="new-password" placeholder="Yeni şifre tekrar"
+      <SifreAlani v-model="sifreTekrar" required minlength="8" autocomplete="new-password" placeholder="Yeni şifre tekrar"
         class="w-full rounded-xl border border-cizgi px-4 py-3" />
       <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
       <p v-if="bilgi" class="text-sm text-ana-koyu">{{ bilgi }}</p>
       <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Kaydediliyor…' : 'Şifreyi güncelle' }}</Buton>
     </form>
-    <Buton class="mt-3" tur="ikincil" tam-genislik @click="modaGec('giris')">Girişe dön</Buton>
+    <Buton class="mt-3" tur="ikincil" tam-genislik @click="modaGec('giris')">{{ kullanici ? 'Profile dön' : 'Girişe dön' }}</Buton>
   </Kart>
 
-  <template v-else>
-    <Kart :baslik="kullanici.ad" :alt-baslik="`Rol: ${kullanici.rol}`">
-      <Buton tur="ikincil" tam-genislik @click="cikis">Çıkış yap</Buton>
-    </Kart>
-
-    <Kart baslik="Takip edilen hasta" alt-baslik="Kendinizi veya yakını olduğunuz hastayı seçin. Takvim, takip, ölçüm, rapor ve ilaç işlemleri buna göre gelir">
-      <p v-if="hastaYukleniyor" class="text-sm text-soluk">Hasta listesi yükleniyor…</p>
-      <select v-else-if="hastalar.length" :value="hasta" @change="secimDegisti($event.target.value)"
-        class="w-full rounded-xl border border-cizgi bg-yuzey px-4 py-3">
-        <option value="">Tüm hastalarım</option>
-        <option v-for="h in hastalar" :key="h.id" :value="h.id">{{ h.ad }}</option>
-      </select>
-      <p v-else class="text-sm text-soluk">{{ hastaHata || (kullanici.rol === 'ECZACI' ? 'Eczacı hesabında hasta takibi yok. Ayırtma kuyruğu İlaç sekmesinde.' : kullanici.rol === 'DOKTOR' ? 'Kendi hasta kaydın veya reçete yazdığın hastalar burada listelenir.' : 'Takip edilen hasta yok.') }}</p>
-    </Kart>
-  </template>
+  <ProfilOzeti v-else :kullanici="kullanici" :hastalar="hastalar" :secili="hasta"
+    :yukleniyor="hastaYukleniyor" :hata="hastaHata" @sec="secimDegisti" @sifre="modaGec('unuttum')" @cikis="cikis" />
   </div>
 </template>

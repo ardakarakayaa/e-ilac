@@ -37,6 +37,7 @@ const SQL_HATALARI = {
   50107: 'KURAL_IHLALI', // onay modu / son veli kuralı
   50108: 'ILAC_BULUNAMADI',
   50109: 'GECERSIZ_ISTEK', // doz saatleri / tarih kuralı
+  50110: 'ILAC_BULUNAMADI',
 }
 
 export function hataCevir(e) {

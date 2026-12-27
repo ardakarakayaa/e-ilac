@@ -18,7 +18,7 @@ $koyu = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(3
 
 $g.DrawString('2026 doz sonuçları', $fontBaslik, $koyu, 40, 20)
 
-$degerler = @(37, 10, 102)
+$degerler = @(38, 10, 103)
 $etiket = @('Zamanında', 'Geç alındı', 'Kaçırıldı')
 $renkler = @($firca, $firca2, $firca3)
 $max = 120

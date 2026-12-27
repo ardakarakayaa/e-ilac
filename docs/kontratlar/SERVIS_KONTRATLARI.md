@@ -63,6 +63,7 @@ Hata kodlari: `GECERSIZ_ISTEK` 400, `KIMLIK_YOK` 401, `YETKI_YOK` 403, `HASTA_BU
 | `PATCH` / `DELETE /api/yakin/hasta/{hastaId}/yakinlar/{yakinKullaniciId}` | `dbo.sp_HastaYakinGuncelle`, `dbo.sp_HastaYakinKaldir` | Ayni; yakin kendini listeden cikarabilir |
 | `PUT /api/yakin/hasta/{hastaId}/onay-modu` | `dbo.sp_HastaOnayModuGuncelle` | Ayni |
 | `GET` / `POST /api/yakin/hasta/{hastaId}/ilaclar` | `dbo.sp_KendiIlacimiEkle`, `dbo.sp_DozPlaniOlustur` | POST: hasta, ilac ekleme yetkili yakin, ADMIN |
+| `DELETE /api/yakin/hasta/{hastaId}/ilaclar/{receteKalemId}` | `dbo.sp_IlacKaydiniKaldir` | hasta, ilac ekleme yetkili yakin, ADMIN |
 
 Yetki matrisi kolonlari: `dozOnay` (EVET / HAYIR / GECIKMEDE - onay moduna gore), `gorur`, `ilacEkler`, `yakinYonetir`, `bildirimAlir`.
 Hesabi olmayan hasta (cocuk, bakima muhtac yasli) yalniz `YAKIN` onay modunda olabilir ve en az bir yonetici yakini (veli) kalmalidir.

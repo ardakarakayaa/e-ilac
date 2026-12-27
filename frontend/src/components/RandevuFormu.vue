@@ -2,13 +2,14 @@
 // MHRS'de alınan randevuyu uygulamaya kaydetme formu (POST /api/randevular)
 import { ref } from 'vue'
 import Buton from './Buton.vue'
+import SaatAlani from './SaatAlani.vue'
 import { randevuKaydet } from '../api/randevu'
 import { hastaIdBul } from '../api/istemci'
 
-const props = defineProps({ varsayilanTarih: String })
+const props = defineProps({ varsayilanTarih: String, varsayilanBrans: { type: String, default: '' } })
 const emit = defineEmits(['kaydedildi', 'kapat'])
 
-const form = ref({ tarih: props.varsayilanTarih ?? '', saat: '', hastane: '', brans: '', doktorAdSoyad: '', notlar: '' })
+const form = ref({ tarih: props.varsayilanTarih ?? '', saat: '', hastane: '', brans: props.varsayilanBrans, doktorAdSoyad: '', notlar: '' })
 const hata = ref('')
 const kaydediliyor = ref(false)
 
@@ -38,7 +39,7 @@ const alan = 'w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5 outline
     <p class="text-sm text-soluk">MHRS'den aldığın randevunun bilgilerini gir, takviminde görünsün.</p>
     <div class="grid grid-cols-2 gap-3">
       <label class="text-xs text-soluk">Tarih<input v-model="form.tarih" type="date" required :class="alan" /></label>
-      <label class="text-xs text-soluk">Saat<input v-model="form.saat" type="time" required :class="alan" /></label>
+      <label class="text-xs text-soluk">Saat<SaatAlani v-model="form.saat" etiket="Randevu saati" gerekli /></label>
     </div>
     <input v-model="form.hastane" required maxlength="120" placeholder="Hastane" :class="alan" />
     <input v-model="form.brans" required maxlength="80" placeholder="Branş (örn. Dahiliye)" :class="alan" />

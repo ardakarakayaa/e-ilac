@@ -23,7 +23,7 @@ const ogeler = computed(() => {
       <li v-for="o in ogeler" :key="o.yol" class="flex-1">
         <RouterLink :to="o.yol"
           class="flex flex-col items-center gap-0.5 py-2 text-[10px] leading-tight text-soluk sm:text-xs"
-          exact-active-class="!text-ana font-semibold">
+          exact-active-class="menu-secili font-semibold">
           <Ikon :ad="o.ikon" :boyut="20" />
           {{ o.etiket }}
         </RouterLink>

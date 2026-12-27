@@ -1,23 +1,23 @@
 <?xml version="1.0"?>
 <DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts"
   DTS:refId="Package"
-  DTS:CreationDate="12/27/2026 2:09:37 PM"
+  DTS:CreationDate="12/27/2026 9:23:32 PM"
   DTS:CreationName="Microsoft.Package"
   DTS:CreatorComputerName="DESKTOP-GFL23CG"
   DTS:CreatorName="e-ilac"
-  DTS:DTSID="{0108BFF9-EFC9-4E16-AAD6-7517A7D58E07}"
+  DTS:DTSID="{3D02F6E9-E406-461A-A3F1-C9B869536023}"
   DTS:ExecutableType="Microsoft.Package"
   DTS:LastModifiedProductVersion="16.0.1000.6"
   DTS:LocaleID="1055"
   DTS:ObjectName="01_ExecuteSQL_DimTarih"
-  DTS:VersionGUID="{58558784-6569-4959-B016-C6A675BC575A}">
+  DTS:VersionGUID="{AA06A554-3DA9-4D6D-B9D7-4C3FD17FA6E4}">
   <DTS:Property
     DTS:Name="PackageFormatVersion">8</DTS:Property>
   <DTS:ConnectionManagers>
     <DTS:ConnectionManager
       DTS:refId="Package.ConnectionManagers[EIlacDB]"
       DTS:CreationName="OLEDB"
-      DTS:DTSID="{8D9783A6-D877-4992-90CA-BBABAB884A4F}"
+      DTS:DTSID="{36B100E3-79D4-4FFA-B79D-ABA2D33FF46C}"
       DTS:ObjectName="EIlacDB">
       <DTS:ObjectData>
         <DTS:ConnectionManager
@@ -32,7 +32,7 @@
     <DTS:Executable
       DTS:refId="Package\DimTarihDoldur"
       DTS:CreationName="Microsoft.ExecuteSQLTask"
-      DTS:DTSID="{141F2C5C-CD34-487E-A673-360F1CA3DA38}"
+      DTS:DTSID="{598D9379-D183-45B3-99BC-53A058E67849}"
       DTS:ExecutableType="Microsoft.ExecuteSQLTask"
       DTS:LocaleID="-1"
       DTS:ObjectName="DimTarihDoldur"
@@ -40,7 +40,7 @@
       <DTS:Variables />
       <DTS:ObjectData>
         <SQLTask:SqlTaskData
-          SQLTask:Connection="{8D9783A6-D877-4992-90CA-BBABAB884A4F}"
+          SQLTask:Connection="{36B100E3-79D4-4FFA-B79D-ABA2D33FF46C}"
           SQLTask:SqlStatementSource="DECLARE @B DATE = CAST(SYSDATETIME() AS DATE); DECLARE @A DATE = DATEADD(DAY, -90, @B); EXEC dw.sp_DimTarihDoldur @A, @B;" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" />
       </DTS:ObjectData>
     </DTS:Executable>
