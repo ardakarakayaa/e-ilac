@@ -886,7 +886,7 @@ paths:
       x-durum: HAZIR
       summary: Resmi prospektüsün sade özeti + sesli okuma metni
       description: |
-        Kaynak önceliği: dbo.ProspektusBelge (TİTCK KT/KÜB tam metni) > dbo.Prospektus (kayıtlı özet alanları) > OpenFDA etken madde etiketi.
+        Kaynak önceliği: dbo.ProspektusBelge (TİTCK KT/KÜB tam metni; yoksa portaladan yalnız o ilacın KT PDF’si alınır) > dbo.Prospektus (kayıtlı özet alanları) > OpenFDA etken madde etiketi.
         AI yalnız kaynak metindeki bilgileri kullanır; çıktı JSON olarak doğrulanır, sesliMetin sabit kalıpla üretilir.
         Sağlayıcı GEMINI_API_KEY varsa Gemini Flash, yoksa ANTHROPIC_API_KEY ile Claude olur. Anahtar yoksa kural özeti döner.
         Önbellek anahtarı kaynak SHA-256 + model (dbo.ProspektusOzet). AI kapalı veya hatalıysa kayıtlı alanlar veya OpenFDA metni gösterilir.

@@ -15,8 +15,9 @@ export const stokSorgula = (barkod, il, ilce, konum) => {
   return apiGet(`/api/ilacradar/stok?${q}`)
 }
 
-export const muadilOner = (barkod, il, konum) => {
+export const muadilOner = (barkod, il, konum, ilce) => {
   const q = new URLSearchParams({ barkod, il })
+  if (ilce) q.set('ilce', ilce)
   konumEkle(q, konum)
   return apiGet(`/api/ilacradar/muadil?${q}`)
 }

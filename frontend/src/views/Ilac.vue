@@ -9,9 +9,12 @@ import EczaneHaritasi from '../components/EczaneHaritasi.vue'
 import TalepHaritasi from '../components/TalepHaritasi.vue'
 import KameraTarayici from '../components/KameraTarayici.vue'
 import KilitKatman from '../components/KilitKatman.vue'
+import MetinAlani from '../components/MetinAlani.vue'
 import { erisilenHastalar, hastaSec, kullaniciEkle, oturumKullanici, oturumVar, seciliHastaId } from '../api/istemci'
 import { bildir } from '../yardimci/anlik'
-import { barkodOku, ilacAra, ilacOzeti } from '../api/tanima'
+import { ildenKonum, konumIste, konumIzniVarMi } from '../yardimci/konum'
+import { sesDevam, sesDuraklat as konusmayiDuraklat, sesKes as konusmayiKes, sesliOku as konusmayiBaslat } from '../yardimci/ses'
+import { barkodOku, belgeYukle, ilacAra, ilacOzeti } from '../api/tanima'
 import { hastaIlaclari } from '../api/yakin'
 import { prospektusSohbet } from '../api/prospektus'
 import {
@@ -22,8 +25,10 @@ import {
 
 const barkod = ref('')
 const ad = ref('')
-const il = ref('Manisa')
+const il = ref('')
 const ilce = ref('')
+const konumDurum = ref('')
+const ilElleGerekli = ref(false)
 const talepIl = ref('')
 const talepIlce = ref('')
 const hata = ref('')
@@ -32,6 +37,7 @@ const ozet = ref(null)
 const ozetHata = ref('')
 const arama = ref([])
 const stok = ref(null)
+const ilGeneliOneri = ref(null)
 const muadil = ref(null)
 const not = ref('')
 const konum = ref(null)
@@ -63,17 +69,26 @@ const yeniKullanici = ref({
   brans: '', kurum: '', diplomaNo: '', eczaneKodu: '',
 })
 const kullaniciNot = ref('')
+const belgeAd = ref('')
+const belgeArama = ref([])
+const belgeIlac = ref(null)
+const belgeTuru = ref('KT')
+const belgeMetin = ref('')
+const belgeUrl = ref('')
+const belgeTarih = ref('')
+const belgeNot = ref('')
 const simdi = ref(Date.now())
-let sesNesil = 0
 let saat = null
 const AKTIF_AYIRTMA = ['BEKLIYOR', 'ONAYLANDI']
 
-const AC_TOK = { AC: 'Aç karnına', TOK: 'Tok karnına', FARKETMEZ: 'Aç veya tok fark etmez' }
+const AC_TOK = { AC: 'Aç karnına', TOK: 'Tok karnına', FARKETMEZ: 'Aç veya tok fark etmez', BELIRTILMEMIS: 'Aç veya tok bilgisi kaynakta yok' }
 
 const girisVar = computed(() => !!oturumKullanici.value || oturumVar())
 const eczaci = computed(() => oturumKullanici.value?.rol === 'ECZACI')
 const admin = computed(() => oturumKullanici.value?.rol === 'ADMIN')
+const doktor = computed(() => oturumKullanici.value?.rol === 'DOKTOR')
 const hastaKayitlari = computed(() => girisVar.value && !eczaci.value && !admin.value)
+const ayirtEdebilir = computed(() => !eczaci.value && (!doktor.value || !!seciliHasta.value))
 const talepGorebilir = computed(() => admin.value || eczaci.value)
 const hastalar = ref([])
 const seciliHasta = ref(seciliHastaId())
@@ -133,13 +148,50 @@ function kalanDk(a) {
   return Number.isNaN(bitis) ? a.kalanDakika : Math.max(0, Math.ceil((bitis - simdi.value) / 60000))
 }
 
-function konumAl() {
-  if (!navigator.geolocation) return
-  navigator.geolocation.getCurrentPosition(
-    (p) => { konum.value = { enlem: p.coords.latitude, boylam: p.coords.longitude } },
-    () => { konum.value = null },
-    { enableHighAccuracy: false, timeout: 8000 },
-  )
+function ilYazmayaYonlendir() {
+  ilElleGerekli.value = true
+  nextTick(() => {
+    const alan = document.querySelector('input[data-stok-il]')
+    alan?.focus()
+    alan?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  })
+}
+
+async function konumAl({ sessiz = false } = {}) {
+  konumDurum.value = 'Konum isteniyor…'
+  const p = await konumIste()
+  if (p.hata) {
+    konum.value = null
+    konumDurum.value = `${p.hata} İli yazarak devam edebilirsin.`
+    ilElleGerekli.value = true
+    if (!sessiz) {
+      bildir(`${p.hata} Eczane araması için ili yaz.`, 'hata')
+      ilYazmayaYonlendir()
+    }
+    return false
+  }
+  konum.value = { enlem: p.enlem, boylam: p.boylam }
+  ilElleGerekli.value = false
+  try {
+    const yer = await ildenKonum(p.enlem, p.boylam)
+    if (yer.il) il.value = yer.il
+    if (yer.ilce) ilce.value = yer.ilce
+    konumDurum.value = yer.il ? `Konum alındı: ${[yer.il, yer.ilce].filter(Boolean).join(' / ')}` : 'Konum alındı.'
+  } catch {
+    konumDurum.value = 'Konum alındı; ili listeden kontrol et.'
+  }
+  return true
+}
+
+async function stokIcinHazirla() {
+  if (!il.value.trim()) await konumAl()
+  if (!il.value.trim()) {
+    hata.value = 'Eczane araması için konum izni ver veya il yaz.'
+    bildir(hata.value, 'hata')
+    ilYazmayaYonlendir()
+    return false
+  }
+  return true
 }
 
 function sohbetSifirla() {
@@ -156,7 +208,7 @@ async function ozetYukle(ilacId) {
     ozet.value = await ilacOzeti(ilacId)
   } catch (e) {
     ozetHata.value = e.kod === 'PROSPEKTUS_YOK'
-      ? 'Bu ilaç için kayıtlı kullanma talimatı yok. Özet yalnız resmi metin veya OpenFDA etiketinden üretilir; kaynak yoksa metin uydurulmaz.'
+      ? 'Bu ilaç için kullanma talimatı bulunamadı. Özet resmi KT metni veya OpenFDA etiketinden üretilir; kaynak yoksa metin uydurulmaz.'
       : (e.mesaj || 'Özet alınamadı.')
   }
 }
@@ -201,6 +253,10 @@ function bolgeMetni() {
   return [il.value.trim(), ilce.value.trim()].filter(Boolean).join(' / ')
 }
 
+function stokluMu(liste) {
+  return (liste || []).some((e) => Number(e.adet) > 0)
+}
+
 function stokluEczaneMetni(liste) {
   const n = (liste || []).filter((e) => Number(e.adet) > 0).length
   const yer = bolgeMetni() || 'Seçilen il'
@@ -219,8 +275,12 @@ function stokOzetMetni() {
 }
 
 async function kartaKaydir(id, vurgu) {
-  await nextTick()
-  const hedef = document.getElementById(id)
+  let hedef = null
+  for (let i = 0; i < 10 && !hedef; i++) {
+    await nextTick()
+    hedef = document.getElementById(id)
+    if (!hedef) await new Promise((r) => requestAnimationFrame(r))
+  }
   if (!hedef) return
   hedef.scrollIntoView({ behavior: 'smooth', block: 'start' })
   vurgu.value = false
@@ -234,12 +294,12 @@ async function stokaKaydir() {
 }
 
 async function stokVeMuadilGetir() {
-  if (!barkod.value.trim() || !il.value.trim()) return
+  if (!barkod.value.trim()) return
+  if (!(await stokIcinHazirla())) return
   await stokBak(barkod.value)
   if (!stok.value) return
-  const stokVar = stok.value.eczaneler?.some((e) => e.adet > 0)
-  if (stokVar) await stokaKaydir()
-  else await muadilBak()
+  await stokaKaydir()
+  if (!stokluMu(stok.value.eczaneler)) await muadilleriYukle()
 }
 
 async function tani() {
@@ -259,6 +319,9 @@ async function tani() {
   try {
     const oncekiAd = ad.value.trim()
     sonuc.value = await barkodOku(kod)
+    if (sonuc.value?.uyarilar) {
+      sonuc.value = { ...sonuc.value, uyarilar: sonuc.value.uyarilar.filter((u) => u.kod !== 'KONTROL_HANESI') }
+    }
     ilaciYerlestir(sonuc.value.ilac)
     if (oncekiAd && sonuc.value.ilac?.ad && oncekiAd.toLocaleLowerCase('tr') !== sonuc.value.ilac.ad.toLocaleLowerCase('tr')) {
       bildir('Barkod kullanıldı; ilaç adı katalogdaki ada göre güncellendi.')
@@ -274,7 +337,7 @@ async function tani() {
 async function kameraSonuc(r) {
   kameraAcik.value = false
   if (r.ilac?.barkod) {
-    sonuc.value = r
+    sonuc.value = r?.uyarilar ? { ...r, uyarilar: r.uyarilar.filter((u) => u.kod !== 'KONTROL_HANESI') } : r
     ilaciYerlestir(r.ilac)
     if (r.ilac.ilacId) await ozetYukle(r.ilac.ilacId)
     await stokVeMuadilGetir()
@@ -332,25 +395,48 @@ async function kalemleriYukle() {
   }
 }
 
+async function ilGeneliOnerisiYukle() {
+  ilGeneliOneri.value = null
+  const ilAd = il.value.trim()
+  const ilceAd = ilce.value.trim()
+  if (!ilAd || !ilceAd || !stok.value || stokluMu(stok.value.eczaneler)) return
+  try {
+    const ilStok = await stokSorgula(katalogBarkod(barkod.value), ilAd, '', konum.value)
+    const n = (ilStok.eczaneler || []).filter((e) => Number(e.adet) > 0).length
+    ilGeneliOneri.value = { il: ilAd, ilce: ilceAd, n }
+  } catch {
+    ilGeneliOneri.value = { il: ilAd, ilce: ilceAd, n: null }
+  }
+}
+
+async function ilGenelindeBak() {
+  ilce.value = ''
+  ilGeneliOneri.value = null
+  await stokVeMuadilGetir()
+}
+
 async function stokBak(hedefBarkod = barkod.value) {
   hata.value = ''
+  ilGeneliOneri.value = null
   try {
     const kod = katalogBarkod(hedefBarkod)
     stok.value = await stokSorgula(kod, il.value.trim(), ilce.value.trim(), konum.value)
     barkod.value = stok.value?.ilac?.barkod || kod
     await kalemleriYukle()
+    await ilGeneliOnerisiYukle()
   } catch (e) {
     stok.value = null
+    ilGeneliOneri.value = null
     hata.value = e.mesaj || 'Stok sorgulanamadı.'
   }
 }
 
 async function stokSor(hedefBarkod = barkod.value) {
+  if (!(await stokIcinHazirla())) return
+  muadil.value = null
   await stokBak(hedefBarkod)
   if (!stok.value) return
-  const stokVar = stok.value.eczaneler?.some((e) => e.adet > 0)
-  if (stokVar) await stokaKaydir()
-  else await muadilBak()
+  await stokaKaydir()
 }
 
 async function muadileKaydir() {
@@ -363,18 +449,28 @@ async function muadilStokSor(m) {
   await tani()
 }
 
-async function muadilBak() {
+async function muadilleriYukle() {
+  if (!(await stokIcinHazirla())) return false
   try {
     muadilHepsi.value = false
-    muadil.value = await muadilOner(katalogBarkod(barkod.value), il.value.trim(), konum.value)
+    muadil.value = await muadilOner(katalogBarkod(barkod.value), il.value.trim(), konum.value, ilce.value.trim())
     await kalemleriYukle()
-    await muadileKaydir()
+    return true
   } catch (e) {
     hata.value = e.mesaj || 'Muadil alınamadı.'
+    return false
   }
 }
 
+async function muadilBak() {
+  if (await muadilleriYukle()) await muadileKaydir()
+}
+
 async function ayirt(eczaneKodu, hedefBarkod = barkod.value) {
+  if (hastaKayitlari.value && !seciliHasta.value) {
+    bildir('Önce işlem yapılacak kişiyi seç.', 'hata')
+    return
+  }
   try {
     const kod = hedefBarkod.trim()
     const c = await ilacAyirt(kod, eczaneKodu, kalemIdIcin(kod))
@@ -531,6 +627,47 @@ async function kullaniciKaydet() {
   }
 }
 
+async function belgeAra() {
+  belgeNot.value = ''
+  belgeArama.value = []
+  try {
+    const y = await ilacAra(belgeAd.value.trim())
+    belgeArama.value = y.ilaclar ?? []
+    if (!belgeArama.value.length) belgeNot.value = 'Bu ada uyan ilaç bulunamadı.'
+  } catch (e) {
+    belgeNot.value = e.mesaj || 'İlaç aranamadı.'
+  }
+}
+
+function belgeIlacSec(ilac) {
+  belgeIlac.value = ilac
+  belgeArama.value = []
+  belgeNot.value = ilac.resmiBelgeVar ? 'Bu ilaçta kayıtlı resmi belge var; kaydetmek metni günceller.' : ''
+}
+
+async function belgeKaydet() {
+  belgeNot.value = ''
+  if (!belgeIlac.value?.ilacId) {
+    belgeNot.value = 'Önce ilaç seçin.'
+    return
+  }
+  const govde = {
+    belgeTuru: belgeTuru.value,
+    metin: belgeMetin.value.trim(),
+    ...(belgeUrl.value.trim() ? { kaynakUrl: belgeUrl.value.trim() } : {}),
+    ...(belgeTarih.value ? { belgeTarihi: belgeTarih.value } : {}),
+  }
+  try {
+    const c = await belgeYukle(belgeIlac.value.ilacId, govde)
+    belgeNot.value = c.mesaj || 'Resmi belge kaydedildi.'
+    belgeIlac.value = { ...belgeIlac.value, resmiBelgeVar: true }
+    bildir(belgeNot.value)
+  } catch (e) {
+    belgeNot.value = e.mesaj || 'Belge kaydedilemedi.'
+    bildir(belgeNot.value, 'hata')
+  }
+}
+
 async function eczaneKaydet() {
   try {
     const c = await eczaneEkle({
@@ -599,47 +736,41 @@ async function haberIptal(id) {
   }
 }
 
-function turkceSes() {
-  return window.speechSynthesis?.getVoices().find((v) => v.lang?.toLowerCase().startsWith('tr'))
-}
-
 function sesKes() {
-  sesNesil += 1
-  window.speechSynthesis?.cancel()
+  konusmayiKes()
   sesDurumu.value = ''
 }
 
-function sesliOku() {
+async function sesliOku() {
   const metin = ozet.value?.sesliMetin
-  if (!metin || !window.speechSynthesis) return
-  if (sesDurumu.value === 'duraklatildi') {
-    sesDevam()
+  if (!metin) {
+    bildir('Okunacak özet metni yok.', 'hata')
     return
   }
-  sesKes()
-  const n = sesNesil
-  const u = new SpeechSynthesisUtterance(metin)
-  u.lang = 'tr-TR'
-  u.rate = 0.9
-  const ses = turkceSes()
-  if (ses) u.voice = ses
-  u.onstart = () => { if (n === sesNesil) sesDurumu.value = 'okuyor' }
-  u.onend = () => { if (n === sesNesil && sesDurumu.value === 'okuyor') sesDurumu.value = '' }
-  u.onerror = () => { if (n === sesNesil) sesDurumu.value = '' }
+  if (sesDurumu.value === 'duraklatildi') {
+    sesDevam()
+    sesDurumu.value = 'okuyor'
+    return
+  }
   sesDurumu.value = 'okuyor'
-  window.speechSynthesis.speak(u)
+  const ok = await konusmayiBaslat(metin, {
+    onstart: () => { sesDurumu.value = 'okuyor' },
+    onend: () => { if (sesDurumu.value === 'okuyor') sesDurumu.value = '' },
+    onerror: (m) => {
+      sesDurumu.value = ''
+      bildir(m || 'Sesli okuma başlatılamadı.', 'hata')
+    },
+  })
+  if (!ok) {
+    sesDurumu.value = ''
+    bildir('Bu cihazda sesli okuma yok.', 'hata')
+  }
 }
 
 function sesDuraklat() {
-  if (sesDurumu.value !== 'okuyor' || !window.speechSynthesis) return
-  window.speechSynthesis.pause()
+  if (sesDurumu.value !== 'okuyor') return
+  konusmayiDuraklat()
   sesDurumu.value = 'duraklatildi'
-}
-
-function sesDevam() {
-  if (sesDurumu.value !== 'duraklatildi' || !window.speechSynthesis) return
-  window.speechSynthesis.resume()
-  sesDurumu.value = 'okuyor'
 }
 
 async function adaySec(ilac) {
@@ -649,6 +780,7 @@ async function adaySec(ilac) {
 }
 
 watch(ozet, () => sesKes())
+watch(il, (v) => { if (String(v || '').trim()) ilElleGerekli.value = false })
 
 async function hastalariYukle() {
   if (!hastaKayitlari.value) {
@@ -661,8 +793,12 @@ async function hastalariYukle() {
       etiket: h.iliski === 'KENDISI' ? `Kendim · ${h.ad}` : h.ad,
     }))
     const rol = oturumKullanici.value?.rol
-    if (!seciliHasta.value && hastalar.value[0] && (rol === 'YAKIN' || rol === 'HASTA')) {
-      hastaDegisti(hastalar.value[0].id)
+    const kendi = hastalar.value.find((h) => h.iliski === 'KENDISI')
+    const ilk = kendi || hastalar.value[0]
+    if (!seciliHasta.value && ilk && ['YAKIN', 'HASTA', 'DOKTOR'].includes(rol)) {
+      hastaDegisti(ilk.id)
+    } else if (seciliHasta.value && !hastalar.value.some((h) => h.id === String(seciliHasta.value))) {
+      if (ilk) hastaDegisti(ilk.id)
     }
   } catch {
     hastalar.value = []
@@ -679,7 +815,8 @@ function hastaDegisti(id) {
 async function ilacYukle() {
   if (!girisVar.value) return
   ilacSekme.value = varsayilanSekme()
-  konumAl()
+  if (await konumIzniVarMi()) await konumAl({ sessiz: true })
+  else konumDurum.value = 'Eczane araması için konum izni ver veya ili yaz.'
   await hastalariYukle()
   ayirtlariYukle()
   haberleriYukle()
@@ -721,11 +858,12 @@ onUnmounted(() => {
   <template v-else>
   <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
   <p v-if="not" class="text-sm text-ana-koyu">{{ not }}</p>
-  <Kart v-if="hastaKayitlari && hastalar.length" baslik="İşlem yapılacak kişi" alt-baslik="Kendiniz veya yakını olduğunuz hasta">
+  <Kart v-if="hastaKayitlari && hastalar.length" baslik="İşlem yapılacak kişi" alt-baslik="Kendiniz, yakını olduğunuz veya reçetesini yazdığınız hasta">
     <select :value="seciliHasta" class="w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5" @change="hastaDegisti($event.target.value)">
       <option v-for="h in hastalar" :key="h.id" :value="h.id">{{ h.etiket }}</option>
     </select>
   </Kart>
+  <p v-else-if="hastaKayitlari && doktor" class="text-sm text-uyari">İşlem yapılacak hasta listesi boş. Kendi kaydınız veya reçete yazdığınız hastalar burada görünür.</p>
   <SekmeGrubu v-model="ilacSekme" :sekmeler="ilacSekmeler" />
 
   <template v-if="admin && ilacSekme === 'yonetim'">
@@ -741,14 +879,14 @@ onUnmounted(() => {
     </form>
     <div class="mt-4 space-y-2">
       <label class="block text-xs text-soluk">Stok yazılacak eczane</label>
-      <select v-model="secilenEczane" class="w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5">
+      <select v-model="secilenEczane" class="w-full min-w-0 rounded-xl border border-cizgi bg-yuzey px-3 py-2.5">
         <option v-for="e in eczaneler" :key="e.eczaneKodu" :value="e.eczaneKodu">{{ e.ad }} · {{ e.il }} / {{ e.ilce }} · {{ e.eczaneKodu }}</option>
       </select>
-      <input v-model="adminStokBarkod" inputmode="numeric" placeholder="Barkod" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
-      <div class="flex gap-2">
-        <input v-model="adminStokAdet" inputmode="numeric" placeholder="Adet" class="flex-1 rounded-xl border border-cizgi px-3 py-2.5" />
-        <Buton tur="ikincil" @click="adminStokBak">Stoğu getir</Buton>
-        <Buton @click="adminStokYaz">Stok yaz</Buton>
+      <MetinAlani v-model="adminStokBarkod" inputmode="numeric" placeholder="Barkod" />
+      <input v-model="adminStokAdet" inputmode="numeric" placeholder="Adet" class="w-full min-w-0 rounded-xl border border-cizgi px-3 py-2.5" />
+      <div class="grid grid-cols-2 gap-2">
+        <Buton tur="ikincil" tam-genislik class="min-w-0" @click="adminStokBak">Stoğu getir</Buton>
+        <Buton tam-genislik class="min-w-0" @click="adminStokYaz">Stok yaz</Buton>
       </div>
     </div>
   </Kart>
@@ -781,6 +919,35 @@ onUnmounted(() => {
     <p v-if="kullaniciNot" class="mt-2 text-sm text-ana-koyu">{{ kullaniciNot }}</p>
   </Kart>
 
+  <Kart baslik="Resmi prospektüs belgesi" alt-baslik="İlaç ilk açılınca TİTCK KT metni alınır; gerekirse buradan elle yazılır">
+    <form class="space-y-2" @submit.prevent="belgeAra">
+      <div class="flex gap-2">
+        <MetinAlani v-model="belgeAd" placeholder="İlaç adı (en az 2 harf)" />
+        <Buton type="submit" tur="ikincil">Ara</Buton>
+      </div>
+    </form>
+    <ul v-if="belgeArama.length" class="mt-2 divide-y divide-cizgi">
+      <li v-for="i in belgeArama" :key="i.ilacId">
+        <button type="button" class="w-full py-2 text-left text-sm" @click="belgeIlacSec(i)">
+          {{ i.ad }} · {{ i.barkod }}
+          <span class="text-xs text-soluk">{{ i.resmiBelgeVar ? ' · belge var' : ' · belge yok' }}</span>
+        </button>
+      </li>
+    </ul>
+    <form v-if="belgeIlac" class="mt-3 space-y-2" @submit.prevent="belgeKaydet">
+      <p class="text-sm">{{ belgeIlac.ad }} · {{ belgeIlac.barkod }}</p>
+      <select v-model="belgeTuru" class="w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5">
+        <option value="KT">Kullanma Talimatı (KT)</option>
+        <option value="KUB">Kısa Ürün Bilgisi (KÜB)</option>
+      </select>
+      <textarea v-model="belgeMetin" required minlength="50" rows="8" placeholder="TİTCK’dan alınan resmi metin (en az 50 karakter)" class="w-full rounded-xl border border-cizgi bg-yuzey px-3 py-2.5 text-sm"></textarea>
+      <input v-model="belgeUrl" type="url" placeholder="Kaynak adres (https://..., isteğe bağlı)" class="w-full rounded-xl border border-cizgi px-3 py-2.5 text-sm" />
+      <input v-model="belgeTarih" type="date" class="w-full rounded-xl border border-cizgi px-3 py-2.5 text-sm" />
+      <Buton type="submit" tam-genislik>Belgeyi kaydet</Buton>
+    </form>
+    <p v-if="belgeNot" class="mt-2 text-sm text-ana-koyu">{{ belgeNot }}</p>
+  </Kart>
+
   <Kart baslik="Seçili eczane ayırtmaları" alt-baslik="Rezerve ilaçlar; işlem eczacı kuyruğundadır">
     <ul v-if="eczaneKuyruk.length" class="divide-y divide-cizgi">
       <li v-for="a in eczaneKuyruk" :key="a.ayirtmaKodu" class="py-3 text-sm">
@@ -810,16 +977,14 @@ onUnmounted(() => {
 
   <Kart baslik="Eczane stoğu" alt-baslik="Stok eczanenin malıdır; adedi siz yazarsınız">
     <form class="space-y-3" @submit.prevent="eczaneStokBak">
-      <input v-model="barkod" inputmode="numeric" placeholder="Barkod" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+      <MetinAlani v-model="barkod" inputmode="numeric" placeholder="Barkod" />
       <Buton type="submit" tur="ikincil" tam-genislik>Stoğu getir</Buton>
     </form>
     <div v-if="eczaneStok" class="mt-3 space-y-2">
       <p class="text-sm">{{ eczaneStok.ilacAd }} · {{ eczaneStok.eczaneAd }} ({{ eczaneStok.eczaneKodu }})</p>
       <p class="text-xs text-soluk">Kayıtlı fiziksel stok: {{ eczaneStok.adet }} adet</p>
-      <div class="flex gap-2">
-        <input v-model="eczaneStokAdet" inputmode="numeric" placeholder="Yeni adet" class="flex-1 rounded-xl border border-cizgi px-3 py-2.5" />
-        <Buton tur="ikincil" @click="eczaneStokYaz">Güncelle</Buton>
-      </div>
+      <input v-model="eczaneStokAdet" inputmode="numeric" placeholder="Yeni adet" class="w-full min-w-0 rounded-xl border border-cizgi px-3 py-2.5" />
+      <Buton tam-genislik @click="eczaneStokYaz">Stok yaz</Buton>
     </div>
   </Kart>
   </template>
@@ -828,16 +993,25 @@ onUnmounted(() => {
   <Kart baslik="İlaç tanıma" alt-baslik="Barkod, kamera veya ad">
     <p class="mb-3 text-xs text-soluk">Barkod doluysa ad yok sayılır. Bulunan ilacın adı yazılır; stok yoksa muadiller gelir.</p>
     <form class="space-y-3" @submit.prevent="tani">
-      <input v-model="barkod" inputmode="numeric" placeholder="Barkod" class="w-full rounded-xl border border-cizgi px-3 py-2.5" />
+      <MetinAlani v-model="barkod" inputmode="numeric" placeholder="Barkod" />
       <Buton type="submit" tam-genislik>Barkodu tanı</Buton>
     </form>
     <form class="mt-3 flex gap-2" @submit.prevent="ara">
-      <input v-model="ad" placeholder="İlaç adı" class="flex-1 rounded-xl border border-cizgi px-3 py-2.5" />
+      <MetinAlani v-model="ad" placeholder="İlaç adı" />
       <Buton type="submit" tur="ikincil">Ara</Buton>
     </form>
+    <div class="mt-3 grid grid-cols-2 gap-2">
+      <input v-model="il" data-stok-il placeholder="İl" class="min-w-0 rounded-xl border border-cizgi px-3 py-2 text-sm" />
+      <input v-model="ilce" placeholder="İlçe" class="min-w-0 rounded-xl border border-cizgi px-3 py-2 text-sm" />
+    </div>
+    <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+      <p class="min-w-0 flex-1 text-xs text-soluk">{{ konumDurum || 'Eczane araması konum veya yazdığın ile göre yapılır.' }}</p>
+      <Buton tur="hayalet" class="shrink-0 !px-3 !py-1 text-xs" @click="konumAl()">Konumu kullan</Buton>
+    </div>
+    <p v-if="ilElleGerekli" class="mt-2 text-xs text-uyari">Konum kullanılamadı. Eczane araması için ili elle yaz.</p>
     <div class="mt-3">
-      <Buton tur="ikincil" tam-genislik @click="kameraAcik = !kameraAcik">{{ kameraAcik ? 'Kamerayı gizle' : 'Kamera ile tara' }}</Buton>
-      <KameraTarayici v-if="kameraAcik" class="mt-3" @sonuc="kameraSonuc" @hata="(m) => hata = m" />
+      <Buton tur="ikincil" tam-genislik @click="kameraAcik = true">Kamera ile tara</Buton>
+      <KameraTarayici v-if="kameraAcik" @sonuc="kameraSonuc" @hata="(m) => hata = m" @kapat="kameraAcik = false" />
     </div>
   </Kart>
 
@@ -859,10 +1033,12 @@ onUnmounted(() => {
       <Buton tur="ikincil" @click="muadilBak">Muadil sor</Buton>
     </div>
     <div class="mt-3 grid grid-cols-2 gap-2">
-      <input v-model="il" placeholder="İl" class="rounded-xl border border-cizgi px-3 py-2 text-sm" />
-      <input v-model="ilce" placeholder="İlçe (talep kaydı için)" class="rounded-xl border border-cizgi px-3 py-2 text-sm" />
+      <input v-model="il" data-stok-il placeholder="İl" class="min-w-0 rounded-xl border border-cizgi px-3 py-2 text-sm" />
+      <input v-model="ilce" placeholder="İlçe" class="min-w-0 rounded-xl border border-cizgi px-3 py-2 text-sm" />
     </div>
-    <p class="mt-2 text-xs text-soluk">Stok bu ildeki eczanelerde aranır. İlçe yazılırsa stok yokken karşılanmayan talep kaydı açılır.</p>
+    <p v-if="ilElleGerekli" class="mt-2 text-xs text-uyari">Konum kullanılamadı. Eczane araması için ili elle yaz.</p>
+    <p class="mt-2 text-xs text-soluk">{{ ilce.trim() ? `Stok ${bolgeMetni()} eczanelerinde aranır.` : 'Stok yazdığın ildeki eczanelerde aranır.' }} İlçe yazılırsa stok yokken karşılanmayan talep kaydı açılır.</p>
+    <p v-if="konumDurum" class="mt-1 text-xs text-soluk">{{ konumDurum }}</p>
     <Buton v-if="!eczaci" class="mt-2" tur="ikincil" tam-genislik @click="haberVer">Stok gelince haber ver</Buton>
     <p v-if="konum" class="mt-2 text-xs text-soluk">Konum alındı; mesafe sıralaması kullanılacak.</p>
   </Kart>
@@ -898,6 +1074,12 @@ onUnmounted(() => {
 
   <Kart v-if="stok" id="stok-sonuc" baslik="Eczane stoğu" :alt-baslik="stok.ilac?.ad" :class="stokVurgu && 'kart-vurgu'">
     <p class="mb-3 text-xs text-soluk">{{ stokOzetMetni() }}</p>
+    <div v-if="ilGeneliOneri" class="mb-3 rounded-xl bg-uyari-acik px-3 py-2 text-sm">
+      <p v-if="ilGeneliOneri.n > 0">{{ ilGeneliOneri.ilce }} içinde stok yok. {{ ilGeneliOneri.il }} genelinde {{ ilGeneliOneri.n }} eczanede stok var. İl genelinde bakmak ister misiniz?</p>
+      <p v-else-if="ilGeneliOneri.n === 0">{{ ilGeneliOneri.ilce }} içinde stok yok. {{ ilGeneliOneri.il }} genelinde de stoklu eczane yok.</p>
+      <p v-else>{{ ilGeneliOneri.ilce }} içinde stok yok. {{ ilGeneliOneri.il }} genelinde bakmak ister misiniz?</p>
+      <Buton v-if="ilGeneliOneri.n !== 0" class="mt-2" tur="ikincil" tam-genislik @click="ilGenelindeBak">İl genelinde bak</Buton>
+    </div>
     <p v-if="!ilce.trim()" class="mb-3 text-xs text-uyari">İlçe yazılmadı. Bu sorguda karşılanmayan talep kaydı açılmaz.</p>
     <div v-if="kalemlerIcin(barkod).length > 1" class="mb-3">
       <label class="mb-1 block text-xs text-soluk">Bu ilaç için birden fazla reçete kalemi var</label>
@@ -926,12 +1108,12 @@ onUnmounted(() => {
               <span v-if="e.guvenSkoru != null"> · güven {{ e.guvenSkoru }}</span>
             </p>
           </div>
-          <Buton v-if="e.adet > 0 && !eczaci" class="!px-3 !py-1.5 text-xs" @click="ayirt(e.eczaneKodu)">Ayırt</Buton>
+          <Buton v-if="e.adet > 0 && ayirtEdebilir" class="!px-3 !py-1.5 text-xs" @click="ayirt(e.eczaneKodu)">Ayırt</Buton>
         </li>
       </ul>
-      <EczaneHaritasi v-else :eczaneler="stok.eczaneler" :ayirt-acik="!eczaci" @ayirt="ayirt" />
+      <EczaneHaritasi v-else :eczaneler="stok.eczaneler" :ayirt-acik="ayirtEdebilir" @ayirt="ayirt" />
     </template>
-    <BosDurum v-else :mesaj="`${bolgeMetni() || 'Seçilen il'} içinde eczane listesi yok. Varsa muadiller aşağıda listelenir.`" />
+    <BosDurum v-else :mesaj="`${bolgeMetni() || 'Seçilen il'} içinde eczane listesi yok.`" />
   </Kart>
 
   <Kart v-if="muadil && !muadil.muadiller?.length" id="muadiller" baslik="Muadiller" alt-baslik="Aynı etken maddeye sahip diğer ilaçlar" :class="muadilVurgu && 'kart-vurgu'">
@@ -958,7 +1140,7 @@ onUnmounted(() => {
               {{ e.ad }} · {{ e.adet }}
               <span v-if="e.onerilenMi" class="ml-1 text-xs text-bilgi">Önerilen</span>
             </span>
-            <Buton v-if="e.adet > 0 && !eczaci" class="!px-3 !py-1.5 text-xs" @click="ayirt(e.eczaneKodu, m.barkod)">Ayırt</Buton>
+            <Buton v-if="e.adet > 0 && ayirtEdebilir" class="!px-3 !py-1.5 text-xs" @click="ayirt(e.eczaneKodu, m.barkod)">Ayırt</Buton>
           </li>
         </ul>
       </li>

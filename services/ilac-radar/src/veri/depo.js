@@ -57,13 +57,21 @@ export async function hastaIdBul(kullaniciId) {
   return satirlar[0]?.hastaId ?? null
 }
 
-// Hastaya ayirtma acabilir/iptal edebilir mi? (hasta, ilac ekleme yetkili yakin, ADMIN)
+// Hastaya ayirtma acabilir/iptal edebilir mi? (hasta, yetkili yakin, ADMIN, recete yazan doktor)
 export async function ilacEklemeYetkisiVarMi(hastaId, kullaniciId) {
-  const [s] = await sorgu(`SELECT dbo.fn_IlacEklemeYetkisi(@hasta, @kullanici) AS izin`, {
-    hasta: [sql.Int, hastaId],
-    kullanici: [sql.Int, kullaniciId],
-  })
-  return Boolean(s.izin)
+  try {
+    const [s] = await sorgu(`SELECT dbo.fn_AyirtmaYetkisi(@hasta, @kullanici) AS izin`, {
+      hasta: [sql.Int, hastaId],
+      kullanici: [sql.Int, kullaniciId],
+    })
+    return Boolean(s.izin)
+  } catch {
+    const [s] = await sorgu(`SELECT dbo.fn_IlacEklemeYetkisi(@hasta, @kullanici) AS izin`, {
+      hasta: [sql.Int, hastaId],
+      kullanici: [sql.Int, kullaniciId],
+    })
+    return Boolean(s.izin)
+  }
 }
 
 // Hastanin ayirtmasini gorebilir mi? (hasta, herhangi bir yakin, recete yazan doktor, ADMIN)

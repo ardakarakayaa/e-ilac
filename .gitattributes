@@ -6,3 +6,6 @@ gateway/mvnw text eol=lf
 *.jpg binary
 *.pdf binary
 *.pptx binary
+*.xlsx binary
+*.apk binary
+*.bin binary

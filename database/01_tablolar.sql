@@ -98,12 +98,12 @@ CREATE TABLE dbo.Prospektus (
                                     CONSTRAINT FK_Prospektus_Ilac REFERENCES dbo.Ilac(IlacId) ON DELETE CASCADE,
     Endikasyon       NVARCHAR(1000) NOT NULL,
     KullanimSekli    NVARCHAR(1000) NOT NULL,
-    AclikTokluk      VARCHAR(10)    NOT NULL CONSTRAINT DF_Prospektus_AclikTokluk DEFAULT ('FARKETMEZ'),
+    AclikTokluk      VARCHAR(16)    NOT NULL CONSTRAINT DF_Prospektus_AclikTokluk DEFAULT ('FARKETMEZ'),
     YanEtkiler       NVARCHAR(1000) NULL,
     Uyarilar         NVARCHAR(1000) NULL,
     Kaynak           NVARCHAR(200)  NOT NULL CONSTRAINT DF_Prospektus_Kaynak DEFAULT (N'TİTCK KÜB/KT'),
     GuncellemeZamani DATETIME2(0)   NOT NULL CONSTRAINT DF_Prospektus_Guncelleme DEFAULT (SYSDATETIME()),
-    CONSTRAINT CK_Prospektus_AclikTokluk CHECK (AclikTokluk IN ('AC','TOK','FARKETMEZ'))
+    CONSTRAINT CK_Prospektus_AclikTokluk CHECK (AclikTokluk IN ('AC','TOK','FARKETMEZ','BELIRTILMEMIS'))
 );
 
 /* ---------- Reçete, rapor ve doz planı ---------- */

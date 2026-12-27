@@ -1,0 +1,17 @@
+{
+  "name": "e-İlaç",
+  "short_name": "e-İlaç",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f4f6",
+  "theme_color": "#c41e3a",
+  "lang": "tr",
+  "icons": [
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "İlaç tara", "short_name": "Tara", "url": "./?rota=/ilac" },
+    { "name": "Takvim", "short_name": "Takvim", "url": "./?rota=/takvim" },
+    { "name": "Raporlar", "short_name": "Rapor", "url": "./?rota=/raporlar" }
+  ]
+}

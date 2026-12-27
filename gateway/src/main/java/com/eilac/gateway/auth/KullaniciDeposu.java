@@ -148,6 +148,14 @@ public class KullaniciDeposu {
                     .param("kurum", kurum)
                     .param("diplomaNo", diplomaNo)
                     .update();
+            jdbc.sql("""
+                    INSERT INTO dbo.Hasta (KullaniciId, Ad, Soyad, DogumTarihi, Cinsiyet, OnayModu)
+                    VALUES (:kullaniciId, :ad, :soyad, '1980-01-01', 'B', N'HASTA')
+                    """)
+                    .param("kullaniciId", kullaniciId)
+                    .param("ad", ad)
+                    .param("soyad", soyad)
+                    .update();
         }
         if ("ECZACI".equals(rol)) {
             jdbc.sql("""

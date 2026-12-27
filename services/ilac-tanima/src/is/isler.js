@@ -10,13 +10,13 @@ import { fileURLToPath } from 'node:url'
 import { ServisHatasi } from './hatalar.js'
 import { kimlik, metin, secenek, tarih, trTarih } from './dogrula.js'
 import { kodCoz } from './gs1.js'
-import { UYARI_METNI, fdaKaynakHazirla, fdaKuralOzeti, kaynakHazirla, kuralOzeti, sesliMetin } from './ozet.js'
+import { UYARI_METNI, fdaKaynakHazirla, fdaKuralOzeti, kaynakHazirla, kuralOzeti, ozettenProspektus, sesliMetin, uretilmisKaynakMi } from './ozet.js'
 
 export const AYAR = {
   servisAdi: 'IlacTanimaServisi',
   logAdi: 'ilac-tanima',
   sahip: 'Atanmadi',
-  govdeSiniri: (yol) => (yol === '/gorsel' ? 7 * 1024 * 1024 : yol.startsWith('/yonetim/') ? 512 * 1024 : 16 * 1024),
+  govdeSiniri: (yol) => (yol === '/gorsel' ? 7 * 1024 * 1024 : yol.startsWith('/yonetim/') ? 2 * 1024 * 1024 : 16 * 1024),
 }
 
 const GORSEL_EN_COK = 5 * 1024 * 1024 // AI görsel sınırı (çözülmüş bayt)
@@ -45,7 +45,9 @@ export function okumaUyarilari(coz, bugun) {
       u.push({ kod: 'SKT_YAKLASIYOR', seviye: 'UYARI', mesaj: `Son kullanma tarihine ${kalan} gün kaldı (${trTarih(coz.sonKullanmaTarihi)}).` })
     }
   }
-  if (!coz.kontrolHanesiGecerli) {
+  // Katalog eşleşmesi kesin ise kontrol hanesi uyarısı kullanıcıyı yanıltır
+  // (örnek veri / TİTCK aktarımı). Uyarı yalnız katalogda bulunamayan taramada anlamlıdır.
+  if (!coz.kontrolHanesiGecerli && coz.katalogEslesmesi !== true) {
     u.push({ kod: 'KONTROL_HANESI', seviye: 'BILGI', mesaj: 'Barkodun kontrol hanesi tutmuyor; kutudaki ilaç adıyla karşılaştırın.' })
   }
   return u
@@ -71,7 +73,7 @@ export function gorselCoz(govde) {
   return { base64: veri, mimeType }
 }
 
-export function islerOlustur({ depo, ai = null, bugun = istanbulBugun, fda = null }) {
+export function islerOlustur({ depo, ai = null, bugun = istanbulBugun, fda = null, kubkt = null }) {
   let kameraHtml = null
 
   async function logla(kayit) {
@@ -89,7 +91,7 @@ export function islerOlustur({ depo, ai = null, bugun = istanbulBugun, fda = nul
     return {
       okunan: coz,
       ilac,
-      uyarilar: okumaUyarilari(coz, bugun()),
+      uyarilar: okumaUyarilari({ ...coz, katalogEslesmesi: true }, bugun()),
       ozetYolu: `/api/ilac-tanima/ilac/${ilac.ilacId}/ozet`,
     }
   }
@@ -178,7 +180,48 @@ export function islerOlustur({ depo, ai = null, bugun = istanbulBugun, fda = nul
       if (yenile && kullanici.rol !== 'ADMIN') throw new ServisHatasi('YETKI_YOK', 'Özeti yeniden üretmek yalnız ADMIN rolüne açıktır.')
       const ilac = await depo.ilacGetir(id)
       if (!ilac) throw new ServisHatasi('ILAC_BULUNAMADI', 'İlaç bulunamadı.')
-      const { belge, prospektus } = await depo.prospektusKaynaklari(id)
+      let { belge, prospektus } = await depo.prospektusKaynaklari(id)
+      if (!belge && typeof kubkt === 'function') {
+        try {
+          const resmi = await kubkt(ilac)
+          if (resmi?.metin?.length >= 50 && typeof depo.belgeSistemKaydet === 'function') {
+            const sha256 = createHash('sha256').update(resmi.metin, 'utf8').digest('hex')
+            await depo.belgeSistemKaydet({
+              ilacId: id,
+              belgeTuru: resmi.belgeTuru === 'KUB' ? 'KUB' : 'KT',
+              kaynakUrl: resmi.kaynakUrl ?? null,
+              belgeTarihi: resmi.belgeTarihi ?? null,
+              metin: resmi.metin,
+              sha256,
+            })
+            ;({ belge, prospektus } = await depo.prospektusKaynaklari(id))
+          }
+        } catch (e) {
+          console.error(JSON.stringify({ servis: 'ilac-tanima', olay: 'kubkt-belge', ilacId: id, hata: e?.message }))
+        }
+      }
+      if (!belge && !prospektus && !yenile && typeof depo.sonOzetGetir === 'function') {
+        const eski = await depo.sonOzetGetir(id)
+        const satir = eski ? ozettenProspektus(eski) : null
+        if (satir && typeof depo.prospektusYoksaKaydet === 'function') {
+          await depo.prospektusYoksaKaydet(id, satir)
+          ;({ belge, prospektus } = await depo.prospektusKaynaklari(id))
+        }
+      }
+      if (!belge && prospektus && uretilmisKaynakMi(prospektus.kaynak) && !yenile) {
+        const tam = typeof depo.sonOzetGetir === 'function' ? await depo.sonOzetGetir(id) : null
+        const ozet = tam || kuralOzeti(prospektus)
+        const kaynak = kaynakHazirla({ belge: null, prospektus })
+        const { metin: _metin, ...kaynakBilgisi } = kaynak
+        return {
+          ilac,
+          kaynak: kaynakBilgisi,
+          ozet,
+          sesliMetin: sesliMetin(ilac.ad, ozet),
+          uyari: UYARI_METNI,
+          uretim: { yontem: tam ? 'AI' : 'KURAL', model: null, onbellek: true },
+        }
+      }
       let kaynak = kaynakHazirla({ belge, prospektus })
       let fdaKaynak = null
       if (!kaynak && typeof fda === 'function') {
@@ -218,6 +261,10 @@ export function islerOlustur({ depo, ai = null, bugun = istanbulBugun, fda = nul
           throw new ServisHatasi('AI_KAPALI', 'Resmi metnin özeti için AI gerekli ve şu an kapalı.')
         }
       }
+      if (!prospektus && typeof depo.prospektusYoksaKaydet === 'function') {
+        const satir = ozettenProspektus(ozet, fdaKaynak ? 'Üretilmiş özet (OpenFDA)' : 'Üretilmiş özet')
+        if (satir) await depo.prospektusYoksaKaydet(id, satir)
+      }
       const { metin: _metin, indications: _i, dosage: _d, ...kaynakBilgisi } = kaynak
       return { ilac, kaynak: kaynakBilgisi, ozet, sesliMetin: sesliMetin(ilac.ad, ozet), uyari: UYARI_METNI, uretim }
     },
@@ -228,7 +275,7 @@ export function islerOlustur({ depo, ai = null, bugun = istanbulBugun, fda = nul
       const id = kimlik(ilacId, 'ilacId')
       const belgeTuru = secenek(govde.belgeTuru ?? 'KT', 'belgeTuru', ['KT', 'KUB'])
       const govdeMetni = metin(govde.metin, 'metin', { enAz: 50, enCok: 400000 })
-      const kaynakUrl = metin(govde.kaynakUrl, 'kaynakUrl', { zorunlu: false, enCok: 400 })
+      const kaynakUrl = metin(govde.kaynakUrl, 'kaynakUrl', { zorunlu: false, enCok: 500 })
       if (kaynakUrl && !/^https:\/\//.test(kaynakUrl)) throw new ServisHatasi('GECERSIZ_ISTEK', 'kaynakUrl https:// ile başlamalıdır.')
       const belgeTarihi = tarih(govde.belgeTarihi, 'belgeTarihi', { zorunlu: false })
       const sha256 = createHash('sha256').update(govdeMetni, 'utf8').digest('hex')

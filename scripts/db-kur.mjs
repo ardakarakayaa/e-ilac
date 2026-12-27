@@ -8,10 +8,13 @@
 //                                  + 21 (üye kaydı / şifre sıfırlama)
 //                                  + 22 (yakın hesabına kendi hasta kaydı)
 //                                  + 23 (örnek vital yenileme) + 24 (5. ambar boyutu) + 25 (OLAP/SSAS bağlantısı)
+//                                  + 26 (doktor hasta kaydı ve ayırtma yetkisi)
+//                                  + 27 (üretilmiş prospektüs özetinin dbo.Prospektus listesine yazılması)
+//                                  + 28 (TİTCK KÜB/KT indeksi)
 //                                  + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12, 17 ve 20 doğrulama
 //                                  DİKKAT: 00_veritabani.sql mevcut EIlacDB'yi siler.
 //                                  ER diyagramı database/er/ER_Diyagrami.bin dosyasından geri yüklenir.
-//   npm run db:guncelle         -> veritabanını silmeden 10, 11, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24 ve 25 scriptlerini uygular
+//   npm run db:guncelle         -> veritabanını silmeden 10, 11, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24, 25, 26, 27 ve 28 scriptlerini uygular
 //                                  + (MSSQL_APP_PASSWORD doluysa) 90
 //   npm run db:dogrula          -> yalnız 09_dogrulama.sql, 12_dogrulama_doz_takip.sql, 17_dogrulama_yakin_asi.sql
 //                                  ve 20_dogrulama_vital_kpi.sql
@@ -67,7 +70,7 @@ if (process.argv.includes('--yalniz-dogrula')) {
 const guncelleme = process.argv.includes('--guncelle')
 const kurulum = fs
   .readdirSync(dbKlasor)
-  .filter((f) => (guncelleme ? /^(1[01345689]|2[1-5])_.+\.sql$/ : /^(0[0-8]|1[01345689]|2[1-5])_.+\.sql$/).test(f))
+  .filter((f) => (guncelleme ? /^(1[01345689]|2[1-8])_.+\.sql$/ : /^(0[0-8]|1[01345689]|2[1-8])_.+\.sql$/).test(f))
   .sort()
 
 if (guncelleme) {

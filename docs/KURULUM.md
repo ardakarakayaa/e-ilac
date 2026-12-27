@@ -12,6 +12,7 @@ Bu rehber yerel gelistirme ortamini ayaga kaldirir. Mimari icin `docs/README_ARC
 | MS SQL Server | 2022 veya 2025 (yerel veya Docker); ikisiyle de `db:kur` ve `db:dogrula` calisti | `docker-compose.yml` |
 | `sqlcmd` | PATH uzerinde olmali. Yoksa Windows'ta: `winget install Microsoft.Sqlcmd` (kurduktan sonra terminali yeniden acin) | `scripts/db-kur.mjs` |
 | Docker | Yalniz yerel SQL Server yoksa | `docker-compose.yml` |
+| Python 3 + ODBC Driver 17/18 | TİTCK `sgk_ilac.xlsx` aktarımı için | `scripts/requirements-titck.txt` |
 
 ## 2) .env Olusturma
 
@@ -76,12 +77,21 @@ Yerel kurulumda TCP/IP protokolu varsayilan olarak **kapali** olabilir (yalniz S
 Kurulum ve dogrulama:
 
 ```bash
-npm run db:kur        # database/00..08 + 10 + 11 + 13 + 14 + 15 + 16 + 18 + 19 + 21 + 22 + 23 (vital yenileme) + 24 (5. ambar boyutu) + 25 (OLAP/SSAS) + ER diyagrami geri yukleme + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12, 17 ve 20 dogrulama
-npm run db:guncelle   # mevcut EIlacDB'yi silmeden 10, 11, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24 ve 25 scriptlerini uygular; TITCK ilac katalogu ve ER diyagrami korunur
+npm run db:kur        # database/00..08 + 10 + 11 + 13 + 14 + 15 + 16 + 18 + 19 + 21 + 22 + 23 (vital yenileme) + 24 (5. ambar boyutu) + 25 (OLAP/SSAS) + 26 (doktor hasta kaydı ve ayırtma) + 27 (üretilmiş prospektüs özeti) + 28 (TİTCK KÜB/KT indeksi) + ER diyagrami geri yukleme + (MSSQL_APP_PASSWORD doluysa) 90 + 09, 12, 17 ve 20 dogrulama
+npm run db:guncelle   # mevcut EIlacDB'yi silmeden 10, 11, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24, 25, 26, 27 ve 28 scriptlerini uygular; TITCK ilac katalogu ve ER diyagrami korunur
 npm run db:dogrula    # yalniz 09_dogrulama.sql, 12_dogrulama_doz_takip.sql, 17_dogrulama_yakin_asi.sql ve 20_dogrulama_vital_kpi.sql
 ```
 
 `npm run db:kur`, `00_veritabani.sql` nedeniyle mevcut `EIlacDB` veritabanini silip yeniden olusturur. Daha once aktarilmis TITCK listesini korumak icin guncellemede `npm run db:guncelle` kullanin.
+
+`db:kur` örnek veride 6 ilaç ve 3 kısa `dbo.Prospektus` satırı bırakır. Gerçek katalog için `scripts/sgk_ilac.xlsx` gerekir (repoda durur):
+
+```bash
+pip install -r scripts/requirements-titck.txt
+npm run db:ilac-aktar
+```
+
+xlsx yalnız `dbo.Ilac` kataloğunu doldurur. KÜB/KT için `npm run db:guncelle` ve `npm run db:kubkt-indeks` çalışır; ilaç ilk açılınca o ürünün KT PDF’si alınır. Ayrıntı: `docs/TITCK_ILAC_AKTARIM.md`.
 
 ## 4) Gateway'i Calistirma
 
@@ -99,7 +109,7 @@ MSSQL ayaktayken tum yigin (Node servisleri, gateway, Vite) kokten tek komutla d
 npm run yigin
 ```
 
-Windows'ta tek tik: kokteki `calistir.bat` dosyasina cift tiklayin. Yigin kapaliysa baslatir ve tarayicida `http://localhost:5173` acar; zaten aciksa yalnizca tarayiciyi acar. Yarim kalmis e-ilac surecleri varsa once onlari kapatir. Bu makinede gateway `8090` uzerinden calisir; `calistir.bat` `GATEWAY_PORT=8090` verir.
+Windows'ta tek tik: kokteki `calistir.bat` dosyasina cift tiklayin. Once `scripts/yigin-kontrol.mjs` `.env`, `node_modules`, `EIlacDB` ve TİTCK katalogunu denetler; katalog demo boyuttaysa ve xlsx varsa aktarimi dener. Yigin kapaliysa baslatir ve tarayicida `http://localhost:5173` acar; zaten aciksa yalnizca tarayiciyi acar. Yarim kalmis e-ilac surecleri varsa once onlari kapatir. Bu makinede gateway `8090` uzerinden calisir; `calistir.bat` `GATEWAY_PORT=8090` verir. Dagitik IlacRadar, SSIS ve SSAS bu betikte calismaz.
 
 `npm run yigin` kok `.env` okur, `GATEWAY_PORT` (varsayilan 8080) uzerinden `/api/health` UP olana kadar bekler. 8080 doluysa `.env` icine `GATEWAY_PORT=8090` yazin ve `frontend/.env.local` icine `GATEWAY_ADRES=http://localhost:8090` ekleyin. `.env` yoksa gateway JWT/MSSQL ayarlarini bulamaz. Arayuzde API adresi elle girilmez. Portlardan biri doluysa komut durur; once eski surecleri kapatin. Ctrl+C yigini kapatir.
 
@@ -150,3 +160,6 @@ Yeni kod MS SQL uzerine yazilir; PostgreSQL'e bagimlilik eklemeyin.
 - **Port cakismasi:** 8080, 4002, 4003, 4004, 4005, 4006, 4007, 4100, 4101, 4102, 4103, 4104, 4105, 4106, 4107, 4108, 4109, 50051, 1433 baska uygulamada olabilir. `.env` icindeki ilgili port degiskenini degistirin; servis adresi degiskenlerini de (`PROSPEKTUS_URL` vb.) birlikte guncelleyin. Port degisirse `registry/hizmetler.json` ile uyum icin ekibe haber verin. Docker icin PostgreSQL 5433, SQL Server 1433 kullanir.
 - **Gateway `JWT_SECRET en az 32 byte olmalidir` ile aciliyor:** `.env` olusturulmamis veya `JWT_SECRET` kisa.
 - **`./mvnw: Permission denied` (Linux/macOS):** `chmod +x gateway/mvnw`.
+- **Barkod katalogda yok:** TİTCK listesi aktarılmamıştır. `scripts/sgk_ilac.xlsx` koyup `npm run db:ilac-aktar` çalıştırın.
+- **Fotoğraftan tanıma `AI_KAPALI`:** `.env` içinde `GEMINI_API_KEY` boştur.
+- **Prospektüs özeti yok:** TİTCK eşleşmesi kurulamadı veya PDF metni çıkmadı. İndeks için `npm run db:kubkt-indeks`. ADMIN yüklemesi ve OpenFDA yedek yoldur.

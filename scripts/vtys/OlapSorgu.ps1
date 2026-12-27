@@ -4,11 +4,12 @@ param(
   [string]$Katalog = 'EIlacOLAP'
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Ortam.ps1')
 # Node spawnSync UTF-8 okur; Windows PowerShell varsayılanı OEM/ANSI olduğu için Türkçe bozulur.
 $utf8 = New-Object System.Text.UTF8Encoding $false
 [Console]::OutputEncoding = $utf8
 $OutputEncoding = $utf8
-Add-Type -Path 'C:\Program Files\Microsoft.NET\ADOMD.NET\160\Microsoft.AnalysisServices.AdomdClient.dll'
+Add-Type -Path (Find-EIlacAdomd)
 $cn = New-Object Microsoft.AnalysisServices.AdomdClient.AdomdConnection "Data Source=$Sunucu;Catalog=$Katalog;Integrated Security=SSPI;"
 $cn.Open()
 
@@ -27,7 +28,7 @@ function Invoke-Mdx($mdx) {
 }
 
 $yillik = Invoke-Mdx @"
-SELECT { [Measures].[PlanlananDoz], [Measures].[ZamanindaAlinan], [Measures].[TalepSayisi], [Measures].[KarsilanmayanSayisi], [Measures].[OlcumSayisi], [Measures].[KritikSayisi] } ON COLUMNS,
+SELECT { [Measures].[PlanlananDoz], [Measures].[ZamanindaAlinan], [Measures].[UyumOrani], [Measures].[GecikmeOrtalamasi], [Measures].[TalepSayisi], [Measures].[KarsilanmayanSayisi], [Measures].[KarsilanmamaOrani], [Measures].[OlcumSayisi], [Measures].[KritikSayisi], [Measures].[KritikOlcumOrani] } ON COLUMNS,
 NON EMPTY [DimTarih].[Yil].[Yil].MEMBERS ON ROWS
 FROM [EIlac]
 "@

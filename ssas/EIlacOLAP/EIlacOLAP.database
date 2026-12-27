@@ -1,0 +1,1419 @@
+<Create xmlns="http://schemas.microsoft.com/analysisservices/2003/engine">
+  <ObjectDefinition>
+    <Database xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ddl2="http://schemas.microsoft.com/analysisservices/2003/engine/2" xmlns:ddl2_2="http://schemas.microsoft.com/analysisservices/2003/engine/2/2" xmlns:ddl100_100="http://schemas.microsoft.com/analysisservices/2008/engine/100/100" xmlns:ddl200="http://schemas.microsoft.com/analysisservices/2010/engine/200" xmlns:ddl200_200="http://schemas.microsoft.com/analysisservices/2010/engine/200/200" xmlns:ddl300="http://schemas.microsoft.com/analysisservices/2011/engine/300" xmlns:ddl300_300="http://schemas.microsoft.com/analysisservices/2011/engine/300/300" xmlns:ddl400="http://schemas.microsoft.com/analysisservices/2012/engine/400" xmlns:ddl400_400="http://schemas.microsoft.com/analysisservices/2012/engine/400/400" xmlns:ddl500="http://schemas.microsoft.com/analysisservices/2013/engine/500" xmlns:ddl500_500="http://schemas.microsoft.com/analysisservices/2013/engine/500/500">
+      <ID>EIlacOLAP</ID>
+      <Name>EIlacOLAP</Name>
+      <ddl200:CompatibilityLevel>1100</ddl200:CompatibilityLevel>
+      <Dimensions>
+        <Dimension>
+          <ID>DimTarih</ID>
+          <Name>DimTarih</Name>
+          <Source xsi:type="DataSourceViewBinding">
+            <DataSourceViewID>EIlacDSV</DataSourceViewID>
+          </Source>
+          <Attributes>
+            <Attribute>
+              <ID>TarihKey</ID>
+              <Name>TarihKey</Name>
+              <Usage>Key</Usage>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>Integer</DataType>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimTarih</TableID>
+                    <ColumnID>TarihKey</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimTarih</TableID>
+                  <ColumnID>AnahtarAd</ColumnID>
+                </Source>
+              </NameColumn>
+              <AttributeRelationships>
+                <AttributeRelationship>
+                  <AttributeID>Tarih</AttributeID>
+                  <Name>Tarih</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>Yil</AttributeID>
+                  <Name>Yil</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>Ceyrek</AttributeID>
+                  <Name>Ceyrek</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>Ay</AttributeID>
+                  <Name>Ay</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>AyAdi</AttributeID>
+                  <Name>AyAdi</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>Gun</AttributeID>
+                  <Name>Gun</Name>
+                </AttributeRelationship>
+              </AttributeRelationships>
+            </Attribute>
+            <Attribute>
+              <ID>Tarih</ID>
+              <Name>Tarih</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>Date</DataType>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimTarih</TableID>
+                    <ColumnID>Tarih</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimTarih</TableID>
+                  <ColumnID>TarihAd</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>Yil</ID>
+              <Name>Yil</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>Integer</DataType>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimTarih</TableID>
+                    <ColumnID>Yil</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimTarih</TableID>
+                  <ColumnID>YilAd</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>Ceyrek</ID>
+              <Name>Ceyrek</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>Integer</DataType>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimTarih</TableID>
+                    <ColumnID>Ceyrek</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimTarih</TableID>
+                  <ColumnID>CeyrekAd</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>Ay</ID>
+              <Name>Ay</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>Integer</DataType>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimTarih</TableID>
+                    <ColumnID>Ay</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimTarih</TableID>
+                  <ColumnID>AyAd</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>AyAdi</ID>
+              <Name>AyAdi</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimTarih</TableID>
+                    <ColumnID>AyAdi</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimTarih</TableID>
+                  <ColumnID>AyAdi</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>Gun</ID>
+              <Name>Gun</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>Integer</DataType>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimTarih</TableID>
+                    <ColumnID>Gun</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimTarih</TableID>
+                  <ColumnID>GunAd</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+          </Attributes>
+        </Dimension>
+        <Dimension>
+          <ID>DimHasta</ID>
+          <Name>DimHasta</Name>
+          <Source xsi:type="DataSourceViewBinding">
+            <DataSourceViewID>EIlacDSV</DataSourceViewID>
+          </Source>
+          <Attributes>
+            <Attribute>
+              <ID>HastaKey</ID>
+              <Name>HastaKey</Name>
+              <Usage>Key</Usage>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>Integer</DataType>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimHasta</TableID>
+                    <ColumnID>HastaKey</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimHasta</TableID>
+                  <ColumnID>AnahtarAd</ColumnID>
+                </Source>
+              </NameColumn>
+              <AttributeRelationships>
+                <AttributeRelationship>
+                  <AttributeID>YasGrubu</AttributeID>
+                  <Name>YasGrubu</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>Cinsiyet</AttributeID>
+                  <Name>Cinsiyet</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>OnayModu</AttributeID>
+                  <Name>OnayModu</Name>
+                </AttributeRelationship>
+              </AttributeRelationships>
+            </Attribute>
+            <Attribute>
+              <ID>YasGrubu</ID>
+              <Name>YasGrubu</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimHasta</TableID>
+                    <ColumnID>YasGrubu</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimHasta</TableID>
+                  <ColumnID>YasGrubu</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>Cinsiyet</ID>
+              <Name>Cinsiyet</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimHasta</TableID>
+                    <ColumnID>Cinsiyet</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimHasta</TableID>
+                  <ColumnID>Cinsiyet</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>OnayModu</ID>
+              <Name>OnayModu</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimHasta</TableID>
+                    <ColumnID>OnayModu</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimHasta</TableID>
+                  <ColumnID>OnayModu</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+          </Attributes>
+        </Dimension>
+        <Dimension>
+          <ID>DimIlac</ID>
+          <Name>DimIlac</Name>
+          <Source xsi:type="DataSourceViewBinding">
+            <DataSourceViewID>EIlacDSV</DataSourceViewID>
+          </Source>
+          <Attributes>
+            <Attribute>
+              <ID>IlacKey</ID>
+              <Name>IlacKey</Name>
+              <Usage>Key</Usage>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>Integer</DataType>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimIlac</TableID>
+                    <ColumnID>IlacKey</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimIlac</TableID>
+                  <ColumnID>AnahtarAd</ColumnID>
+                </Source>
+              </NameColumn>
+              <AttributeRelationships>
+                <AttributeRelationship>
+                  <AttributeID>IlacAd</AttributeID>
+                  <Name>IlacAd</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>EtkenMadde</AttributeID>
+                  <Name>EtkenMadde</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>Form</AttributeID>
+                  <Name>Form</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>ReceteTuru</AttributeID>
+                  <Name>ReceteTuru</Name>
+                </AttributeRelationship>
+              </AttributeRelationships>
+            </Attribute>
+            <Attribute>
+              <ID>IlacAd</ID>
+              <Name>IlacAd</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimIlac</TableID>
+                    <ColumnID>IlacAd</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimIlac</TableID>
+                  <ColumnID>IlacAd</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>EtkenMadde</ID>
+              <Name>EtkenMadde</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimIlac</TableID>
+                    <ColumnID>EtkenMadde</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimIlac</TableID>
+                  <ColumnID>EtkenMadde</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>Form</ID>
+              <Name>Form</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimIlac</TableID>
+                    <ColumnID>Form</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimIlac</TableID>
+                  <ColumnID>Form</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>ReceteTuru</ID>
+              <Name>ReceteTuru</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimIlac</TableID>
+                    <ColumnID>ReceteTuru</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimIlac</TableID>
+                  <ColumnID>ReceteTuru</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+          </Attributes>
+        </Dimension>
+        <Dimension>
+          <ID>DimBolge</ID>
+          <Name>DimBolge</Name>
+          <Source xsi:type="DataSourceViewBinding">
+            <DataSourceViewID>EIlacDSV</DataSourceViewID>
+          </Source>
+          <Attributes>
+            <Attribute>
+              <ID>BolgeKey</ID>
+              <Name>BolgeKey</Name>
+              <Usage>Key</Usage>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>Integer</DataType>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimBolge</TableID>
+                    <ColumnID>BolgeKey</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimBolge</TableID>
+                  <ColumnID>AnahtarAd</ColumnID>
+                </Source>
+              </NameColumn>
+              <AttributeRelationships>
+                <AttributeRelationship>
+                  <AttributeID>Il</AttributeID>
+                  <Name>Il</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>Ilce</AttributeID>
+                  <Name>Ilce</Name>
+                </AttributeRelationship>
+              </AttributeRelationships>
+            </Attribute>
+            <Attribute>
+              <ID>Il</ID>
+              <Name>Il</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimBolge</TableID>
+                    <ColumnID>Il</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimBolge</TableID>
+                  <ColumnID>Il</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>Ilce</ID>
+              <Name>Ilce</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimBolge</TableID>
+                    <ColumnID>Ilce</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimBolge</TableID>
+                  <ColumnID>Ilce</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+          </Attributes>
+        </Dimension>
+        <Dimension>
+          <ID>DimVital</ID>
+          <Name>DimVital</Name>
+          <Source xsi:type="DataSourceViewBinding">
+            <DataSourceViewID>EIlacDSV</DataSourceViewID>
+          </Source>
+          <Attributes>
+            <Attribute>
+              <ID>VitalKey</ID>
+              <Name>VitalKey</Name>
+              <Usage>Key</Usage>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>Integer</DataType>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimVital</TableID>
+                    <ColumnID>VitalKey</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimVital</TableID>
+                  <ColumnID>AnahtarAd</ColumnID>
+                </Source>
+              </NameColumn>
+              <AttributeRelationships>
+                <AttributeRelationship>
+                  <AttributeID>Kod</AttributeID>
+                  <Name>Kod</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>Ad</AttributeID>
+                  <Name>Ad</Name>
+                </AttributeRelationship>
+                <AttributeRelationship>
+                  <AttributeID>Birim</AttributeID>
+                  <Name>Birim</Name>
+                </AttributeRelationship>
+              </AttributeRelationships>
+            </Attribute>
+            <Attribute>
+              <ID>Kod</ID>
+              <Name>Kod</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimVital</TableID>
+                    <ColumnID>Kod</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimVital</TableID>
+                  <ColumnID>Kod</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>Ad</ID>
+              <Name>Ad</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimVital</TableID>
+                    <ColumnID>Ad</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimVital</TableID>
+                  <ColumnID>Ad</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+            <Attribute>
+              <ID>Birim</ID>
+              <Name>Birim</Name>
+              <KeyColumns>
+                <KeyColumn>
+                  <DataType>WChar</DataType>
+                  <DataSize>255</DataSize>
+                  <Source xsi:type="ColumnBinding">
+                    <TableID>DimVital</TableID>
+                    <ColumnID>Birim</ColumnID>
+                  </Source>
+                </KeyColumn>
+              </KeyColumns>
+              <NameColumn>
+                <DataType>WChar</DataType>
+                <DataSize>255</DataSize>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>DimVital</TableID>
+                  <ColumnID>Birim</ColumnID>
+                </Source>
+              </NameColumn>
+            </Attribute>
+          </Attributes>
+        </Dimension>
+      </Dimensions>
+      <Cubes>
+        <Cube>
+          <ID>EIlac</ID>
+          <Name>EIlac</Name>
+          <Dimensions>
+            <Dimension>
+              <ID>DimTarih</ID>
+              <Name>DimTarih</Name>
+              <DimensionID>DimTarih</DimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>TarihKey</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Tarih</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Yil</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Ceyrek</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Ay</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>AyAdi</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Gun</AttributeID>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+            <Dimension>
+              <ID>DimHasta</ID>
+              <Name>DimHasta</Name>
+              <DimensionID>DimHasta</DimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>HastaKey</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>YasGrubu</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Cinsiyet</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>OnayModu</AttributeID>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+            <Dimension>
+              <ID>DimIlac</ID>
+              <Name>DimIlac</Name>
+              <DimensionID>DimIlac</DimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>IlacKey</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>IlacAd</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>EtkenMadde</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Form</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>ReceteTuru</AttributeID>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+            <Dimension>
+              <ID>DimBolge</ID>
+              <Name>DimBolge</Name>
+              <DimensionID>DimBolge</DimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>BolgeKey</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Il</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Ilce</AttributeID>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+            <Dimension>
+              <ID>DimVital</ID>
+              <Name>DimVital</Name>
+              <DimensionID>DimVital</DimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>VitalKey</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Kod</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Ad</AttributeID>
+                </Attribute>
+                <Attribute>
+                  <AttributeID>Birim</AttributeID>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+          </Dimensions>
+          <MeasureGroups>
+            <MeasureGroup>
+              <ID>DozUyum</ID>
+              <Name>DozUyum</Name>
+              <Measures>
+                <Measure>
+                  <ID>PlanlananDoz</ID>
+                  <Name>PlanlananDoz</Name>
+                  <Source>
+                    <DataType>Integer</DataType>
+                    <Source xsi:type="ColumnBinding">
+                      <TableID>FactDozUyum</TableID>
+                      <ColumnID>PlanlananDoz</ColumnID>
+                    </Source>
+                  </Source>
+                </Measure>
+                <Measure>
+                  <ID>ZamanindaAlinan</ID>
+                  <Name>ZamanindaAlinan</Name>
+                  <Source>
+                    <DataType>Integer</DataType>
+                    <Source xsi:type="ColumnBinding">
+                      <TableID>FactDozUyum</TableID>
+                      <ColumnID>ZamanindaAlinan</ColumnID>
+                    </Source>
+                  </Source>
+                </Measure>
+                <Measure>
+                  <ID>GecAlinan</ID>
+                  <Name>GecAlinan</Name>
+                  <Source>
+                    <DataType>Integer</DataType>
+                    <Source xsi:type="ColumnBinding">
+                      <TableID>FactDozUyum</TableID>
+                      <ColumnID>GecAlinan</ColumnID>
+                    </Source>
+                  </Source>
+                </Measure>
+                <Measure>
+                  <ID>Kacirilan</ID>
+                  <Name>Kacirilan</Name>
+                  <Source>
+                    <DataType>Integer</DataType>
+                    <Source xsi:type="ColumnBinding">
+                      <TableID>FactDozUyum</TableID>
+                      <ColumnID>Kacirilan</ColumnID>
+                    </Source>
+                  </Source>
+                </Measure>
+                <Measure>
+                  <ID>ToplamGecikmeDk</ID>
+                  <Name>ToplamGecikmeDk</Name>
+                  <Source>
+                    <DataType>Integer</DataType>
+                    <Source xsi:type="ColumnBinding">
+                      <TableID>FactDozUyum</TableID>
+                      <ColumnID>ToplamGecikmeDk</ColumnID>
+                    </Source>
+                  </Source>
+                </Measure>
+              </Measures>
+              <StorageMode>Molap</StorageMode>
+              <ProcessingMode>Regular</ProcessingMode>
+              <Dimensions>
+                <Dimension xsi:type="RegularMeasureGroupDimension">
+                  <CubeDimensionID>DimTarih</CubeDimensionID>
+                  <Attributes>
+                    <Attribute>
+                      <AttributeID>TarihKey</AttributeID>
+                      <KeyColumns>
+                        <KeyColumn>
+                          <DataType>Integer</DataType>
+                          <Source xsi:type="ColumnBinding">
+                            <TableID>FactDozUyum</TableID>
+                            <ColumnID>TarihKey</ColumnID>
+                          </Source>
+                        </KeyColumn>
+                      </KeyColumns>
+                      <Type>Granularity</Type>
+                    </Attribute>
+                  </Attributes>
+                </Dimension>
+                <Dimension xsi:type="RegularMeasureGroupDimension">
+                  <CubeDimensionID>DimHasta</CubeDimensionID>
+                  <Attributes>
+                    <Attribute>
+                      <AttributeID>HastaKey</AttributeID>
+                      <KeyColumns>
+                        <KeyColumn>
+                          <DataType>Integer</DataType>
+                          <Source xsi:type="ColumnBinding">
+                            <TableID>FactDozUyum</TableID>
+                            <ColumnID>HastaKey</ColumnID>
+                          </Source>
+                        </KeyColumn>
+                      </KeyColumns>
+                      <Type>Granularity</Type>
+                    </Attribute>
+                  </Attributes>
+                </Dimension>
+                <Dimension xsi:type="RegularMeasureGroupDimension">
+                  <CubeDimensionID>DimIlac</CubeDimensionID>
+                  <Attributes>
+                    <Attribute>
+                      <AttributeID>IlacKey</AttributeID>
+                      <KeyColumns>
+                        <KeyColumn>
+                          <DataType>Integer</DataType>
+                          <Source xsi:type="ColumnBinding">
+                            <TableID>FactDozUyum</TableID>
+                            <ColumnID>IlacKey</ColumnID>
+                          </Source>
+                        </KeyColumn>
+                      </KeyColumns>
+                      <Type>Granularity</Type>
+                    </Attribute>
+                  </Attributes>
+                </Dimension>
+              </Dimensions>
+              <Partitions>
+                <Partition>
+                  <ID>DozUyum</ID>
+                  <Name>DozUyum</Name>
+                  <Source xsi:type="DsvTableBinding">
+                    <DataSourceViewID>EIlacDSV</DataSourceViewID>
+                    <TableID>FactDozUyum</TableID>
+                  </Source>
+                  <StorageMode>Molap</StorageMode>
+                  <ProcessingMode>Regular</ProcessingMode>
+                </Partition>
+              </Partitions>
+            </MeasureGroup>
+            <MeasureGroup>
+              <ID>IlacTalep</ID>
+              <Name>IlacTalep</Name>
+              <Measures>
+                <Measure>
+                  <ID>TalepSayisi</ID>
+                  <Name>TalepSayisi</Name>
+                  <Source>
+                    <DataType>Integer</DataType>
+                    <Source xsi:type="ColumnBinding">
+                      <TableID>FactIlacTalep</TableID>
+                      <ColumnID>TalepSayisi</ColumnID>
+                    </Source>
+                  </Source>
+                </Measure>
+                <Measure>
+                  <ID>KarsilanmayanSayisi</ID>
+                  <Name>KarsilanmayanSayisi</Name>
+                  <Source>
+                    <DataType>Integer</DataType>
+                    <Source xsi:type="ColumnBinding">
+                      <TableID>FactIlacTalep</TableID>
+                      <ColumnID>KarsilanmayanSayisi</ColumnID>
+                    </Source>
+                  </Source>
+                </Measure>
+              </Measures>
+              <StorageMode>Molap</StorageMode>
+              <ProcessingMode>Regular</ProcessingMode>
+              <Dimensions>
+                <Dimension xsi:type="RegularMeasureGroupDimension">
+                  <CubeDimensionID>DimTarih</CubeDimensionID>
+                  <Attributes>
+                    <Attribute>
+                      <AttributeID>TarihKey</AttributeID>
+                      <KeyColumns>
+                        <KeyColumn>
+                          <DataType>Integer</DataType>
+                          <Source xsi:type="ColumnBinding">
+                            <TableID>FactIlacTalep</TableID>
+                            <ColumnID>TarihKey</ColumnID>
+                          </Source>
+                        </KeyColumn>
+                      </KeyColumns>
+                      <Type>Granularity</Type>
+                    </Attribute>
+                  </Attributes>
+                </Dimension>
+                <Dimension xsi:type="RegularMeasureGroupDimension">
+                  <CubeDimensionID>DimIlac</CubeDimensionID>
+                  <Attributes>
+                    <Attribute>
+                      <AttributeID>IlacKey</AttributeID>
+                      <KeyColumns>
+                        <KeyColumn>
+                          <DataType>Integer</DataType>
+                          <Source xsi:type="ColumnBinding">
+                            <TableID>FactIlacTalep</TableID>
+                            <ColumnID>IlacKey</ColumnID>
+                          </Source>
+                        </KeyColumn>
+                      </KeyColumns>
+                      <Type>Granularity</Type>
+                    </Attribute>
+                  </Attributes>
+                </Dimension>
+                <Dimension xsi:type="RegularMeasureGroupDimension">
+                  <CubeDimensionID>DimBolge</CubeDimensionID>
+                  <Attributes>
+                    <Attribute>
+                      <AttributeID>BolgeKey</AttributeID>
+                      <KeyColumns>
+                        <KeyColumn>
+                          <DataType>Integer</DataType>
+                          <Source xsi:type="ColumnBinding">
+                            <TableID>FactIlacTalep</TableID>
+                            <ColumnID>BolgeKey</ColumnID>
+                          </Source>
+                        </KeyColumn>
+                      </KeyColumns>
+                      <Type>Granularity</Type>
+                    </Attribute>
+                  </Attributes>
+                </Dimension>
+              </Dimensions>
+              <Partitions>
+                <Partition>
+                  <ID>IlacTalep</ID>
+                  <Name>IlacTalep</Name>
+                  <Source xsi:type="DsvTableBinding">
+                    <DataSourceViewID>EIlacDSV</DataSourceViewID>
+                    <TableID>FactIlacTalep</TableID>
+                  </Source>
+                  <StorageMode>Molap</StorageMode>
+                  <ProcessingMode>Regular</ProcessingMode>
+                </Partition>
+              </Partitions>
+            </MeasureGroup>
+            <MeasureGroup>
+              <ID>VitalOlcum</ID>
+              <Name>VitalOlcum</Name>
+              <Measures>
+                <Measure>
+                  <ID>OlcumSayisi</ID>
+                  <Name>OlcumSayisi</Name>
+                  <Source>
+                    <DataType>Integer</DataType>
+                    <Source xsi:type="ColumnBinding">
+                      <TableID>FactVitalOlcum</TableID>
+                      <ColumnID>OlcumSayisi</ColumnID>
+                    </Source>
+                  </Source>
+                </Measure>
+                <Measure>
+                  <ID>KritikSayisi</ID>
+                  <Name>KritikSayisi</Name>
+                  <Source>
+                    <DataType>Integer</DataType>
+                    <Source xsi:type="ColumnBinding">
+                      <TableID>FactVitalOlcum</TableID>
+                      <ColumnID>KritikSayisi</ColumnID>
+                    </Source>
+                  </Source>
+                </Measure>
+              </Measures>
+              <StorageMode>Molap</StorageMode>
+              <ProcessingMode>Regular</ProcessingMode>
+              <Dimensions>
+                <Dimension xsi:type="RegularMeasureGroupDimension">
+                  <CubeDimensionID>DimTarih</CubeDimensionID>
+                  <Attributes>
+                    <Attribute>
+                      <AttributeID>TarihKey</AttributeID>
+                      <KeyColumns>
+                        <KeyColumn>
+                          <DataType>Integer</DataType>
+                          <Source xsi:type="ColumnBinding">
+                            <TableID>FactVitalOlcum</TableID>
+                            <ColumnID>TarihKey</ColumnID>
+                          </Source>
+                        </KeyColumn>
+                      </KeyColumns>
+                      <Type>Granularity</Type>
+                    </Attribute>
+                  </Attributes>
+                </Dimension>
+                <Dimension xsi:type="RegularMeasureGroupDimension">
+                  <CubeDimensionID>DimHasta</CubeDimensionID>
+                  <Attributes>
+                    <Attribute>
+                      <AttributeID>HastaKey</AttributeID>
+                      <KeyColumns>
+                        <KeyColumn>
+                          <DataType>Integer</DataType>
+                          <Source xsi:type="ColumnBinding">
+                            <TableID>FactVitalOlcum</TableID>
+                            <ColumnID>HastaKey</ColumnID>
+                          </Source>
+                        </KeyColumn>
+                      </KeyColumns>
+                      <Type>Granularity</Type>
+                    </Attribute>
+                  </Attributes>
+                </Dimension>
+                <Dimension xsi:type="RegularMeasureGroupDimension">
+                  <CubeDimensionID>DimVital</CubeDimensionID>
+                  <Attributes>
+                    <Attribute>
+                      <AttributeID>VitalKey</AttributeID>
+                      <KeyColumns>
+                        <KeyColumn>
+                          <DataType>Integer</DataType>
+                          <Source xsi:type="ColumnBinding">
+                            <TableID>FactVitalOlcum</TableID>
+                            <ColumnID>VitalKey</ColumnID>
+                          </Source>
+                        </KeyColumn>
+                      </KeyColumns>
+                      <Type>Granularity</Type>
+                    </Attribute>
+                  </Attributes>
+                </Dimension>
+              </Dimensions>
+              <Partitions>
+                <Partition>
+                  <ID>VitalOlcum</ID>
+                  <Name>VitalOlcum</Name>
+                  <Source xsi:type="DsvTableBinding">
+                    <DataSourceViewID>EIlacDSV</DataSourceViewID>
+                    <TableID>FactVitalOlcum</TableID>
+                  </Source>
+                  <StorageMode>Molap</StorageMode>
+                  <ProcessingMode>Regular</ProcessingMode>
+                </Partition>
+              </Partitions>
+            </MeasureGroup>
+          </MeasureGroups>
+          <Source>
+            <DataSourceViewID>EIlacDSV</DataSourceViewID>
+          </Source>
+          <MdxScripts>
+            <MdxScript>
+              <ID>MdxScript</ID>
+              <Name>MdxScript</Name>
+              <Commands>
+                <Command>
+                  <Text>
+CALCULATE;
+CREATE MEMBER CURRENTCUBE.[Measures].[UyumOrani] AS
+ IIF([Measures].[PlanlananDoz] = 0, NULL, [Measures].[ZamanindaAlinan] / [Measures].[PlanlananDoz]),
+ FORMAT_STRING = 'Percent', VISIBLE = 1, ASSOCIATED_MEASURE_GROUP = 'DozUyum';
+CREATE MEMBER CURRENTCUBE.[Measures].[GecikmeOrtalamasi] AS
+ IIF([Measures].[PlanlananDoz] = 0, NULL, [Measures].[ToplamGecikmeDk] / [Measures].[PlanlananDoz]),
+ FORMAT_STRING = '#,##0.00', VISIBLE = 1, ASSOCIATED_MEASURE_GROUP = 'DozUyum';
+CREATE MEMBER CURRENTCUBE.[Measures].[KritikOlcumOrani] AS
+ IIF([Measures].[OlcumSayisi] = 0, NULL, [Measures].[KritikSayisi] / [Measures].[OlcumSayisi]),
+ FORMAT_STRING = 'Percent', VISIBLE = 1, ASSOCIATED_MEASURE_GROUP = 'VitalOlcum';
+CREATE MEMBER CURRENTCUBE.[Measures].[KarsilanmamaOrani] AS
+ IIF([Measures].[TalepSayisi] = 0, NULL, [Measures].[KarsilanmayanSayisi] / [Measures].[TalepSayisi]),
+ FORMAT_STRING = 'Percent', VISIBLE = 1, ASSOCIATED_MEASURE_GROUP = 'IlacTalep';
+</Text>
+                </Command>
+              </Commands>
+            </MdxScript>
+          </MdxScripts>
+        </Cube>
+      </Cubes>
+      <DataSources>
+        <DataSource xsi:type="RelationalDataSource">
+          <ID>EIlacDW</ID>
+          <Name>EIlacDW</Name>
+          <ConnectionString>Provider=MSOLEDBSQL;Data Source=localhost\MSSQLSERVER01;Initial Catalog=EIlacDB;Integrated Security=SSPI;TrustServerCertificate=True;</ConnectionString>
+          <ImpersonationInfo>
+            <ImpersonationMode>ImpersonateServiceAccount</ImpersonationMode>
+          </ImpersonationInfo>
+          <Timeout>PT0S</Timeout>
+        </DataSource>
+      </DataSources>
+      <DataSourceViews>
+        <DataSourceView>
+          <ID>EIlacDSV</ID>
+          <Name>EIlacDSV</Name>
+          <DataSourceID>EIlacDW</DataSourceID>
+          <Schema>
+            <xs:schema id="EIlacDSV" xmlns="" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" xmlns:msprop="urn:schemas-microsoft-com:xml-msprop">
+              <xs:element name="EIlacDSV" msdata:IsDataSet="true" msdata:UseCurrentLocale="true">
+                <xs:complexType>
+                  <xs:choice minOccurs="0" maxOccurs="unbounded">
+                    <xs:element name="DimTarih" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(TarihKey AS NVARCHAR(30)) AS AnahtarAd, CONVERT(NVARCHAR(10), Tarih, 23) AS TarihAd, CAST(Yil AS NVARCHAR(10)) AS YilAd, CAST(Ceyrek AS NVARCHAR(10)) AS CeyrekAd, CAST(Ay AS NVARCHAR(10)) AS AyAd, CAST(Gun AS NVARCHAR(10)) AS GunAd FROM dw.DimTarih">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="TarihKey" type="xs:int" />
+                          <xs:element name="Tarih" type="xs:dateTime" />
+                          <xs:element name="Yil" type="xs:short" />
+                          <xs:element name="Ceyrek" type="xs:unsignedByte" />
+                          <xs:element name="Ay" type="xs:unsignedByte" />
+                          <xs:element name="AyAdi">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="10" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="Gun" type="xs:unsignedByte" />
+                          <xs:element name="HaftaninGunu" type="xs:unsignedByte" />
+                          <xs:element name="HaftaSonuMu" type="xs:boolean" />
+                          <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="30" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="TarihAd" type="xs:string" minOccurs="0" />
+                          <xs:element name="YilAd" type="xs:string" minOccurs="0" />
+                          <xs:element name="CeyrekAd" type="xs:string" minOccurs="0" />
+                          <xs:element name="AyAd" type="xs:string" minOccurs="0" />
+                          <xs:element name="GunAd" type="xs:string" minOccurs="0" />
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                    <xs:element name="DimHasta" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(HastaKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.DimHasta">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="HastaKey" msdata:ReadOnly="true" msdata:AutoIncrement="true" type="xs:int" />
+                          <xs:element name="HastaId" type="xs:int" />
+                          <xs:element name="YasGrubu">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="10" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="Cinsiyet">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="1" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="OnayModu">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="15" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="GuncellemeZamani" type="xs:dateTime" />
+                          <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="30" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                    <xs:element name="DimIlac" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(IlacKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.DimIlac">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="IlacKey" msdata:ReadOnly="true" msdata:AutoIncrement="true" type="xs:int" />
+                          <xs:element name="IlacId" type="xs:int" />
+                          <xs:element name="IlacAd">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="160" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="EtkenMadde">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="120" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="Form">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="20" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="ReceteTuru">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="10" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="30" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                    <xs:element name="DimBolge" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(BolgeKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.DimBolge">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="BolgeKey" msdata:ReadOnly="true" msdata:AutoIncrement="true" type="xs:int" />
+                          <xs:element name="Il">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="40" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="Ilce">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="60" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="30" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                    <xs:element name="DimVital" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(VitalKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.DimVital">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="VitalKey" msdata:ReadOnly="true" msdata:AutoIncrement="true" type="xs:int" />
+                          <xs:element name="VitalTurId" type="xs:unsignedByte" />
+                          <xs:element name="Kod">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="20" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="Ad">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="60" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="Birim">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="20" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="KritikAlt" type="xs:decimal" />
+                          <xs:element name="KritikUst" type="xs:decimal" />
+                          <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="30" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                    <xs:element name="FactDozUyum" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(TarihKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.FactDozUyum">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="TarihKey" type="xs:int" />
+                          <xs:element name="HastaKey" type="xs:int" />
+                          <xs:element name="IlacKey" type="xs:int" />
+                          <xs:element name="PlanlananDoz" type="xs:int" />
+                          <xs:element name="ZamanindaAlinan" type="xs:int" />
+                          <xs:element name="GecAlinan" type="xs:int" />
+                          <xs:element name="Kacirilan" type="xs:int" />
+                          <xs:element name="ToplamGecikmeDk" type="xs:int" />
+                          <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="30" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                    <xs:element name="FactIlacTalep" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(TarihKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.FactIlacTalep">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="TarihKey" type="xs:int" />
+                          <xs:element name="IlacKey" type="xs:int" />
+                          <xs:element name="BolgeKey" type="xs:int" />
+                          <xs:element name="TalepSayisi" type="xs:int" />
+                          <xs:element name="KarsilanmayanSayisi" type="xs:int" />
+                          <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="30" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                    <xs:element name="FactVitalOlcum" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(TarihKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.FactVitalOlcum">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="TarihKey" type="xs:int" />
+                          <xs:element name="HastaKey" type="xs:int" />
+                          <xs:element name="VitalKod">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="20" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                          <xs:element name="OlcumSayisi" type="xs:int" />
+                          <xs:element name="KritikSayisi" type="xs:int" />
+                          <xs:element name="OrtalamaDeger" type="xs:decimal" />
+                          <xs:element name="VitalKey" type="xs:int" minOccurs="0" />
+                          <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                            <xs:simpleType>
+                              <xs:restriction base="xs:string">
+                                <xs:maxLength value="30" />
+                              </xs:restriction>
+                            </xs:simpleType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:choice>
+                </xs:complexType>
+                <xs:unique name="Constraint1" msdata:PrimaryKey="true">
+                  <xs:selector xpath=".//DimTarih" />
+                  <xs:field xpath="TarihKey" />
+                </xs:unique>
+                <xs:unique name="DimHasta_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+                  <xs:selector xpath=".//DimHasta" />
+                  <xs:field xpath="HastaKey" />
+                </xs:unique>
+                <xs:unique name="DimIlac_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+                  <xs:selector xpath=".//DimIlac" />
+                  <xs:field xpath="IlacKey" />
+                </xs:unique>
+                <xs:unique name="DimBolge_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+                  <xs:selector xpath=".//DimBolge" />
+                  <xs:field xpath="BolgeKey" />
+                </xs:unique>
+                <xs:unique name="DimVital_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+                  <xs:selector xpath=".//DimVital" />
+                  <xs:field xpath="VitalKey" />
+                </xs:unique>
+                <xs:unique name="FactDozUyum_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+                  <xs:selector xpath=".//FactDozUyum" />
+                  <xs:field xpath="TarihKey" />
+                  <xs:field xpath="HastaKey" />
+                  <xs:field xpath="IlacKey" />
+                </xs:unique>
+                <xs:unique name="FactIlacTalep_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+                  <xs:selector xpath=".//FactIlacTalep" />
+                  <xs:field xpath="TarihKey" />
+                  <xs:field xpath="IlacKey" />
+                  <xs:field xpath="BolgeKey" />
+                </xs:unique>
+                <xs:unique name="FactVitalOlcum_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+                  <xs:selector xpath=".//FactVitalOlcum" />
+                  <xs:field xpath="TarihKey" />
+                  <xs:field xpath="HastaKey" />
+                  <xs:field xpath="VitalKod" />
+                </xs:unique>
+              </xs:element>
+            </xs:schema>
+            <EIlacDSV xmlns="" />
+          </Schema>
+        </DataSourceView>
+      </DataSourceViews>
+    </Database>
+  </ObjectDefinition>
+</Create>

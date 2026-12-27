@@ -1,6 +1,6 @@
 # İlaç Tanıma Servisi - Kamera / Barkod / Karekod + AI Prospektüs Özeti
 
-Sahip: (atanmadı). Protokol: HTTP/JSON. Gateway yolu: `/api/ilac-tanima/**` (zaman aşımı 30 sn). Kontrat: [`docs/kontratlar/gateway-openapi.yaml`](../../docs/kontratlar/gateway-openapi.yaml) (IlacTanima etiketi). SQL: `database/16_yakin_asi_ilac_tanima.sql` bölüm C.
+Sahip: (atanmadı). Protokol: HTTP/JSON. Gateway yolu: `/api/ilac-tanima/**` (zaman aşımı 90 sn; ilk KT alımı buna dahildir). Kontrat: [`docs/kontratlar/gateway-openapi.yaml`](../../docs/kontratlar/gateway-openapi.yaml) (IlacTanima etiketi). SQL: `database/16_yakin_asi_ilac_tanima.sql` bölüm C.
 
 ## Akış
 
@@ -13,7 +13,9 @@ Sahip: (atanmadı). Protokol: HTTP/JSON. Gateway yolu: `/api/ilac-tanima/**` (za
 
 ## AI prospektüs özeti - güvenlik kuralları
 
-- Kaynak önceliği: `dbo.ProspektusBelge` (ADMIN'in TİTCK KÜB/KT sisteminden yüklediği **resmi Kullanma Talimatı / KÜB metni**) > `dbo.Prospektus` (kayıtlı özet alanları). İkisi de yoksa `PROSPEKTUS_YOK` (özet uydurulmaz).
+- Kaynak önceliği: `dbo.ProspektusBelge` (resmi Kullanma Talimatı / KÜB metni) > `dbo.Prospektus` (kayıtlı özet alanları). Belge yoksa servis TİTCK KÜB/KT listesinden o ilacı eşler ve yalnız o KT PDF’sini alır. İkisi de yoksa OpenFDA denenir; o da yoksa `PROSPEKTUS_YOK` (özet uydurulmaz).
+- `scripts/sgk_ilac.xlsx` aktarımı `dbo.Ilac` kataloğunu doldurur. `npm run db:kubkt-indeks` PDF indirmeden KÜB/KT adres listesini yazar. İlk özet isteği eşleşen KT metnini `dbo.ProspektusBelge` içine kaydeder. ADMIN yüklemesi yedek yoldur.
+- İlk kez üretilen özet `dbo.ProspektusOzet` içine ve, resmi satır yoksa, `dbo.Prospektus` listesine `IlacId` ile yazılır. Aynı ilaç yeniden sorulunca bu kayıt kullanılır; OpenFDA ve model tekrar çağrılmaz. Resmi TİTCK satırının üzerine yazılmaz.
 - Model yalnız bu metni özetler; metinde olmayan bilgi, doz önerisi veya yorum eklemesi yasaktır. Çıktı JSON olarak ayrıştırılır, alanlar tür/uzunluk denetiminden geçer; **sesli metin modelden değil**, doğrulanmış alanlardan sabit kalıpla üretilir ve her zaman "tıbbi tavsiye değildir; dozu doktorunuz belirler" uyarısıyla biter.
 - Özet, kaynak metnin SHA-256'sı + model ile önbelleğe alınır (`dbo.ProspektusOzet`); belge değişince yeniden üretilir. `?yenile=true` yalnız ADMIN.
 - AI kapalıysa (`GEMINI_API_KEY` ve `ANTHROPIC_API_KEY` boş) veya hata/zaman aşımı olursa: barkod/karekod tanıma çalışmaya devam eder, fotoğraftan tanıma `AI_KAPALI` (503) döner, özet kayıtlı prospektüs alanlarından verilir (`uretim.yontem = KURAL`).
@@ -39,7 +41,7 @@ Sahip: (atanmadı). Protokol: HTTP/JSON. Gateway yolu: `/api/ilac-tanima/**` (za
 | `GEMINI_API_KEY` | (boş) | Ücretsiz AI Studio anahtarı. Doluysa Gemini kullanılır. Repoya yazmayın, yalnız `.env` |
 | `ANTHROPIC_API_KEY` | (boş) | Gemini yoksa Claude yedek. Repoya yazmayın, yalnız `.env` |
 | `ILAC_TANIMA_AI_MODEL` | `gemini-3.5-flash-lite` | Gemini için hızlı Flash modeli. Claude kullanılıyorsa görsel destekli bir Claude modeli |
-| `ILAC_TANIMA_AI_ZAMAN_ASIMI_MS` | 25000 | Gateway zaman aşımı (30000) bundan büyük olmalı |
+| `ILAC_TANIMA_AI_ZAMAN_ASIMI_MS` | 25000 | Gateway zaman aşımı (90000) bundan büyük olmalı |
 
 ## Çalıştırma ve test
 

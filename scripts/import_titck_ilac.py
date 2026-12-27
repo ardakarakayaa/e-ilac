@@ -390,30 +390,31 @@ def _satir_isle(satir, harita, varsayilan_aktif, kisa, no, rapor) -> dict | None
 # ---------------------------------------------------------------------------
 # .gitignore kontrolü
 # ---------------------------------------------------------------------------
+KATALOG_XLSX = (KOK / "scripts" / "sgk_ilac.xlsx").resolve()
+
+
 def gitignore_kontrol(dosya: Path) -> None:
-    """Excel dosyası repo içindeyse git tarafından yok sayıldığından emin olur; değilse kural ekler."""
+    """Teslim kataloğu (scripts/sgk_ilac.xlsx) repoda kalır. Diğer repo içi xlsx dosyaları yok sayılır."""
     try:
         goreli = dosya.resolve().relative_to(KOK).as_posix()
     except ValueError:
         return  # repo dışında, kontrol gerekmez
 
+    if dosya.resolve() == KATALOG_XLSX:
+        return
+
     gitignore = KOK / ".gitignore"
     try:
-        takipli = subprocess.run(["git", "-C", str(KOK), "ls-files", "--error-unmatch", goreli],
-                                 capture_output=True, text=True).returncode == 0
         yok_sayildi = subprocess.run(["git", "-C", str(KOK), "check-ignore", "-q", goreli],
                                      capture_output=True, text=True).returncode == 0
     except FileNotFoundError:  # git yok: .gitignore dosyasını metin olarak tara
-        takipli = False
         icerik = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
         satirlar = {s.strip() for s in icerik.splitlines()}
         yok_sayildi = bool(satirlar & {GITIGNORE_KURALI, goreli, "/" + goreli, dosya.name})
 
-    if takipli:
-        print(f"UYARI: {goreli} git'te takipli. Repodan çıkarmak için: git rm --cached \"{goreli}\"")
     if not yok_sayildi:
         icerik = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
-        ek = ("" if icerik.endswith("\n") or not icerik else "\n") + f"\n# Büyük veri dosyaları (TİTCK ilaç listesi vb.)\n{GITIGNORE_KURALI}\n"
+        ek = ("" if icerik.endswith("\n") or not icerik else "\n") + f"\n# Büyük Excel dosyaları; TİTCK ilaç listesi teslim için repoda durur\n{GITIGNORE_KURALI}\n!scripts/sgk_ilac.xlsx\n"
         gitignore.write_text(icerik + ek, encoding="utf-8")
         print(f".gitignore'a '{GITIGNORE_KURALI}' kuralı eklendi ({goreli} repoya girmeyecek).")
 

@@ -1,0 +1,474 @@
+<Create xmlns="http://schemas.microsoft.com/analysisservices/2003/engine">
+  <ParentObject>
+    <DatabaseID>EIlacOLAP</DatabaseID>
+  </ParentObject>
+  <ObjectDefinition>
+    <Cube xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ddl2="http://schemas.microsoft.com/analysisservices/2003/engine/2" xmlns:ddl2_2="http://schemas.microsoft.com/analysisservices/2003/engine/2/2" xmlns:ddl100_100="http://schemas.microsoft.com/analysisservices/2008/engine/100/100" xmlns:ddl200="http://schemas.microsoft.com/analysisservices/2010/engine/200" xmlns:ddl200_200="http://schemas.microsoft.com/analysisservices/2010/engine/200/200" xmlns:ddl300="http://schemas.microsoft.com/analysisservices/2011/engine/300" xmlns:ddl300_300="http://schemas.microsoft.com/analysisservices/2011/engine/300/300" xmlns:ddl400="http://schemas.microsoft.com/analysisservices/2012/engine/400" xmlns:ddl400_400="http://schemas.microsoft.com/analysisservices/2012/engine/400/400" xmlns:ddl500="http://schemas.microsoft.com/analysisservices/2013/engine/500" xmlns:ddl500_500="http://schemas.microsoft.com/analysisservices/2013/engine/500/500">
+      <ID>EIlac</ID>
+      <Name>EIlac</Name>
+      <Dimensions>
+        <Dimension>
+          <ID>DimTarih</ID>
+          <Name>DimTarih</Name>
+          <DimensionID>DimTarih</DimensionID>
+          <Attributes>
+            <Attribute>
+              <AttributeID>TarihKey</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Tarih</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Yil</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Ceyrek</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Ay</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>AyAdi</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Gun</AttributeID>
+            </Attribute>
+          </Attributes>
+        </Dimension>
+        <Dimension>
+          <ID>DimHasta</ID>
+          <Name>DimHasta</Name>
+          <DimensionID>DimHasta</DimensionID>
+          <Attributes>
+            <Attribute>
+              <AttributeID>HastaKey</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>YasGrubu</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Cinsiyet</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>OnayModu</AttributeID>
+            </Attribute>
+          </Attributes>
+        </Dimension>
+        <Dimension>
+          <ID>DimIlac</ID>
+          <Name>DimIlac</Name>
+          <DimensionID>DimIlac</DimensionID>
+          <Attributes>
+            <Attribute>
+              <AttributeID>IlacKey</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>IlacAd</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>EtkenMadde</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Form</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>ReceteTuru</AttributeID>
+            </Attribute>
+          </Attributes>
+        </Dimension>
+        <Dimension>
+          <ID>DimBolge</ID>
+          <Name>DimBolge</Name>
+          <DimensionID>DimBolge</DimensionID>
+          <Attributes>
+            <Attribute>
+              <AttributeID>BolgeKey</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Il</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Ilce</AttributeID>
+            </Attribute>
+          </Attributes>
+        </Dimension>
+        <Dimension>
+          <ID>DimVital</ID>
+          <Name>DimVital</Name>
+          <DimensionID>DimVital</DimensionID>
+          <Attributes>
+            <Attribute>
+              <AttributeID>VitalKey</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Kod</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Ad</AttributeID>
+            </Attribute>
+            <Attribute>
+              <AttributeID>Birim</AttributeID>
+            </Attribute>
+          </Attributes>
+        </Dimension>
+      </Dimensions>
+      <MeasureGroups>
+        <MeasureGroup>
+          <ID>DozUyum</ID>
+          <Name>DozUyum</Name>
+          <Measures>
+            <Measure>
+              <ID>PlanlananDoz</ID>
+              <Name>PlanlananDoz</Name>
+              <Source>
+                <DataType>Integer</DataType>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>FactDozUyum</TableID>
+                  <ColumnID>PlanlananDoz</ColumnID>
+                </Source>
+              </Source>
+            </Measure>
+            <Measure>
+              <ID>ZamanindaAlinan</ID>
+              <Name>ZamanindaAlinan</Name>
+              <Source>
+                <DataType>Integer</DataType>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>FactDozUyum</TableID>
+                  <ColumnID>ZamanindaAlinan</ColumnID>
+                </Source>
+              </Source>
+            </Measure>
+            <Measure>
+              <ID>GecAlinan</ID>
+              <Name>GecAlinan</Name>
+              <Source>
+                <DataType>Integer</DataType>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>FactDozUyum</TableID>
+                  <ColumnID>GecAlinan</ColumnID>
+                </Source>
+              </Source>
+            </Measure>
+            <Measure>
+              <ID>Kacirilan</ID>
+              <Name>Kacirilan</Name>
+              <Source>
+                <DataType>Integer</DataType>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>FactDozUyum</TableID>
+                  <ColumnID>Kacirilan</ColumnID>
+                </Source>
+              </Source>
+            </Measure>
+            <Measure>
+              <ID>ToplamGecikmeDk</ID>
+              <Name>ToplamGecikmeDk</Name>
+              <Source>
+                <DataType>Integer</DataType>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>FactDozUyum</TableID>
+                  <ColumnID>ToplamGecikmeDk</ColumnID>
+                </Source>
+              </Source>
+            </Measure>
+          </Measures>
+          <StorageMode>Molap</StorageMode>
+          <ProcessingMode>Regular</ProcessingMode>
+          <Dimensions>
+            <Dimension xsi:type="RegularMeasureGroupDimension">
+              <CubeDimensionID>DimTarih</CubeDimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>TarihKey</AttributeID>
+                  <KeyColumns>
+                    <KeyColumn>
+                      <DataType>Integer</DataType>
+                      <Source xsi:type="ColumnBinding">
+                        <TableID>FactDozUyum</TableID>
+                        <ColumnID>TarihKey</ColumnID>
+                      </Source>
+                    </KeyColumn>
+                  </KeyColumns>
+                  <Type>Granularity</Type>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+            <Dimension xsi:type="RegularMeasureGroupDimension">
+              <CubeDimensionID>DimHasta</CubeDimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>HastaKey</AttributeID>
+                  <KeyColumns>
+                    <KeyColumn>
+                      <DataType>Integer</DataType>
+                      <Source xsi:type="ColumnBinding">
+                        <TableID>FactDozUyum</TableID>
+                        <ColumnID>HastaKey</ColumnID>
+                      </Source>
+                    </KeyColumn>
+                  </KeyColumns>
+                  <Type>Granularity</Type>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+            <Dimension xsi:type="RegularMeasureGroupDimension">
+              <CubeDimensionID>DimIlac</CubeDimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>IlacKey</AttributeID>
+                  <KeyColumns>
+                    <KeyColumn>
+                      <DataType>Integer</DataType>
+                      <Source xsi:type="ColumnBinding">
+                        <TableID>FactDozUyum</TableID>
+                        <ColumnID>IlacKey</ColumnID>
+                      </Source>
+                    </KeyColumn>
+                  </KeyColumns>
+                  <Type>Granularity</Type>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+          </Dimensions>
+          <Partitions>
+            <Partition>
+              <ID>DozUyum</ID>
+              <Name>DozUyum</Name>
+              <Source xsi:type="DsvTableBinding">
+                <DataSourceViewID>EIlacDSV</DataSourceViewID>
+                <TableID>FactDozUyum</TableID>
+              </Source>
+              <StorageMode>Molap</StorageMode>
+              <ProcessingMode>Regular</ProcessingMode>
+            </Partition>
+          </Partitions>
+        </MeasureGroup>
+        <MeasureGroup>
+          <ID>IlacTalep</ID>
+          <Name>IlacTalep</Name>
+          <Measures>
+            <Measure>
+              <ID>TalepSayisi</ID>
+              <Name>TalepSayisi</Name>
+              <Source>
+                <DataType>Integer</DataType>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>FactIlacTalep</TableID>
+                  <ColumnID>TalepSayisi</ColumnID>
+                </Source>
+              </Source>
+            </Measure>
+            <Measure>
+              <ID>KarsilanmayanSayisi</ID>
+              <Name>KarsilanmayanSayisi</Name>
+              <Source>
+                <DataType>Integer</DataType>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>FactIlacTalep</TableID>
+                  <ColumnID>KarsilanmayanSayisi</ColumnID>
+                </Source>
+              </Source>
+            </Measure>
+          </Measures>
+          <StorageMode>Molap</StorageMode>
+          <ProcessingMode>Regular</ProcessingMode>
+          <Dimensions>
+            <Dimension xsi:type="RegularMeasureGroupDimension">
+              <CubeDimensionID>DimTarih</CubeDimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>TarihKey</AttributeID>
+                  <KeyColumns>
+                    <KeyColumn>
+                      <DataType>Integer</DataType>
+                      <Source xsi:type="ColumnBinding">
+                        <TableID>FactIlacTalep</TableID>
+                        <ColumnID>TarihKey</ColumnID>
+                      </Source>
+                    </KeyColumn>
+                  </KeyColumns>
+                  <Type>Granularity</Type>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+            <Dimension xsi:type="RegularMeasureGroupDimension">
+              <CubeDimensionID>DimIlac</CubeDimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>IlacKey</AttributeID>
+                  <KeyColumns>
+                    <KeyColumn>
+                      <DataType>Integer</DataType>
+                      <Source xsi:type="ColumnBinding">
+                        <TableID>FactIlacTalep</TableID>
+                        <ColumnID>IlacKey</ColumnID>
+                      </Source>
+                    </KeyColumn>
+                  </KeyColumns>
+                  <Type>Granularity</Type>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+            <Dimension xsi:type="RegularMeasureGroupDimension">
+              <CubeDimensionID>DimBolge</CubeDimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>BolgeKey</AttributeID>
+                  <KeyColumns>
+                    <KeyColumn>
+                      <DataType>Integer</DataType>
+                      <Source xsi:type="ColumnBinding">
+                        <TableID>FactIlacTalep</TableID>
+                        <ColumnID>BolgeKey</ColumnID>
+                      </Source>
+                    </KeyColumn>
+                  </KeyColumns>
+                  <Type>Granularity</Type>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+          </Dimensions>
+          <Partitions>
+            <Partition>
+              <ID>IlacTalep</ID>
+              <Name>IlacTalep</Name>
+              <Source xsi:type="DsvTableBinding">
+                <DataSourceViewID>EIlacDSV</DataSourceViewID>
+                <TableID>FactIlacTalep</TableID>
+              </Source>
+              <StorageMode>Molap</StorageMode>
+              <ProcessingMode>Regular</ProcessingMode>
+            </Partition>
+          </Partitions>
+        </MeasureGroup>
+        <MeasureGroup>
+          <ID>VitalOlcum</ID>
+          <Name>VitalOlcum</Name>
+          <Measures>
+            <Measure>
+              <ID>OlcumSayisi</ID>
+              <Name>OlcumSayisi</Name>
+              <Source>
+                <DataType>Integer</DataType>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>FactVitalOlcum</TableID>
+                  <ColumnID>OlcumSayisi</ColumnID>
+                </Source>
+              </Source>
+            </Measure>
+            <Measure>
+              <ID>KritikSayisi</ID>
+              <Name>KritikSayisi</Name>
+              <Source>
+                <DataType>Integer</DataType>
+                <Source xsi:type="ColumnBinding">
+                  <TableID>FactVitalOlcum</TableID>
+                  <ColumnID>KritikSayisi</ColumnID>
+                </Source>
+              </Source>
+            </Measure>
+          </Measures>
+          <StorageMode>Molap</StorageMode>
+          <ProcessingMode>Regular</ProcessingMode>
+          <Dimensions>
+            <Dimension xsi:type="RegularMeasureGroupDimension">
+              <CubeDimensionID>DimTarih</CubeDimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>TarihKey</AttributeID>
+                  <KeyColumns>
+                    <KeyColumn>
+                      <DataType>Integer</DataType>
+                      <Source xsi:type="ColumnBinding">
+                        <TableID>FactVitalOlcum</TableID>
+                        <ColumnID>TarihKey</ColumnID>
+                      </Source>
+                    </KeyColumn>
+                  </KeyColumns>
+                  <Type>Granularity</Type>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+            <Dimension xsi:type="RegularMeasureGroupDimension">
+              <CubeDimensionID>DimHasta</CubeDimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>HastaKey</AttributeID>
+                  <KeyColumns>
+                    <KeyColumn>
+                      <DataType>Integer</DataType>
+                      <Source xsi:type="ColumnBinding">
+                        <TableID>FactVitalOlcum</TableID>
+                        <ColumnID>HastaKey</ColumnID>
+                      </Source>
+                    </KeyColumn>
+                  </KeyColumns>
+                  <Type>Granularity</Type>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+            <Dimension xsi:type="RegularMeasureGroupDimension">
+              <CubeDimensionID>DimVital</CubeDimensionID>
+              <Attributes>
+                <Attribute>
+                  <AttributeID>VitalKey</AttributeID>
+                  <KeyColumns>
+                    <KeyColumn>
+                      <DataType>Integer</DataType>
+                      <Source xsi:type="ColumnBinding">
+                        <TableID>FactVitalOlcum</TableID>
+                        <ColumnID>VitalKey</ColumnID>
+                      </Source>
+                    </KeyColumn>
+                  </KeyColumns>
+                  <Type>Granularity</Type>
+                </Attribute>
+              </Attributes>
+            </Dimension>
+          </Dimensions>
+          <Partitions>
+            <Partition>
+              <ID>VitalOlcum</ID>
+              <Name>VitalOlcum</Name>
+              <Source xsi:type="DsvTableBinding">
+                <DataSourceViewID>EIlacDSV</DataSourceViewID>
+                <TableID>FactVitalOlcum</TableID>
+              </Source>
+              <StorageMode>Molap</StorageMode>
+              <ProcessingMode>Regular</ProcessingMode>
+            </Partition>
+          </Partitions>
+        </MeasureGroup>
+      </MeasureGroups>
+      <Source>
+        <DataSourceViewID>EIlacDSV</DataSourceViewID>
+      </Source>
+      <MdxScripts>
+        <MdxScript>
+          <ID>MdxScript</ID>
+          <Name>MdxScript</Name>
+          <Commands>
+            <Command>
+              <Text>
+CALCULATE;
+CREATE MEMBER CURRENTCUBE.[Measures].[UyumOrani] AS
+ IIF([Measures].[PlanlananDoz] = 0, NULL, [Measures].[ZamanindaAlinan] / [Measures].[PlanlananDoz]),
+ FORMAT_STRING = 'Percent', VISIBLE = 1, ASSOCIATED_MEASURE_GROUP = 'DozUyum';
+CREATE MEMBER CURRENTCUBE.[Measures].[GecikmeOrtalamasi] AS
+ IIF([Measures].[PlanlananDoz] = 0, NULL, [Measures].[ToplamGecikmeDk] / [Measures].[PlanlananDoz]),
+ FORMAT_STRING = '#,##0.00', VISIBLE = 1, ASSOCIATED_MEASURE_GROUP = 'DozUyum';
+CREATE MEMBER CURRENTCUBE.[Measures].[KritikOlcumOrani] AS
+ IIF([Measures].[OlcumSayisi] = 0, NULL, [Measures].[KritikSayisi] / [Measures].[OlcumSayisi]),
+ FORMAT_STRING = 'Percent', VISIBLE = 1, ASSOCIATED_MEASURE_GROUP = 'VitalOlcum';
+CREATE MEMBER CURRENTCUBE.[Measures].[KarsilanmamaOrani] AS
+ IIF([Measures].[TalepSayisi] = 0, NULL, [Measures].[KarsilanmayanSayisi] / [Measures].[TalepSayisi]),
+ FORMAT_STRING = 'Percent', VISIBLE = 1, ASSOCIATED_MEASURE_GROUP = 'IlacTalep';
+</Text>
+            </Command>
+          </Commands>
+        </MdxScript>
+      </MdxScripts>
+    </Cube>
+  </ObjectDefinition>
+</Create>

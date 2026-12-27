@@ -38,12 +38,12 @@ describe('İlaç tanıma servisi (AI açık)', () => {
     assert.match(r.govde, /speechSynthesis/)
   })
 
-  test('barkod: katalogdan ilaç + özet yolu; kontrol hanesi tutmayan barkod bilgi uyarısı alır', async () => {
+  test('barkod: katalogdan ilaç + özet yolu; katalog eşleşince kontrol hanesi uyarısı verilmez', async () => {
     const r = await s.iste('GET', '/barkod/8699514010103', { kullanici: AYSE })
     assert.equal(r.durum, 200)
     assert.equal(r.govde.ilac.ad, 'Parol 500 mg')
     assert.equal(r.govde.ozetYolu, '/api/ilac-tanima/ilac/4/ozet')
-    assert.deepEqual(r.govde.uyarilar.map((u) => u.kod), ['KONTROL_HANESI'])
+    assert.deepEqual(r.govde.uyarilar.map((u) => u.kod), [])
     assert.deepEqual(depo.loglar.at(-1), { kullaniciId: 2, yontem: 'BARKOD', okunan: '8699514010103', ilacId: 4, basarili: true, korelasyonId: depo.loglar.at(-1).korelasyonId })
   })
 
@@ -169,8 +169,40 @@ describe('İlaç tanıma servisi (AI açık)', () => {
       assert.equal(r.durum, 200)
       assert.equal(r.govde.kaynak.tur, 'OPENFDA')
       assert.equal(r.govde.ozet.neIcinKullanilir, 'Ağrıyı ve ateşi azaltmak için kullanılır.')
+      const ikinci = await fdaS.iste('GET', '/ilac/2/ozet', { kullanici: AYSE })
+      assert.equal(ikinci.durum, 200)
+      assert.equal(ikinci.govde.uretim.onbellek, true)
+      assert.equal(ikinci.govde.kaynak.tur, 'PROSPEKTUS_OZETI')
+      assert.equal(ikinci.govde.ozet.neIcinKullanilir, 'Ağrıyı ve ateşi azaltmak için kullanılır.')
     } finally {
       await fdaS.kapat()
+    }
+  })
+
+  test('ozet: belge yoksa TİTCK KT metni bir kez alınır ve sonraki çağrı önbellekten gelir', async () => {
+    const kt = 'KULLANMA TALİMATI. Glukofen 1000 mg film kaplı tablet. Ağızdan alınır. ' + 'Bu ilacı kullanmadan önce bu talimatı dikkatlice okuyunuz. '.repeat(3).trim()
+    let cekim = 0
+    const depoKt = sahteDepoOlustur()
+    const ktS = await baslat(sunucuOlustur, depoKt, {
+      ai,
+      bugun: () => '2026-12-21',
+      kubkt: async () => {
+        cekim += 1
+        return { belgeTuru: 'KT', kaynakUrl: 'https://titck.gov.tr/storage/Archive/2020/kubKtAttachments/ornek.pdf', belgeTarihi: '2020-02-11', metin: kt }
+      },
+    })
+    try {
+      const r = await ktS.iste('GET', '/ilac/2/ozet', { kullanici: AYSE })
+      assert.equal(r.durum, 200)
+      assert.equal(r.govde.kaynak.tur, 'KT')
+      assert.equal(r.govde.kaynak.url, 'https://titck.gov.tr/storage/Archive/2020/kubKtAttachments/ornek.pdf')
+      assert.equal(ai.cagrilar.at(-1).kaynakMetin, kt)
+      assert.equal(cekim, 1)
+      const ikinci = await ktS.iste('GET', '/ilac/2/ozet', { kullanici: AYSE })
+      assert.equal(ikinci.govde.uretim.onbellek, true)
+      assert.equal(cekim, 1)
+    } finally {
+      await ktS.kapat()
     }
   })
 

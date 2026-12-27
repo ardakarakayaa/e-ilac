@@ -1,63 +1,71 @@
 <?xml version="1.0"?>
 <DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts"
   DTS:refId="Package"
-  DTS:CreationDate="12/26/2026 6:59:33 PM"
+  DTS:CreationDate="12/27/2026 2:09:38 PM"
   DTS:CreationName="Microsoft.Package"
   DTS:CreatorComputerName="DESKTOP-GFL23CG"
   DTS:CreatorName="e-ilac"
-  DTS:DTSID="{939A40E8-3028-4357-A8F6-C3C1E2818727}"
+  DTS:DTSID="{3BAD9252-9AC1-4CD6-BAF2-2B8308B778AD}"
   DTS:ExecutableType="Microsoft.Package"
   DTS:LastModifiedProductVersion="16.0.1000.6"
   DTS:LocaleID="1055"
   DTS:ObjectName="05_Master_Sequence"
-  DTS:VersionGUID="{25F2007F-8741-4859-99B1-C2F9FA85B759}">
+  DTS:VersionGUID="{B4BAB808-B069-4028-A805-4DCA3A3D387B}">
   <DTS:Property
     DTS:Name="PackageFormatVersion">8</DTS:Property>
   <DTS:ConnectionManagers>
     <DTS:ConnectionManager
       DTS:refId="Package.ConnectionManagers[Dosya_01_ExecuteSQL_DimTarih]"
       DTS:CreationName="FILE"
-      DTS:DTSID="{AB230BC7-3783-454B-B0D1-F5292C6A5B19}"
+      DTS:DTSID="{251BCBB7-4546-4735-8FC7-BED695F3201E}"
       DTS:ObjectName="Dosya_01_ExecuteSQL_DimTarih">
+      <DTS:PropertyExpression
+        DTS:Name="ConnectionString">@[User::PaketKlasor] + "\\" + "01_ExecuteSQL_DimTarih.dtsx"</DTS:PropertyExpression>
       <DTS:ObjectData>
         <DTS:ConnectionManager
-          DTS:ConnectionString="C:\Users\Arda\source\e-ilac\ssis\01_ExecuteSQL_DimTarih.dtsx" />
+          DTS:ConnectionString=".\01_ExecuteSQL_DimTarih.dtsx" />
       </DTS:ObjectData>
     </DTS:ConnectionManager>
     <DTS:ConnectionManager
       DTS:refId="Package.ConnectionManagers[Dosya_02_DataFlow_DimIlac]"
       DTS:CreationName="FILE"
-      DTS:DTSID="{D958BAF6-4CD8-4498-9F9F-B0A2AEC69256}"
+      DTS:DTSID="{829A9FFB-B29A-473F-BD29-5E8380294B33}"
       DTS:ObjectName="Dosya_02_DataFlow_DimIlac">
+      <DTS:PropertyExpression
+        DTS:Name="ConnectionString">@[User::PaketKlasor] + "\\" + "02_DataFlow_DimIlac.dtsx"</DTS:PropertyExpression>
       <DTS:ObjectData>
         <DTS:ConnectionManager
-          DTS:ConnectionString="C:\Users\Arda\source\e-ilac\ssis\02_DataFlow_DimIlac.dtsx" />
+          DTS:ConnectionString=".\02_DataFlow_DimIlac.dtsx" />
       </DTS:ObjectData>
     </DTS:ConnectionManager>
     <DTS:ConnectionManager
       DTS:refId="Package.ConnectionManagers[Dosya_03_Sequence_FactTalep]"
       DTS:CreationName="FILE"
-      DTS:DTSID="{58ABE439-0559-48B3-9003-C13164DA5A72}"
+      DTS:DTSID="{0C4D85B6-C19C-4F01-A0C3-E20413003354}"
       DTS:ObjectName="Dosya_03_Sequence_FactTalep">
+      <DTS:PropertyExpression
+        DTS:Name="ConnectionString">@[User::PaketKlasor] + "\\" + "03_Sequence_FactTalep.dtsx"</DTS:PropertyExpression>
       <DTS:ObjectData>
         <DTS:ConnectionManager
-          DTS:ConnectionString="C:\Users\Arda\source\e-ilac\ssis\03_Sequence_FactTalep.dtsx" />
+          DTS:ConnectionString=".\03_Sequence_FactTalep.dtsx" />
       </DTS:ObjectData>
     </DTS:ConnectionManager>
     <DTS:ConnectionManager
-      DTS:refId="Package.ConnectionManagers[Dosya_04_DataFlow_FactDoz]"
+      DTS:refId="Package.ConnectionManagers[Dosya_04_ForeachLoop_CsvDoz]"
       DTS:CreationName="FILE"
-      DTS:DTSID="{76897D9B-B77E-4734-9702-7B735B202031}"
-      DTS:ObjectName="Dosya_04_DataFlow_FactDoz">
+      DTS:DTSID="{C44D3952-AFEB-49AC-9832-F96A32BFCBDD}"
+      DTS:ObjectName="Dosya_04_ForeachLoop_CsvDoz">
+      <DTS:PropertyExpression
+        DTS:Name="ConnectionString">@[User::PaketKlasor] + "\\" + "04_ForeachLoop_CsvDoz.dtsx"</DTS:PropertyExpression>
       <DTS:ObjectData>
         <DTS:ConnectionManager
-          DTS:ConnectionString="C:\Users\Arda\source\e-ilac\ssis\04_DataFlow_FactDoz.dtsx" />
+          DTS:ConnectionString=".\04_ForeachLoop_CsvDoz.dtsx" />
       </DTS:ObjectData>
     </DTS:ConnectionManager>
     <DTS:ConnectionManager
       DTS:refId="Package.ConnectionManagers[EIlacDB]"
       DTS:CreationName="OLEDB"
-      DTS:DTSID="{F611798B-D591-40BC-8F1E-D09B6A86C611}"
+      DTS:DTSID="{8C3440CB-4EFD-41DC-B080-01B2D4230BDD}"
       DTS:ObjectName="EIlacDB">
       <DTS:ObjectData>
         <DTS:ConnectionManager
@@ -67,12 +75,22 @@
       </DTS:ObjectData>
     </DTS:ConnectionManager>
   </DTS:ConnectionManagers>
-  <DTS:Variables />
+  <DTS:Variables>
+    <DTS:Variable
+      DTS:CreationName=""
+      DTS:DTSID="{FF134CFC-0924-4026-9942-968B0E18661A}"
+      DTS:IncludeInDebugDump="2345"
+      DTS:Namespace="User"
+      DTS:ObjectName="PaketKlasor">
+      <DTS:VariableValue
+        DTS:DataType="8">.</DTS:VariableValue>
+    </DTS:Variable>
+  </DTS:Variables>
   <DTS:Executables>
     <DTS:Executable
       DTS:refId="Package\EtlSirasi"
       DTS:CreationName="STOCK:SEQUENCE"
-      DTS:DTSID="{883288BA-A35F-4099-8ED3-AD00B2464C9B}"
+      DTS:DTSID="{D447FC52-5EA8-4773-ACD9-F0B2F55BB0BD}"
       DTS:ExecutableType="STOCK:SEQUENCE"
       DTS:LocaleID="-1"
       DTS:ObjectName="EtlSirasi">
@@ -81,7 +99,7 @@
         <DTS:Executable
           DTS:refId="Package\EtlSirasi\AmbarTamamla"
           DTS:CreationName="Microsoft.ExecuteSQLTask"
-          DTS:DTSID="{4C9B4178-A8B4-42F2-B896-16FD5E17CE74}"
+          DTS:DTSID="{E987FC51-8EAA-4310-A4A5-2F6AEF2391E3}"
           DTS:ExecutableType="Microsoft.ExecuteSQLTask"
           DTS:LocaleID="-1"
           DTS:ObjectName="AmbarTamamla"
@@ -89,14 +107,14 @@
           <DTS:Variables />
           <DTS:ObjectData>
             <SQLTask:SqlTaskData
-              SQLTask:Connection="{F611798B-D591-40BC-8F1E-D09B6A86C611}"
+              SQLTask:Connection="{8C3440CB-4EFD-41DC-B080-01B2D4230BDD}"
               SQLTask:SqlStatementSource="DECLARE @B DATE = CAST(SYSDATETIME() AS DATE); DECLARE @A DATE = DATEADD(DAY, -90, @B); EXEC dw.sp_EtlCalistir @A, @B;" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" />
           </DTS:ObjectData>
         </DTS:Executable>
         <DTS:Executable
           DTS:refId="Package\EtlSirasi\Calistir_01_ExecuteSQL_DimTarih"
           DTS:CreationName="Microsoft.ExecutePackageTask"
-          DTS:DTSID="{1FF5BE74-D07A-49EE-8384-5164F6336917}"
+          DTS:DTSID="{27FB1A0C-4F0C-4BB6-A28F-728EED43820E}"
           DTS:ExecutableType="Microsoft.ExecutePackageTask"
           DTS:LocaleID="-1"
           DTS:ObjectName="Calistir_01_ExecuteSQL_DimTarih"
@@ -105,14 +123,14 @@
           <DTS:ObjectData>
             <ExecutePackageTask>
               <ExecuteOutOfProcess>True</ExecuteOutOfProcess>
-              <Connection>{AB230BC7-3783-454B-B0D1-F5292C6A5B19}</Connection>
+              <Connection>{251BCBB7-4546-4735-8FC7-BED695F3201E}</Connection>
             </ExecutePackageTask>
           </DTS:ObjectData>
         </DTS:Executable>
         <DTS:Executable
           DTS:refId="Package\EtlSirasi\Calistir_02_DataFlow_DimIlac"
           DTS:CreationName="Microsoft.ExecutePackageTask"
-          DTS:DTSID="{304855CF-3EA5-4A42-84F7-DBDE6EA422A7}"
+          DTS:DTSID="{9FF3E905-CE93-4C09-9F5E-C130082AE67A}"
           DTS:ExecutableType="Microsoft.ExecutePackageTask"
           DTS:LocaleID="-1"
           DTS:ObjectName="Calistir_02_DataFlow_DimIlac"
@@ -121,14 +139,14 @@
           <DTS:ObjectData>
             <ExecutePackageTask>
               <ExecuteOutOfProcess>True</ExecuteOutOfProcess>
-              <Connection>{D958BAF6-4CD8-4498-9F9F-B0A2AEC69256}</Connection>
+              <Connection>{829A9FFB-B29A-473F-BD29-5E8380294B33}</Connection>
             </ExecutePackageTask>
           </DTS:ObjectData>
         </DTS:Executable>
         <DTS:Executable
           DTS:refId="Package\EtlSirasi\Calistir_03_Sequence_FactTalep"
           DTS:CreationName="Microsoft.ExecutePackageTask"
-          DTS:DTSID="{D1773DB9-165C-4E55-BC5C-1056994E01FF}"
+          DTS:DTSID="{53738831-7370-4FBE-9941-C152BA9CCE93}"
           DTS:ExecutableType="Microsoft.ExecutePackageTask"
           DTS:LocaleID="-1"
           DTS:ObjectName="Calistir_03_Sequence_FactTalep"
@@ -137,60 +155,60 @@
           <DTS:ObjectData>
             <ExecutePackageTask>
               <ExecuteOutOfProcess>True</ExecuteOutOfProcess>
-              <Connection>{58ABE439-0559-48B3-9003-C13164DA5A72}</Connection>
+              <Connection>{0C4D85B6-C19C-4F01-A0C3-E20413003354}</Connection>
             </ExecutePackageTask>
           </DTS:ObjectData>
         </DTS:Executable>
         <DTS:Executable
-          DTS:refId="Package\EtlSirasi\Calistir_04_DataFlow_FactDoz"
+          DTS:refId="Package\EtlSirasi\Calistir_04_ForeachLoop_CsvDoz"
           DTS:CreationName="Microsoft.ExecutePackageTask"
-          DTS:DTSID="{5FFF6DE7-3B37-4435-8CA1-F4FBE8B07103}"
+          DTS:DTSID="{636DD5DD-5251-4EB5-9E9E-0A3916FE35B4}"
           DTS:ExecutableType="Microsoft.ExecutePackageTask"
           DTS:LocaleID="-1"
-          DTS:ObjectName="Calistir_04_DataFlow_FactDoz"
+          DTS:ObjectName="Calistir_04_ForeachLoop_CsvDoz"
           DTS:TaskContact="Microsoft Corporation; Microsoft SQL Server; Microsoft Corporation; All Rights Reserved;http://www.microsoft.com/sql/support/default.asp;1">
           <DTS:Variables />
           <DTS:ObjectData>
             <ExecutePackageTask>
               <ExecuteOutOfProcess>True</ExecuteOutOfProcess>
-              <Connection>{76897D9B-B77E-4734-9702-7B735B202031}</Connection>
+              <Connection>{C44D3952-AFEB-49AC-9832-F96A32BFCBDD}</Connection>
             </ExecutePackageTask>
           </DTS:ObjectData>
         </DTS:Executable>
       </DTS:Executables>
       <DTS:PrecedenceConstraints>
         <DTS:PrecedenceConstraint
-          DTS:refId="Package\EtlSirasi.PrecedenceConstraints[{30565533-E853-48C1-9F1C-87F91B3FFF66\}]"
+          DTS:refId="Package\EtlSirasi.PrecedenceConstraints[{3F5521C8-CBCB-4D9A-95D3-5F51210F06F5\}]"
           DTS:CreationName=""
-          DTS:DTSID="{30565533-E853-48C1-9F1C-87F91B3FFF66}"
-          DTS:From="Package\EtlSirasi\Calistir_04_DataFlow_FactDoz"
-          DTS:LogicalAnd="True"
-          DTS:ObjectName="{30565533-E853-48C1-9F1C-87F91B3FFF66}"
-          DTS:To="Package\EtlSirasi\AmbarTamamla" />
-        <DTS:PrecedenceConstraint
-          DTS:refId="Package\EtlSirasi.PrecedenceConstraints[{D7AD9E1B-1975-48FF-8FDD-85BAAB1E96A8\}]"
-          DTS:CreationName=""
-          DTS:DTSID="{D7AD9E1B-1975-48FF-8FDD-85BAAB1E96A8}"
-          DTS:From="Package\EtlSirasi\Calistir_03_Sequence_FactTalep"
-          DTS:LogicalAnd="True"
-          DTS:ObjectName="{D7AD9E1B-1975-48FF-8FDD-85BAAB1E96A8}"
-          DTS:To="Package\EtlSirasi\Calistir_04_DataFlow_FactDoz" />
-        <DTS:PrecedenceConstraint
-          DTS:refId="Package\EtlSirasi.PrecedenceConstraints[{E88768AA-BC45-49F7-8684-8076E9307AA0\}]"
-          DTS:CreationName=""
-          DTS:DTSID="{E88768AA-BC45-49F7-8684-8076E9307AA0}"
-          DTS:From="Package\EtlSirasi\Calistir_02_DataFlow_DimIlac"
-          DTS:LogicalAnd="True"
-          DTS:ObjectName="{E88768AA-BC45-49F7-8684-8076E9307AA0}"
-          DTS:To="Package\EtlSirasi\Calistir_03_Sequence_FactTalep" />
-        <DTS:PrecedenceConstraint
-          DTS:refId="Package\EtlSirasi.PrecedenceConstraints[{EFBFF515-9B31-4C0B-BF8A-AD8AC2037850\}]"
-          DTS:CreationName=""
-          DTS:DTSID="{EFBFF515-9B31-4C0B-BF8A-AD8AC2037850}"
+          DTS:DTSID="{3F5521C8-CBCB-4D9A-95D3-5F51210F06F5}"
           DTS:From="Package\EtlSirasi\Calistir_01_ExecuteSQL_DimTarih"
           DTS:LogicalAnd="True"
-          DTS:ObjectName="{EFBFF515-9B31-4C0B-BF8A-AD8AC2037850}"
+          DTS:ObjectName="{3F5521C8-CBCB-4D9A-95D3-5F51210F06F5}"
           DTS:To="Package\EtlSirasi\Calistir_02_DataFlow_DimIlac" />
+        <DTS:PrecedenceConstraint
+          DTS:refId="Package\EtlSirasi.PrecedenceConstraints[{59289484-0663-4A1B-847A-ADE63F43EDA3\}]"
+          DTS:CreationName=""
+          DTS:DTSID="{59289484-0663-4A1B-847A-ADE63F43EDA3}"
+          DTS:From="Package\EtlSirasi\Calistir_04_ForeachLoop_CsvDoz"
+          DTS:LogicalAnd="True"
+          DTS:ObjectName="{59289484-0663-4A1B-847A-ADE63F43EDA3}"
+          DTS:To="Package\EtlSirasi\AmbarTamamla" />
+        <DTS:PrecedenceConstraint
+          DTS:refId="Package\EtlSirasi.PrecedenceConstraints[{7925F11A-F165-454A-BFEB-37F5D8E2FE49\}]"
+          DTS:CreationName=""
+          DTS:DTSID="{7925F11A-F165-454A-BFEB-37F5D8E2FE49}"
+          DTS:From="Package\EtlSirasi\Calistir_02_DataFlow_DimIlac"
+          DTS:LogicalAnd="True"
+          DTS:ObjectName="{7925F11A-F165-454A-BFEB-37F5D8E2FE49}"
+          DTS:To="Package\EtlSirasi\Calistir_03_Sequence_FactTalep" />
+        <DTS:PrecedenceConstraint
+          DTS:refId="Package\EtlSirasi.PrecedenceConstraints[{9EE03B12-39A1-4CCE-B1C4-70916196A896\}]"
+          DTS:CreationName=""
+          DTS:DTSID="{9EE03B12-39A1-4CCE-B1C4-70916196A896}"
+          DTS:From="Package\EtlSirasi\Calistir_03_Sequence_FactTalep"
+          DTS:LogicalAnd="True"
+          DTS:ObjectName="{9EE03B12-39A1-4CCE-B1C4-70916196A896}"
+          DTS:To="Package\EtlSirasi\Calistir_04_ForeachLoop_CsvDoz" />
       </DTS:PrecedenceConstraints>
     </DTS:Executable>
   </DTS:Executables>

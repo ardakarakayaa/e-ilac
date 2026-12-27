@@ -13,6 +13,7 @@ import { aktifKullanici, bugunYerel, kpiGorebilir, oturumKullanici, oturumVar } 
 import { kpiGetir, kpiYenile, olapGetir } from '../api/kpi'
 import { raporAnalizi } from '../yardimci/analiz'
 import { bugunDosya, pdfKaydet } from '../yardimci/pdf'
+import { bildir } from '../yardimci/anlik'
 
 // Ekran renkleri temaya uyar; PDF baskısı açık zeminde koyu tonları kullanır.
 const RENK = { ALINDI: 'var(--color-basari)', GEC_ALINDI: 'var(--color-uyari)', KACIRILDI: 'var(--color-hata)' }
@@ -94,12 +95,17 @@ async function raporlariYukle() {
   ;[doz.value, asi.value, randevu.value] = await Promise.all([dozGecmisi(14), asiTakviminiGetir(), randevulariGetir()])
   await kpiYukle()
   await olapYukle()
+  if (veriHazir.value && analiz.value.raporHazir === false) {
+    bildir('Rapor için yeterli kayıt yok. Doz geçmişi oluşunca rapor üretilebilir.', 'hata')
+  }
 }
 
 onMounted(raporlariYukle)
 watch(oturumKullanici, raporlariYukle)
 
 const ayEtiket = (y, a) => new Date(y, a - 1, 1).toLocaleDateString('tr-TR', { month: 'short', year: '2-digit' })
+const oranYuzde = (v) => (v == null || Number.isNaN(Number(v)) ? '–' : `${(Number(v) <= 1 ? Number(v) * 100 : Number(v)).toFixed(1)}%`)
+const gecikmeYazi = (v) => (v == null || Number.isNaN(Number(v)) ? '–' : Number(v).toFixed(2))
 const kpiEnFazla = computed(() => Math.max(1, ...(kpiPano.value?.aylik ?? []).map((a) => a.tedaviUyumOrani ?? 0)))
 
 // Sadece sonuçlanmış dozlar (bekleyen/iptal/atlanan hariç)
@@ -362,14 +368,17 @@ async function raporPdf(tur = 'tam') {
         <div v-if="olapPano.yillik?.length" class="mt-3 overflow-x-auto">
           <table class="w-full text-left text-sm">
             <thead class="text-xs text-soluk">
-              <tr><th class="py-2 font-medium">Yıl</th><th class="font-medium">Planlanan doz</th><th class="font-medium">Talep</th><th class="font-medium">Vital ölçüm</th></tr>
+              <tr><th class="py-2 font-medium">Yıl</th><th class="font-medium">Planlanan doz</th><th class="font-medium">Uyum oranı</th><th class="font-medium">Gecikme ort.</th><th class="font-medium">Talep</th><th class="font-medium">Vital ölçüm</th><th class="font-medium">Kritik oran</th></tr>
             </thead>
             <tbody>
               <tr v-for="s in olapPano.yillik" :key="s.yil" class="border-t border-cizgi">
                 <td class="py-2">{{ s.yil ?? '–' }}</td>
                 <td>{{ s.planlananDoz ?? '–' }}</td>
+                <td>{{ oranYuzde(s.uyumOrani) }}</td>
+                <td>{{ gecikmeYazi(s.gecikmeOrtalamasi) }}</td>
                 <td>{{ s.talepSayisi ?? '–' }}</td>
                 <td>{{ s.olcumSayisi ?? '–' }}</td>
+                <td>{{ oranYuzde(s.kritikOlcumOrani) }}</td>
               </tr>
             </tbody>
           </table>

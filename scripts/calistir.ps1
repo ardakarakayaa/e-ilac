@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Continue'
 $kok = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $kok
 $gatewayPort = 8090
+$env:GATEWAY_PORT = "$gatewayPort"
 $servisPortlari = @(5173, $gatewayPort, 4002, 4003, 4004, 4005, 4006, 4007, 50051)
 
 function Test-Url([string]$url) {
@@ -103,6 +104,9 @@ if (Test-YiginHazir) {
   exit 0
 }
 
+node (Join-Path $kok 'scripts\yigin-kontrol.mjs')
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 $repoPid = @{}
 foreach ($surec in Get-RepoSurecleri) { $repoPid[[int]$surec.ProcessId] = $true }
 
@@ -148,9 +152,9 @@ Start-Process powershell -WindowStyle Hidden -ArgumentList @(
 )
 
 Write-Host 'e-Ilac baslatiliyor. MSSQL acik olmali.'
+Write-Host 'Telefon APK ayni Wi-Fi uzerinden gateway 8090 portuna baglanir.'
 Write-Host 'Durdurmak icin bu pencerede Ctrl+C.'
 Write-Host ''
-$env:GATEWAY_PORT = "$gatewayPort"
 npm run yigin
 Write-Host ''
 Write-Host 'Yigin durdu.'

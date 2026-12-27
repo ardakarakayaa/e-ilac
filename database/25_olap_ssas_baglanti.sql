@@ -67,10 +67,14 @@ BEGIN
       SELECT {
         [Measures].[PlanlananDoz],
         [Measures].[ZamanindaAlinan],
+        [Measures].[UyumOrani],
+        [Measures].[GecikmeOrtalamasi],
         [Measures].[TalepSayisi],
         [Measures].[KarsilanmayanSayisi],
+        [Measures].[KarsilanmamaOrani],
         [Measures].[OlcumSayisi],
-        [Measures].[KritikSayisi]
+        [Measures].[KritikSayisi],
+        [Measures].[KritikOlcumOrani]
       } ON COLUMNS,
       NON EMPTY [DimTarih].[Yil].[Yil].MEMBERS ON ROWS
       FROM [EIlac]

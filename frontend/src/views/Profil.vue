@@ -38,8 +38,10 @@ async function hastalariGetir() {
         iliski,
       }
     })
+    const kendi = hastalar.value.find((h) => h.iliski === 'KENDISI')
     if (!hasta.value && hastalar.value.length === 1) secimDegisti(hastalar.value[0].id)
-    else if (!hasta.value && kullanici.value?.rol === 'YAKIN' && hastalar.value[0]) secimDegisti(hastalar.value[0].id)
+    else if (!hasta.value && kendi) secimDegisti(kendi.id)
+    else if (!hasta.value && ['YAKIN', 'DOKTOR'].includes(kullanici.value?.rol) && hastalar.value[0]) secimDegisti(hastalar.value[0].id)
   } catch (e) {
     hastalar.value = []
     hastaHata.value = e.mesaj || 'Hasta listesi alınamadı. Gateway ve kimlik servisi açık mı?'
@@ -107,8 +109,12 @@ async function unuttumGonder() {
     const c = await sifreUnuttum(eposta.value.trim())
     bilgi.value = c.mesaj || 'Sıfırlama kodu oluşturuldu.'
     if (c.kod) {
-      yerelKod.value = c.kod
-      kod.value = c.kod
+      yerelKod.value = String(c.kod)
+      kod.value = String(c.kod)
+      bilgi.value = `Sıfırlama kodun: ${c.kod}`
+    } else {
+      yerelKod.value = ''
+      bilgi.value = 'Bu ortamda kod e-posta ile gitmez. Kayıtlı hesapta kod bir sonraki ekranda görünür; görünmüyorsa e-postayı kontrol et.'
     }
     mod.value = 'sifirla'
   } catch (e) {
@@ -172,9 +178,9 @@ onMounted(() => kullanici.value && hastalariGetir())
       <p v-if="bilgi" class="text-sm text-ana-koyu">{{ bilgi }}</p>
       <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Giriş yapılıyor…' : 'Giriş yap' }}</Buton>
     </form>
-    <div class="mt-3 flex flex-wrap justify-between gap-2 text-sm">
-      <button type="button" class="text-ana" @click="modaGec('kayit')">Üye ol</button>
-      <button type="button" class="text-ana" @click="modaGec('unuttum')">Şifremi unuttum</button>
+    <div class="mt-3 grid grid-cols-2 gap-2">
+      <Buton tur="ikincil" tam-genislik @click="modaGec('kayit')">Üye ol</Buton>
+      <Buton tur="ikincil" tam-genislik @click="modaGec('unuttum')">Şifremi unuttum</Buton>
     </div>
     <p class="mt-3 text-xs text-soluk">Demo: ayse@ · mehmet@ · dr.can@ · admin@ · eczaci@ — şifre Demo123!</p>
   </Kart>
@@ -196,7 +202,7 @@ onMounted(() => kullanici.value && hastalariGetir())
       <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
       <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Kaydediliyor…' : 'Hesap oluştur' }}</Buton>
     </form>
-    <button type="button" class="mt-3 text-sm text-ana" @click="modaGec('giris')">Girişe dön</button>
+    <Buton class="mt-3" tur="ikincil" tam-genislik @click="modaGec('giris')">Girişe dön</Buton>
   </Kart>
 
   <Kart v-else-if="!kullanici && mod === 'unuttum'" baslik="Şifremi unuttum" alt-baslik="Kayıtlı e-posta adresini yaz">
@@ -206,12 +212,16 @@ onMounted(() => kullanici.value && hastalariGetir())
       <p v-if="hata" class="text-sm text-hata">{{ hata }}</p>
       <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Gönderiliyor…' : 'Sıfırlama kodu al' }}</Buton>
     </form>
-    <button type="button" class="mt-3 text-sm text-ana" @click="modaGec('giris')">Girişe dön</button>
+    <Buton class="mt-3" tur="ikincil" tam-genislik @click="modaGec('giris')">Girişe dön</Buton>
   </Kart>
 
   <Kart v-else-if="!kullanici && mod === 'sifirla'" baslik="Şifre sıfırla" alt-baslik="6 haneli kod ve yeni şifre">
-    <p v-if="yerelKod" class="mb-3 rounded-xl bg-ana-acik px-3 py-2 text-sm">
-      E-posta gönderimi bu ortamda kapalı. Sıfırlama kodun: <strong>{{ yerelKod }}</strong>
+    <p v-if="yerelKod" class="mb-3 rounded-xl bg-ana-acik px-3 py-3 text-sm">
+      E-posta gönderimi bu ortamda kapalı. Sıfırlama kodun:
+      <strong class="mt-1 block text-2xl tracking-[0.3em]">{{ yerelKod }}</strong>
+    </p>
+    <p v-else class="mb-3 rounded-xl bg-uyari-acik px-3 py-2 text-sm text-uyari">
+      Sıfırlama kodu bu ekranda görünür. Kod yoksa e-posta kayıtlı olmayabilir.
     </p>
     <form class="space-y-3" @submit.prevent="sifirlaGonder">
       <input v-model="eposta" type="email" required placeholder="E-posta" class="w-full rounded-xl border border-cizgi px-4 py-3" />
@@ -225,7 +235,7 @@ onMounted(() => kullanici.value && hastalariGetir())
       <p v-if="bilgi" class="text-sm text-ana-koyu">{{ bilgi }}</p>
       <Buton tam-genislik type="submit" :disabled="yukleniyor">{{ yukleniyor ? 'Kaydediliyor…' : 'Şifreyi güncelle' }}</Buton>
     </form>
-    <button type="button" class="mt-3 text-sm text-ana" @click="modaGec('giris')">Girişe dön</button>
+    <Buton class="mt-3" tur="ikincil" tam-genislik @click="modaGec('giris')">Girişe dön</Buton>
   </Kart>
 
   <template v-else>
@@ -240,7 +250,7 @@ onMounted(() => kullanici.value && hastalariGetir())
         <option value="">Tüm hastalarım</option>
         <option v-for="h in hastalar" :key="h.id" :value="h.id">{{ h.ad }}</option>
       </select>
-      <p v-else class="text-sm text-soluk">{{ hastaHata || (kullanici.rol === 'ECZACI' ? 'Eczacı hesabında hasta takibi yok. Ayırtma kuyruğu İlaç sekmesinde.' : 'Takip edilen hasta yok.') }}</p>
+      <p v-else class="text-sm text-soluk">{{ hastaHata || (kullanici.rol === 'ECZACI' ? 'Eczacı hesabında hasta takibi yok. Ayırtma kuyruğu İlaç sekmesinde.' : kullanici.rol === 'DOKTOR' ? 'Kendi hasta kaydın veya reçete yazdığın hastalar burada listelenir.' : 'Takip edilen hasta yok.') }}</p>
     </Kart>
   </template>
   </div>

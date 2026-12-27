@@ -335,10 +335,14 @@ function yillikSatir(satir) {
     yil: Number(hucre(satir, 'MEMBER_CAPTION') ?? hucre(satir, 'Yil') ?? hucre(satir, '[Yil]')) || null,
     planlananDoz: sayi(hucre(satir, 'PlanlananDoz')),
     zamanindaAlinan: sayi(hucre(satir, 'ZamanindaAlinan')),
+    uyumOrani: sayi(hucre(satir, 'UyumOrani')),
+    gecikmeOrtalamasi: sayi(hucre(satir, 'GecikmeOrtalamasi')),
     talepSayisi: sayi(hucre(satir, 'TalepSayisi')),
     karsilanmayanSayisi: sayi(hucre(satir, 'KarsilanmayanSayisi')),
+    karsilanmamaOrani: sayi(hucre(satir, 'KarsilanmamaOrani')),
     olcumSayisi: sayi(hucre(satir, 'OlcumSayisi')),
     kritikSayisi: sayi(hucre(satir, 'KritikSayisi')),
+    kritikOlcumOrani: sayi(hucre(satir, 'KritikOlcumOrani')),
   }
 }
 

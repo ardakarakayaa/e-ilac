@@ -80,6 +80,9 @@ async function yukle() {
     if (ilkHata && !vital.value && !rapor.value && !kutu.value && !yakinHastaListe.value.length) {
       hata.value = ilkHata.reason?.mesaj || 'Takip verileri alınamadı. Hasta seçimini Profil’den kontrol et.'
     }
+    if (rapor.value && raporluIlacAnalizi(rapor.value).raporHazir === false) {
+      bildir('Rapor için yeterli kayıt yok. Raporlu ilaç geldikçe özet burada oluşur.', 'hata')
+    }
   } catch (e) {
     hata.value = e.mesaj || 'Takip verileri alınamadı.'
   } finally {

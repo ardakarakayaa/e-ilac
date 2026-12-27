@@ -1,12 +1,23 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import UstBar from './components/UstBar.vue'
 import AltMenu from './components/AltMenu.vue'
 import AnlikBildirim from './components/AnlikBildirim.vue'
+import { oturumKullanici, oturumVar } from './api/istemci'
+import { telefonBildirimleriniBaslat, telefonBildirimleriniDurdur } from './yardimci/telefonBildirim'
 
 const rota = useRoute()
 const baslik = computed(() => rota.meta.baslik ?? 'e-İlaç')
+
+function bildirimleriAyarla() {
+  if (oturumVar()) telefonBildirimleriniBaslat()
+  else telefonBildirimleriniDurdur()
+}
+
+onMounted(bildirimleriAyarla)
+onUnmounted(telefonBildirimleriniDurdur)
+watch(oturumKullanici, bildirimleriAyarla)
 </script>
 
 <template>

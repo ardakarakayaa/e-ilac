@@ -1,7 +1,7 @@
 // Prospektüs HTTP uygulaması. sorgu/openFda enjekte edilir: gerçek -> db.js + FDA, test -> sahte.
 import express from 'express'
 
-const AC_TOK = { AC: 'Aç karnına', TOK: 'Tok karnına', FARKETMEZ: 'Aç veya tok fark etmez' }
+const AC_TOK = { AC: 'Aç karnına', TOK: 'Tok karnına', FARKETMEZ: 'Aç veya tok fark etmez', BELIRTILMEMIS: 'Kaynakta belirtilmemiş' }
 
 const TAKMA = {
   parasetamol: 'acetaminophen',

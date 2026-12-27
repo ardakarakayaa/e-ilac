@@ -8,6 +8,7 @@
     "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
-    "mssql": "^12.8.4"
+    "mssql": "^12.8.4",
+    "pdfjs-dist": "^6.5.438"
   }
 }

@@ -1,0 +1,305 @@
+<Create xmlns="http://schemas.microsoft.com/analysisservices/2003/engine">
+  <ParentObject>
+    <DatabaseID>EIlacOLAP</DatabaseID>
+  </ParentObject>
+  <ObjectDefinition>
+    <DataSourceView xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ddl2="http://schemas.microsoft.com/analysisservices/2003/engine/2" xmlns:ddl2_2="http://schemas.microsoft.com/analysisservices/2003/engine/2/2" xmlns:ddl100_100="http://schemas.microsoft.com/analysisservices/2008/engine/100/100" xmlns:ddl200="http://schemas.microsoft.com/analysisservices/2010/engine/200" xmlns:ddl200_200="http://schemas.microsoft.com/analysisservices/2010/engine/200/200" xmlns:ddl300="http://schemas.microsoft.com/analysisservices/2011/engine/300" xmlns:ddl300_300="http://schemas.microsoft.com/analysisservices/2011/engine/300/300" xmlns:ddl400="http://schemas.microsoft.com/analysisservices/2012/engine/400" xmlns:ddl400_400="http://schemas.microsoft.com/analysisservices/2012/engine/400/400" xmlns:ddl500="http://schemas.microsoft.com/analysisservices/2013/engine/500" xmlns:ddl500_500="http://schemas.microsoft.com/analysisservices/2013/engine/500/500">
+      <ID>EIlacDSV</ID>
+      <Name>EIlacDSV</Name>
+      <DataSourceID>EIlacDW</DataSourceID>
+      <Schema>
+        <xs:schema id="EIlacDSV" xmlns="" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" xmlns:msprop="urn:schemas-microsoft-com:xml-msprop">
+          <xs:element name="EIlacDSV" msdata:IsDataSet="true" msdata:UseCurrentLocale="true">
+            <xs:complexType>
+              <xs:choice minOccurs="0" maxOccurs="unbounded">
+                <xs:element name="DimTarih" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(TarihKey AS NVARCHAR(30)) AS AnahtarAd, CONVERT(NVARCHAR(10), Tarih, 23) AS TarihAd, CAST(Yil AS NVARCHAR(10)) AS YilAd, CAST(Ceyrek AS NVARCHAR(10)) AS CeyrekAd, CAST(Ay AS NVARCHAR(10)) AS AyAd, CAST(Gun AS NVARCHAR(10)) AS GunAd FROM dw.DimTarih">
+                  <xs:complexType>
+                    <xs:sequence>
+                      <xs:element name="TarihKey" type="xs:int" />
+                      <xs:element name="Tarih" type="xs:dateTime" />
+                      <xs:element name="Yil" type="xs:short" />
+                      <xs:element name="Ceyrek" type="xs:unsignedByte" />
+                      <xs:element name="Ay" type="xs:unsignedByte" />
+                      <xs:element name="AyAdi">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="10" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="Gun" type="xs:unsignedByte" />
+                      <xs:element name="HaftaninGunu" type="xs:unsignedByte" />
+                      <xs:element name="HaftaSonuMu" type="xs:boolean" />
+                      <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="30" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="TarihAd" type="xs:string" minOccurs="0" />
+                      <xs:element name="YilAd" type="xs:string" minOccurs="0" />
+                      <xs:element name="CeyrekAd" type="xs:string" minOccurs="0" />
+                      <xs:element name="AyAd" type="xs:string" minOccurs="0" />
+                      <xs:element name="GunAd" type="xs:string" minOccurs="0" />
+                    </xs:sequence>
+                  </xs:complexType>
+                </xs:element>
+                <xs:element name="DimHasta" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(HastaKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.DimHasta">
+                  <xs:complexType>
+                    <xs:sequence>
+                      <xs:element name="HastaKey" msdata:ReadOnly="true" msdata:AutoIncrement="true" type="xs:int" />
+                      <xs:element name="HastaId" type="xs:int" />
+                      <xs:element name="YasGrubu">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="10" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="Cinsiyet">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="1" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="OnayModu">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="15" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="GuncellemeZamani" type="xs:dateTime" />
+                      <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="30" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                    </xs:sequence>
+                  </xs:complexType>
+                </xs:element>
+                <xs:element name="DimIlac" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(IlacKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.DimIlac">
+                  <xs:complexType>
+                    <xs:sequence>
+                      <xs:element name="IlacKey" msdata:ReadOnly="true" msdata:AutoIncrement="true" type="xs:int" />
+                      <xs:element name="IlacId" type="xs:int" />
+                      <xs:element name="IlacAd">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="160" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="EtkenMadde">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="120" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="Form">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="20" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="ReceteTuru">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="10" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="30" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                    </xs:sequence>
+                  </xs:complexType>
+                </xs:element>
+                <xs:element name="DimBolge" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(BolgeKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.DimBolge">
+                  <xs:complexType>
+                    <xs:sequence>
+                      <xs:element name="BolgeKey" msdata:ReadOnly="true" msdata:AutoIncrement="true" type="xs:int" />
+                      <xs:element name="Il">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="40" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="Ilce">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="60" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="30" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                    </xs:sequence>
+                  </xs:complexType>
+                </xs:element>
+                <xs:element name="DimVital" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(VitalKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.DimVital">
+                  <xs:complexType>
+                    <xs:sequence>
+                      <xs:element name="VitalKey" msdata:ReadOnly="true" msdata:AutoIncrement="true" type="xs:int" />
+                      <xs:element name="VitalTurId" type="xs:unsignedByte" />
+                      <xs:element name="Kod">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="20" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="Ad">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="60" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="Birim">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="20" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="KritikAlt" type="xs:decimal" />
+                      <xs:element name="KritikUst" type="xs:decimal" />
+                      <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="30" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                    </xs:sequence>
+                  </xs:complexType>
+                </xs:element>
+                <xs:element name="FactDozUyum" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(TarihKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.FactDozUyum">
+                  <xs:complexType>
+                    <xs:sequence>
+                      <xs:element name="TarihKey" type="xs:int" />
+                      <xs:element name="HastaKey" type="xs:int" />
+                      <xs:element name="IlacKey" type="xs:int" />
+                      <xs:element name="PlanlananDoz" type="xs:int" />
+                      <xs:element name="ZamanindaAlinan" type="xs:int" />
+                      <xs:element name="GecAlinan" type="xs:int" />
+                      <xs:element name="Kacirilan" type="xs:int" />
+                      <xs:element name="ToplamGecikmeDk" type="xs:int" />
+                      <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="30" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                    </xs:sequence>
+                  </xs:complexType>
+                </xs:element>
+                <xs:element name="FactIlacTalep" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(TarihKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.FactIlacTalep">
+                  <xs:complexType>
+                    <xs:sequence>
+                      <xs:element name="TarihKey" type="xs:int" />
+                      <xs:element name="IlacKey" type="xs:int" />
+                      <xs:element name="BolgeKey" type="xs:int" />
+                      <xs:element name="TalepSayisi" type="xs:int" />
+                      <xs:element name="KarsilanmayanSayisi" type="xs:int" />
+                      <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="30" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                    </xs:sequence>
+                  </xs:complexType>
+                </xs:element>
+                <xs:element name="FactVitalOlcum" msprop:TableType="View" msprop:QueryDefinition="SELECT *, CAST(TarihKey AS NVARCHAR(30)) AS AnahtarAd FROM dw.FactVitalOlcum">
+                  <xs:complexType>
+                    <xs:sequence>
+                      <xs:element name="TarihKey" type="xs:int" />
+                      <xs:element name="HastaKey" type="xs:int" />
+                      <xs:element name="VitalKod">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="20" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                      <xs:element name="OlcumSayisi" type="xs:int" />
+                      <xs:element name="KritikSayisi" type="xs:int" />
+                      <xs:element name="OrtalamaDeger" type="xs:decimal" />
+                      <xs:element name="VitalKey" type="xs:int" minOccurs="0" />
+                      <xs:element name="AnahtarAd" msdata:ReadOnly="true" minOccurs="0">
+                        <xs:simpleType>
+                          <xs:restriction base="xs:string">
+                            <xs:maxLength value="30" />
+                          </xs:restriction>
+                        </xs:simpleType>
+                      </xs:element>
+                    </xs:sequence>
+                  </xs:complexType>
+                </xs:element>
+              </xs:choice>
+            </xs:complexType>
+            <xs:unique name="Constraint1" msdata:PrimaryKey="true">
+              <xs:selector xpath=".//DimTarih" />
+              <xs:field xpath="TarihKey" />
+            </xs:unique>
+            <xs:unique name="DimHasta_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+              <xs:selector xpath=".//DimHasta" />
+              <xs:field xpath="HastaKey" />
+            </xs:unique>
+            <xs:unique name="DimIlac_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+              <xs:selector xpath=".//DimIlac" />
+              <xs:field xpath="IlacKey" />
+            </xs:unique>
+            <xs:unique name="DimBolge_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+              <xs:selector xpath=".//DimBolge" />
+              <xs:field xpath="BolgeKey" />
+            </xs:unique>
+            <xs:unique name="DimVital_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+              <xs:selector xpath=".//DimVital" />
+              <xs:field xpath="VitalKey" />
+            </xs:unique>
+            <xs:unique name="FactDozUyum_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+              <xs:selector xpath=".//FactDozUyum" />
+              <xs:field xpath="TarihKey" />
+              <xs:field xpath="HastaKey" />
+              <xs:field xpath="IlacKey" />
+            </xs:unique>
+            <xs:unique name="FactIlacTalep_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+              <xs:selector xpath=".//FactIlacTalep" />
+              <xs:field xpath="TarihKey" />
+              <xs:field xpath="IlacKey" />
+              <xs:field xpath="BolgeKey" />
+            </xs:unique>
+            <xs:unique name="FactVitalOlcum_Constraint1" msdata:ConstraintName="Constraint1" msdata:PrimaryKey="true">
+              <xs:selector xpath=".//FactVitalOlcum" />
+              <xs:field xpath="TarihKey" />
+              <xs:field xpath="HastaKey" />
+              <xs:field xpath="VitalKod" />
+            </xs:unique>
+          </xs:element>
+        </xs:schema>
+        <EIlacDSV xmlns="" />
+      </Schema>
+    </DataSourceView>
+  </ObjectDefinition>
+</Create>

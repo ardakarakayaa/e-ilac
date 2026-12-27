@@ -11,16 +11,17 @@ const klasor = path.join(path.dirname(fileURLToPath(import.meta.url)), 'veri')
 const oku = (ad) => JSON.parse(fs.readFileSync(path.join(klasor, ad), 'utf8'))
 const ilaclar = oku('ilaclar.json').map((i, n) => ({ ...i, ilacId: n + 1 }))
 const eczanelerKaynak = oku('eczaneler.json')
-const HASTALAR = new Set([1, 2, 3, 4]) // 08_ornek_veri.sql: Ayse, Elif, Deniz, Mehmet
+const HASTALAR = new Set([1, 2, 3, 4, 5]) // Ayse, Elif, Deniz, Mehmet, Dr. Can (26_doktor_hasta_ayirtma.sql)
 // 08_ornek_veri.sql: kalem 1 Glifor / Hasta 1, kalem 2 Delix / Hasta 1, kalem 3 Largopen / Hasta 3
 const KALEMLER = [
   { receteKalemId: 1, hastaId: 1, ilacId: 1, barkod: '8699569090717', aktifMi: true, baslangicTarihi: '2026-01-01', bitisTarihi: '2027-12-31' },
   { receteKalemId: 2, hastaId: 1, ilacId: 3, barkod: '8699540090019', aktifMi: true, baslangicTarihi: '2026-01-01', bitisTarihi: '2027-12-31' },
   { receteKalemId: 3, hastaId: 3, ilacId: 6, barkod: '8699525010018', aktifMi: true, baslangicTarihi: '2026-01-01', bitisTarihi: '2027-12-31' },
 ]
-const HASTA_AD = { 1: 'Ayşe Yılmaz', 2: 'Elif Demir', 3: 'Deniz Demir', 4: 'Mehmet Yılmaz' }
-// 08_ornek_veri.sql: dbo.Hasta.KullaniciId -> HastaId (Ayse=2, Elif=5, Mehmet=3; Deniz'in hesabi yok)
-const KULLANICI_HASTA = new Map([[2, 1], [5, 2], [3, 4]])
+const HASTA_AD = { 1: 'Ayşe Yılmaz', 2: 'Elif Demir', 3: 'Deniz Demir', 4: 'Mehmet Yılmaz', 5: 'Can Öztürk' }
+// dbo.Hasta.KullaniciId -> HastaId (Ayse=2, Elif=5, Mehmet=3, Doktor=4; Deniz'in hesabi yok)
+const KULLANICI_HASTA = new Map([[2, 1], [5, 2], [3, 4], [4, 5]])
+const DOKTOR_HASTALARI = new Set([1, 3, 5])
 const ADMIN_KULLANICI = 1
 
 const anahtar = (d) =>
@@ -101,14 +102,16 @@ export function sahteDepoOlustur({ kaynak = yerelKaynak } = {}) {
     async hastaIdBul(kullaniciId) {
       return KULLANICI_HASTA.get(kullaniciId) ?? null
     },
-    // dbo.fn_IlacEklemeYetkisi: hasta, ilac ekleme yetkili yakin, ADMIN
+    // dbo.fn_AyirtmaYetkisi: hasta, ilac ekleme yetkili yakin, ADMIN, recete yazan doktor
     async ilacEklemeYetkisiVarMi(hastaId, kullaniciId) {
       if (kullaniciId === ADMIN_KULLANICI || KULLANICI_HASTA.get(kullaniciId) === hastaId) return true
+      if (kullaniciId === 4 && DOKTOR_HASTALARI.has(hastaId)) return true
       return yakinlar.some((y) => y.hastaId === hastaId && y.kullaniciId === kullaniciId && y.ilacEkleme)
     },
-    // dbo.fn_HastaErisimVarMi: hasta, herhangi bir yakin, ADMIN
+    // dbo.fn_HastaErisimVarMi: hasta, herhangi bir yakin, recete yazan doktor, ADMIN
     async hastaErisimiVarMi(hastaId, kullaniciId) {
       if (kullaniciId === ADMIN_KULLANICI || KULLANICI_HASTA.get(kullaniciId) === hastaId) return true
+      if (kullaniciId === 4 && DOKTOR_HASTALARI.has(hastaId)) return true
       return yakinlar.some((y) => y.hastaId === hastaId && y.kullaniciId === kullaniciId)
     },
     async ilacBul(barkod) {

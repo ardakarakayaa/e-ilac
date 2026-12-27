@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Development</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProductVersion>16.0.1000.6</ProductVersion>
+    <SchemaVersion>9.0.1.0</SchemaVersion>
+    <ProjectGuid>{8E1A0C2B-4F77-4A11-9C3E-E11AC5515001}</ProjectGuid>
+    <OutputPath>bin\</OutputPath>
+    <Name>EIlacSSIS</Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectItem Include="01_ExecuteSQL_DimTarih.dtsx" />
+    <ProjectItem Include="02_DataFlow_DimIlac.dtsx" />
+    <ProjectItem Include="03_Sequence_FactTalep.dtsx" />
+    <ProjectItem Include="04_ForeachLoop_CsvDoz.dtsx" />
+    <ProjectItem Include="05_Master_Sequence.dtsx" />
+  </ItemGroup>
+</Project>

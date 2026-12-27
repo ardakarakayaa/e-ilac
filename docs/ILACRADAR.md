@@ -91,7 +91,7 @@ Hata durumlari: gecersiz barkod/istek (400, `soap:Client`), kimlik yok (401), ye
 | Karsilanamayan talep | `dbo.IlacTalep` |
 | Talep haritasi | `dbo.vw_KarsilanmayanTalepHaritasi` |
 
-**Karsilanamayan talep:** `StokSorgula` istegine istege bagli `ilce` verilmisse, ildeki **tum eczanelere ulasilmissa** ve hicbirinde kullanilabilir stok yoksa `dbo.IlacTalep`'e `Durum='KARSILANAMADI'`, `KaynakServis='ILACRADAR'` satiri yazilir (`IlacTalep.Ilce` NOT NULL oldugu icin ilce verilmezse kayit yazilmaz; deger uydurulmaz). Il/ilce eczane katalogundaki yazimiyla saklanir (Istanbul / İstanbul tek satirda toplanir). Ildeki eczanelerden **biri bile** ulasilamazsa (zaman asimi, kapali servis, bozuk yanit) talep kaydedilmez: o eczanenin stogu bilinmedigi icin "karsilanamadi" bilgisi kesin degildir. Talep yazilamazsa arama basarili doner, hata loglanir. `MuadilOner` talep yazmaz.
+**Karsilanamayan talep:** `StokSorgula` istegine istege bagli `ilce` verilmisse arama o ilcedeki eczanelerle sinirlidir; ilce yoksa ildeki eczanelere bakilir. Aranan bolgedeki **tum eczanelere ulasilmissa** ve hicbirinde kullanilabilir stok yoksa `dbo.IlacTalep`'e `Durum='KARSILANAMADI'`, `KaynakServis='ILACRADAR'` satiri yazilir (`IlacTalep.Ilce` NOT NULL oldugu icin ilce verilmezse kayit yazilmaz; deger uydurulmaz). Il/ilce eczane katalogundaki yazimiyla saklanir (Istanbul / İstanbul tek satirda toplanir). Ildeki eczanelerden **biri bile** ulasilamazsa (zaman asimi, kapali servis, bozuk yanit) talep kaydedilmez: o eczanenin stogu bilinmedigi icin "karsilanamadi" bilgisi kesin degildir. Talep yazilamazsa arama basarili doner, hata loglanir. `MuadilOner` talep yazmaz.
 
 **Talep haritasi:** `GET /talep-haritasi?il=&ilce=` gorunumu okur (il verilmezse en fazla 500 satir, karsilanmayan sayisina gore azalan). Yalniz `ADMIN` ve `ECZACI`. Eczaci yalniz aktif eczanelerinin il/ilcesindeki satirlari gorur; hasta, yakin ve doktor `403` alir. Her satirda, o il/ilcedeki konumlu eczanelerin `dbo.Eczane` ortalama konumu `merkezEnlem`/`merkezBoylam` olarak gelir (parametreli sorgu, yeni veri yok); eczanesi olmayan ilcede alanlar yoktur. Yalniz REST sunulur (**Aktif**): harita on yuz icin bir okuma modelidir, bu nedenle SOAP kontratinda karsiligi bilerek yoktur.
 
@@ -197,7 +197,7 @@ Girisin yaniti `hastaId` icermez ve gerekmez: IlacRadar hastayi gateway'in ekled
 
 Asagida `G=http://localhost:8090` ve `H="Authorization: Bearer $TOKEN"` kullanilmistir. Glifor barkodu `8699569090717`'dir (TITCK listesiyle uyumlu; `database/08_ornek_veri.sql`).
 
-**Stok sorgula** (`200`): ildeki eczaneler, stoku olanlar once; `enlem`/`boylam` verilirse `mesafeKm` dolar. Her eczane kaydinda katalogda varsa eczanenin kendi `enlem`/`boylam` alani da gelir (harita icin; istek parametrelerinden bagimsizdir).
+**Stok sorgula** (`200`): ildeki eczaneler ( `ilce` verilirse yalniz o ilce), stoku olanlar once; `enlem`/`boylam` verilirse `mesafeKm` dolar. Her eczane kaydinda katalogda varsa eczanenin kendi `enlem`/`boylam` alani da gelir (harita icin; istek parametrelerinden bagimsizdir).
 
 ```bash
 curl -s -H "$H" "$G/api/ilacradar/stok?barkod=8699569090717&il=Ankara&enlem=39.92&boylam=32.85"

@@ -147,9 +147,12 @@ describe('Kimlik ve yetki', () => {
   })
 
   describe('diger roller', () => {
-    it('hasta olmayan kullanici (doktor) hastaId vermezse 400, yakin degilse 403', async () => {
-      assert.equal((await ayirt({}, DOKTOR)).durum, 400)
-      assert.equal((await ayirt({ hastaId: 1 }, DOKTOR)).durum, 403)
+    it('doktor kendi adina ve recete yazdigi hasta adina ayirt eder; ilgisiz hasta 403', async () => {
+      const kendi = await ayirt({}, DOKTOR)
+      assert.equal(kendi.durum, 201)
+      assert.equal((await ayirt({ hastaId: 1 }, DOKTOR)).durum, 201)
+      assert.equal((await ayirt({ hastaId: 3 }, DOKTOR)).durum, 201)
+      assert.equal((await ayirt({ hastaId: 2 }, DOKTOR)).durum, 403)
     })
 
     it('ADMIN herhangi bir hasta adina ayirabilir; olmayan hasta 404 HASTA_BULUNAMADI', async () => {

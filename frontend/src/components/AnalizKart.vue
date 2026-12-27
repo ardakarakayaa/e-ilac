@@ -32,6 +32,6 @@ const durumSinif = {
     <Buton class="mt-4" tam-genislik :disabled="pdfYukleniyor || analiz.raporHazir === false" @click="$emit('pdf')">
       {{ pdfYukleniyor ? 'Rapor hazırlanıyor…' : 'Durum raporu oluştur' }}
     </Buton>
-    <p v-if="analiz.raporHazir === false" class="mt-2 text-center text-xs text-soluk">Rapor için yeterli kayıt yok.</p>
+    <p v-if="analiz.raporHazir === false" class="mt-2 text-center text-xs text-uyari">Rapor için yeterli kayıt yok. Bu durum bildirim olarak da gösterilir.</p>
   </Kart>
 </template>

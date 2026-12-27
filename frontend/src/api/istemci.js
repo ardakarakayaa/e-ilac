@@ -1,6 +1,6 @@
 // Gateway istemcisi. Web'de Vite proxy'si (/api -> gateway) kullanılır.
 // Telefonda çalışırken VITE_API_ADRES ile gateway'in ağdaki adresi verilir
-// (örn. http://192.168.1.20:8080).
+// (örn. http://192.168.1.20:8090).
 import { ref } from 'vue'
 
 const TABAN = import.meta.env.VITE_API_ADRES ?? ''

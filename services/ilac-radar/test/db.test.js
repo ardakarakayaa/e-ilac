@@ -163,7 +163,7 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
     // Katalogda eczanesi olmayan ilcede merkez konumu alanlari yoktur (OUTER APPLY bos doner)
     assert.equal('merkezEnlem' in harita.govde.talepler[0], false)
     // stoklu arama talep yazmaz
-    await getir(`/stok?barkod=${GLUKOFEN}&il=Istanbul&ilce=${ilce}`)
+    await getir(`/stok?barkod=${GLUKOFEN}&il=Istanbul&ilce=Kadikoy`)
     assert.equal((await getir(`/talep-haritasi?il=Istanbul&ilce=${ilce}`, {}, ADMIN, 'ADMIN')).govde.talepler[0].talepSayisi, 1)
   })
 
@@ -230,8 +230,16 @@ describe('MSSQL depo ve uclar', { skip: atla }, async () => {
       assert.equal((await iptal(ayse.ayirtmaKodu, 1)).govde.durum, 'IPTAL')
     })
 
-    it('hasta olmayan kullanici (doktor) hastaId vermezse 400; baslik yoksa 401 KIMLIK_YOK', async () => {
-      assert.equal((await ayirt(govdeAyirt(), DOKTOR)).durum, 400)
+    it('doktor kendi hasta kaydiyla ayirt eder; baslik yoksa 401 KIMLIK_YOK', async () => {
+      const doktorAyirt = await ayirt(govdeAyirt(), DOKTOR)
+      assert.equal(doktorAyirt.durum, 201, JSON.stringify(doktorAyirt.govde))
+      assert.equal((await getir(`/ayirt/${doktorAyirt.govde.ayirtmaKodu}/iptal`, { method: 'POST', body: '{}' }, DOKTOR)).durum, 200)
+      const ayseAdina = await ayirt(govdeAyirt(1), DOKTOR)
+      assert.equal(ayseAdina.durum, 201, JSON.stringify(ayseAdina.govde))
+      assert.equal((await iptal(ayseAdina.govde.ayirtmaKodu, 1, DOKTOR)).durum, 200)
+      const denizAdina = await ayirt(govdeAyirt(3), DOKTOR)
+      assert.equal(denizAdina.durum, 201, JSON.stringify(denizAdina.govde))
+      assert.equal((await iptal(denizAdina.govde.ayirtmaKodu, 3, DOKTOR)).durum, 200)
       const basliksiz = await ayirt(govdeAyirt(1), null)
       assert.equal(basliksiz.durum, 401)
       assert.equal(basliksiz.govde.kod, 'KIMLIK_YOK')

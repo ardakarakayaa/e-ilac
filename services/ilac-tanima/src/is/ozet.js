@@ -83,12 +83,37 @@ export function fdaKaynakHazirla(fda) {
   }
 }
 
+const kes = (deger, enCok) => {
+  const t = String(deger ?? '').trim()
+  return t ? t.slice(0, enCok) : null
+}
+
+export function uretilmisKaynakMi(kaynak) {
+  return /üretilmiş|uretilmis|openfda/i.test(String(kaynak || ''))
+}
+
+// Üretilmiş özeti dbo.Prospektus satırına çevirir. Resmi TİTCK kaydı değildir.
+export function ozettenProspektus(ozet, kaynakAd = 'Üretilmiş özet') {
+  const endikasyon = kes(ozet?.neIcinKullanilir, 1000)
+  const kullanim = kes(ozet?.nasilKullanilir, 1000)
+  if (!endikasyon && !kullanim) return null
+  const acTok = ['AC', 'TOK', 'FARKETMEZ', 'BELIRTILMEMIS'].includes(ozet?.acTok) ? ozet.acTok : 'BELIRTILMEMIS'
+  return {
+    endikasyon: endikasyon || kullanim,
+    kullanimSekli: kullanim || endikasyon,
+    aclikTokluk: acTok,
+    yanEtkiler: kes((ozet?.sikYanEtkiler || []).filter(Boolean).join(', '), 1000),
+    uyarilar: kes((ozet?.onemliUyarilar || []).filter(Boolean).join(' '), 1000),
+    kaynak: kes(kaynakAd, 200) || 'Üretilmiş özet',
+  }
+}
+
 // AI kapalıyken veya başarısızken: dbo.Prospektus alanlarından doğrudan özet (yorum eklemez).
 export function kuralOzeti(prospektus) {
   return {
     neIcinKullanilir: prospektus.endikasyon ?? null,
     nasilKullanilir: prospektus.kullanimSekli ?? null,
-    acTok: ['AC', 'TOK', 'FARKETMEZ'].includes(prospektus.aclikTokluk) ? prospektus.aclikTokluk : 'BELIRTILMEMIS',
+    acTok: ['AC', 'TOK', 'FARKETMEZ', 'BELIRTILMEMIS'].includes(prospektus.aclikTokluk) ? prospektus.aclikTokluk : 'BELIRTILMEMIS',
     onemliUyarilar: parcala(prospektus.uyarilar, /(?<=\.)\s+/).slice(0, 5),
     sikYanEtkiler: parcala(prospektus.yanEtkiler, /,|(?<=\.)\s+/).slice(0, 6),
     kimlerKullanmamali: [],

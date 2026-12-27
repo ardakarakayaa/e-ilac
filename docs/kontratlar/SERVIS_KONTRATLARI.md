@@ -91,7 +91,7 @@ Hata kodlari: `GECERSIZ_ISTEK` 400, `KIMLIK_YOK` 401, `YETKI_YOK` 403, `HASTA_BU
 | `POST /api/ilac-tanima/oku` `{kod}` | ayni | Duz barkod veya GS1 karekod (01 GTIN, 21 SN, 17 SKT, 10 parti); SKT gecmis/yakin uyarisi |
 | `POST /api/ilac-tanima/gorsel` `{gorsel}` | Anthropic Messages API | Fotograftan barkod rakamlari / ilac adi (Google Lens benzeri); en cok 5 MB JPEG/PNG/WEBP/GIF |
 | `GET /api/ilac-tanima/ara?ad=` | `dbo.Ilac` | Adla arama |
-| `GET /api/ilac-tanima/ilac/{ilacId}/ozet` | `dbo.ProspektusBelge` (resmi KT/KUB) veya `dbo.Prospektus`, `dbo.ProspektusOzet` (onbellek) | AI yalniz resmi metni ozetler; `sesliMetin`; AI yoksa / hata verirse kayitli alanlar; `?yenile=true` yalniz ADMIN |
+| `GET /api/ilac-tanima/ilac/{ilacId}/ozet` | `dbo.ProspektusBelge` (resmi KT/KUB; yoksa TİTCK’dan o ilacın KT’si) veya `dbo.Prospektus`, `dbo.ProspektusOzet` (onbellek), `dbo.KubKtKaynak` | AI yalniz resmi metni ozetler; `sesliMetin`; AI yoksa / hata verirse kayitli alanlar; `?yenile=true` yalniz ADMIN |
 | `PUT /api/ilac-tanima/yonetim/ilac/{ilacId}/belge` | `dbo.sp_ProspektusBelgeKaydet` | ADMIN: TITCK KT/KUB metnini yukler |
 
 Hata kodlari: `GECERSIZ_ISTEK`/`GECERSIZ_BARKOD` 400, `KIMLIK_YOK` 401, `YETKI_YOK` 403, `ILAC_BULUNAMADI`/`PROSPEKTUS_YOK` 404, `DESTEKLENMEYEN_GORSEL` 415, `TANINAMADI` 422, `SUNUCU_HATASI` 500, `AI_HATASI` 502, `AI_KAPALI`/`VERITABANI_YOK` 503.
@@ -100,7 +100,7 @@ Hata kodlari: `GECERSIZ_ISTEK`/`GECERSIZ_BARKOD` 400, `KIMLIK_YOK` 401, `YETKI_Y
 
 | SOAP | REST | Not |
 |---|---|---|
-| `StokSorgula` | `GET /api/ilacradar/stok` | Istege bagli `ilce`; ildeki tum eczanelere ulasilmis ve stok yoksa `dbo.IlacTalep` (KARSILANAMADI). Ildeki eczanelerden biri bile ulasilamazsa talep kaydedilmez. Stok > 0 adaylar mesafe, nobet ve guven ile siralanir; listedeki ilk uygun eczane `onerilenMi` ile isaretlenir. Katalogda varsa eczane `enlem`/`boylam` doner |
+| `StokSorgula` | `GET /api/ilacradar/stok` | Istege bagli `ilce`; verilirse yalniz o ilcenin eczanelerine bakilir. Aranan bolgedeki tum eczanelere ulasilmis ve stok yoksa `dbo.IlacTalep` (KARSILANAMADI). Bolgedeki eczanelerden biri bile ulasilamazsa talep kaydedilmez. Stok > 0 adaylar mesafe, nobet ve guven ile siralanir; listedeki ilk uygun eczane `onerilenMi` ile isaretlenir. Katalogda varsa eczane `enlem`/`boylam` doner |
 | `Ayirt` | `POST /api/ilacradar/ayirt` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_IlacEklemeYetkisi`; kayit `dbo.IlacAyirtma`. Istege bagli `receteKalemId` hastaya, barkoda ve etkin receteye aitse yazilir; uyumsuz kalem 400/409 `RECETE_KALEM_UYUMSUZ` |
 | `MuadilOner` | `GET /api/ilacradar/muadil` | `dbo.fn_MuadilIlaclar` |
 | `AyirtmaDurum` | `GET /api/ilacradar/ayirt/{kod}?hastaId=` | Hasta `X-Kullanici-Id` ile belirlenir; `hastaId` istege bagli; baska hasta icin `dbo.fn_HastaErisimVarMi` |

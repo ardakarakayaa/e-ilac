@@ -73,8 +73,12 @@ MSSQL scriptleri sirasiyla uygulanir:
 - `16_yakin_asi_ilac_tanima.sql` (yasli yakini onay matrisi, 2026 cocuk asi takvimi, ilac tanima / AI prospektus ozeti)
 - `18_ilacradar_eczane.sql` (eczaci-eczane baglantisi, Manisa eczaneleri, `dbo.fn_EczaciEczaneYetkisi`)
 - `19_vital_kpi.sql` (vital olcum kaydi/ozeti, KPI yenileme)
+- `21_auth_kayit_sifre.sql`, `22_yakin_kendi_hasta.sql`
 - `23_ornek_vital_yenile.sql`, `24_ambar_vital_boyut.sql`, `25_olap_ssas_baglanti.sql`
+- `26_doktor_hasta_ayirtma.sql`, `27_prospektus_onbellek.sql`, `28_kubkt.sql`
 - `09_dogrulama.sql`, `12_dogrulama_doz_takip.sql`, `17_dogrulama_yakin_asi.sql`, `20_dogrulama_vital_kpi.sql`
+
+TİTCK xlsx aktarımı (`npm run db:ilac-aktar`) `dbo.Ilac` kataloğunu doldurur. KÜB/KT indeksi `npm run db:kubkt-indeks` ile gelir; KT metni ilaç ilk açılınca `dbo.ProspektusBelge` tablosuna yazılır.
 
 Kurulum:
 ```bash

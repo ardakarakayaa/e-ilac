@@ -49,13 +49,26 @@ export function sahteDepoOlustur() {
     async ozetGetir(id, sha, model) {
       return ozetler.get(`${id}|${sha}|${model}`) ?? null
     },
+    async sonOzetGetir(id) {
+      const kayit = [...ozetler.entries()].reverse().find(([anahtar]) => anahtar.startsWith(`${id}|`))
+      return kayit ? kayit[1] : null
+    },
     async ozetKaydet(id, sha, model, ozet) {
       ozetler.set(`${id}|${sha}|${model}`, ozet)
+    },
+    async prospektusYoksaKaydet(id, kayit) {
+      if (prospektus[id] || !kayit) return false
+      prospektus[id] = { ...kayit, guncellemeTarihi: '2026-12-27' }
+      return true
     },
     async belgeKaydet(b) {
       cagrilar.push({ islem: 'belgeKaydet', ...b })
       if (!ilaclar.some((i) => i.ilacId === b.ilacId)) throw sqlHatasi(50121, 'İlaç bulunamadı.')
       belgeler[b.ilacId] = { belgeTuru: b.belgeTuru, kaynakUrl: b.kaynakUrl, belgeTarihi: b.belgeTarihi, metin: b.metin }
+    },
+    async belgeSistemKaydet(b) {
+      cagrilar.push({ islem: 'belgeSistemKaydet', ilacId: b.ilacId })
+      if (!belgeler[b.ilacId]) belgeler[b.ilacId] = { belgeTuru: b.belgeTuru, kaynakUrl: b.kaynakUrl, belgeTarihi: b.belgeTarihi, metin: b.metin }
     },
     async tanimaLogla(k) {
       loglar.push(k)

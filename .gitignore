@@ -13,8 +13,9 @@ gateway/target/
 *.iml
 .vscode/
 
-# Büyük veri dosyaları (TİTCK ilaç listesi vb.)
+# Büyük Excel dosyaları; TİTCK ilaç listesi teslim için repoda durur
 *.xlsx
+!scripts/sgk_ilac.xlsx
 
 # Python
 __pycache__/

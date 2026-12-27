@@ -1,8 +1,11 @@
 // İlaç tanıma servisinin TEK veri erişim modülü (database/16_yakin_asi_ilac_tanima.sql, bölüm C + dbo.Ilac / dbo.Prospektus).
 // Testlerde test/sahte-depo.js kullanılır.
-import { sorgu, sql } from './baglanti.js'
+import { havuz, sorgu, sql } from './baglanti.js'
 
 const TARIH = (kolon) => `CONVERT(VARCHAR(10), ${kolon}, 23)`
+// TİTCK adları ASCII büyük I tutar (AUGMENTIN). Turkish_CI_AS I=ı eşler, i değil;
+// "augment" bulunur, "augmentin" bulunmaz. Latin1 I=i=ı=İ kabul eder.
+const ARAMA_KARSILASTIRMA = 'Latin1_General_100_CI_AI'
 
 const ILAC_KOLONLARI = `i.IlacId, i.Barkod, i.Ad, e.Ad AS EtkenMadde, COALESCE(i.AtcKodu, e.AtcKodu) AS AtcKodu, i.Form, i.Doz,
        i.Uretici, i.ReceteTuru, i.AktifMi,
@@ -71,7 +74,7 @@ export async function adlaAra(ad, doz) {
     const satirlar = await sorgu(
       `SELECT TOP (10) ${ILAC_KOLONLARI}
        FROM dbo.Ilac i JOIN dbo.EtkenMadde e ON e.EtkenMaddeId = i.EtkenMaddeId
-       WHERE i.AktifMi = 1 AND i.Ad LIKE @p ESCAPE '\\'
+       WHERE i.AktifMi = 1 AND i.Ad LIKE @p COLLATE ${ARAMA_KARSILASTIRMA} ESCAPE '\\'
        ORDER BY LEN(i.Ad), i.Ad;`,
       { p: [sql.NVarChar(200), p] },
     )
@@ -106,6 +109,33 @@ export async function prospektusKaynaklari(ilacId) {
   }
 }
 
+export async function sonOzetGetir(ilacId) {
+  const [r] = await sorgu(
+    'SELECT TOP (1) OzetJson FROM dbo.ProspektusOzet WHERE IlacId = @i ORDER BY OlusturmaZamani DESC, OzetId DESC;',
+    { i: [sql.Int, ilacId] },
+  )
+  return r ? JSON.parse(r.OzetJson) : null
+}
+
+export async function prospektusYoksaKaydet(ilacId, kayit) {
+  if (!kayit?.endikasyon || !kayit?.kullanimSekli) return false
+  await sorgu(
+    `IF NOT EXISTS (SELECT 1 FROM dbo.Prospektus WHERE IlacId = @i)
+         INSERT INTO dbo.Prospektus (IlacId, Endikasyon, KullanimSekli, AclikTokluk, YanEtkiler, Uyarilar, Kaynak)
+         VALUES (@i, @e, @k, @a, @y, @u, @kaynak);`,
+    {
+      i: [sql.Int, ilacId],
+      e: [sql.NVarChar(1000), kayit.endikasyon],
+      k: [sql.NVarChar(1000), kayit.kullanimSekli],
+      a: [sql.VarChar(16), kayit.aclikTokluk || 'BELIRTILMEMIS'],
+      y: [sql.NVarChar(1000), kayit.yanEtkiler],
+      u: [sql.NVarChar(1000), kayit.uyarilar],
+      kaynak: [sql.NVarChar(200), kayit.kaynak || 'Üretilmiş özet'],
+    },
+  )
+  return true
+}
+
 export async function ozetGetir(ilacId, sha256, model) {
   const [r] = await sorgu('SELECT OzetJson FROM dbo.ProspektusOzet WHERE IlacId = @i AND KaynakSha256 = @s AND Model = @m;', {
     i: [sql.Int, ilacId],
@@ -135,10 +165,119 @@ export async function belgeKaydet({ ilacId, kullaniciId, belgeTuru, kaynakUrl, b
       i: [sql.Int, ilacId],
       k: [sql.Int, kullaniciId],
       t: [sql.VarChar(3), belgeTuru],
-      u: [sql.NVarChar(400), kaynakUrl],
+      u: [sql.NVarChar(500), kaynakUrl],
       d: [sql.VarChar(10), belgeTarihi],
       metin: [sql.NVarChar(sql.MAX), metin],
       s: [sql.Char(64), sha256],
+    },
+  )
+}
+
+// Sistem, ilk özet isteğinde TİTCK KT metnini yazar. ADMIN yüklemesinin üzerine yazılmaz.
+export async function belgeSistemKaydet({ ilacId, belgeTuru, kaynakUrl, belgeTarihi, metin, sha256 }) {
+  await sorgu(
+    `IF NOT EXISTS (SELECT 1 FROM dbo.ProspektusBelge WHERE IlacId = @i)
+         INSERT INTO dbo.ProspektusBelge (IlacId, BelgeTuru, KaynakUrl, BelgeTarihi, Metin, MetinSha256, YukleyenKullaniciId)
+         VALUES (@i, @t, @u, @d, @metin, @s, NULL);`,
+    {
+      i: [sql.Int, ilacId],
+      t: [sql.VarChar(3), belgeTuru],
+      u: [sql.NVarChar(500), kaynakUrl],
+      d: [sql.VarChar(10), belgeTarihi],
+      metin: [sql.NVarChar(sql.MAX), metin],
+      s: [sql.Char(64), sha256],
+    },
+  )
+}
+
+export async function belgeUrlIle(kaynakUrl) {
+  if (!kaynakUrl) return null
+  const [r] = await sorgu(
+    `SELECT TOP (1) BelgeTuru, KaynakUrl, ${TARIH('BelgeTarihi')} AS BelgeTarihi, Metin
+     FROM dbo.ProspektusBelge WHERE KaynakUrl = @u;`,
+    { u: [sql.NVarChar(500), kaynakUrl] },
+  )
+  return r ? { belgeTuru: r.BelgeTuru, kaynakUrl: r.KaynakUrl, belgeTarihi: r.BelgeTarihi ?? null, metin: r.Metin } : null
+}
+
+export async function kubktIndeksDurum() {
+  const [r] = await sorgu(
+    `SELECT COUNT(*) AS Adet,
+            DATEDIFF(MILLISECOND, MAX(GuncellemeZamani), SYSDATETIME()) AS YasMs
+     FROM dbo.KubKtKaynak;`,
+  )
+  return { adet: Number(r?.Adet ?? 0), yasMs: r?.YasMs == null ? null : Number(r.YasMs) }
+}
+
+export async function kubktAdaylar(marka) {
+  if (!marka) return []
+  const satirlar = await sorgu(
+    `SELECT TOP (80) KaynakId, Ad, Firma, KubUrl, KtUrl,
+            ${TARIH('KubTarihi')} AS KubTarihi, ${TARIH('KtTarihi')} AS KtTarihi
+     FROM dbo.KubKtKaynak
+     WHERE AdAnahtar LIKE @m
+     ORDER BY Ad;`,
+    { m: [sql.NVarChar(420), `%${marka}%`] },
+  )
+  return satirlar.map((r) => ({
+    kaynakId: r.KaynakId,
+    ad: r.Ad,
+    firma: r.Firma ?? null,
+    kubUrl: r.KubUrl ?? null,
+    ktUrl: r.KtUrl ?? null,
+    kubTarihi: r.KubTarihi ?? null,
+    ktTarihi: r.KtTarihi ?? null,
+  }))
+}
+
+export async function kubktEslesmeKaydet(ilacId, kaynakId, skor) {
+  await sorgu(
+    `MERGE dbo.KubKtEslesme AS h
+     USING (SELECT @i AS IlacId) AS k ON h.IlacId = k.IlacId
+     WHEN MATCHED THEN UPDATE SET KaynakId = @k, Skor = @s, EslesmeZamani = SYSDATETIME()
+     WHEN NOT MATCHED THEN INSERT (IlacId, KaynakId, Skor) VALUES (@i, @k, @s);`,
+    { i: [sql.Int, ilacId], k: [sql.Int, kaynakId], s: [sql.Decimal(5, 4), skor] },
+  )
+}
+
+export async function kubktIndeksYaz(kayitlar) {
+  // Uygulama login'inde DELETE yoktur; indeks anahtar üzerinden güncellenir.
+  for (let i = 0; i < kayitlar.length; i += 40) {
+    const dilim = kayitlar.slice(i, i + 40)
+    const istek = (await havuz()).request()
+    const degerler = dilim.map((k, n) => {
+      istek.input(`a${n}`, sql.Char(64), k.kaynakAnahtar)
+      istek.input(`b${n}`, sql.NVarChar(400), k.ad)
+      istek.input(`c${n}`, sql.NVarChar(400), k.adAnahtar)
+      istek.input(`d${n}`, sql.NVarChar(200), k.etkenMadde)
+      istek.input(`e${n}`, sql.NVarChar(250), k.firma)
+      istek.input(`f${n}`, sql.VarChar(10), k.kubTarihi)
+      istek.input(`g${n}`, sql.VarChar(10), k.ktTarihi)
+      istek.input(`h${n}`, sql.NVarChar(500), k.kubUrl)
+      istek.input(`i${n}`, sql.NVarChar(500), k.ktUrl)
+      return `(@a${n}, @b${n}, @c${n}, @d${n}, @e${n}, @f${n}, @g${n}, @h${n}, @i${n})`
+    })
+    await istek.query(
+      `MERGE dbo.KubKtKaynak AS h
+       USING (VALUES ${degerler.join(',')}) AS k (KaynakAnahtar, Ad, AdAnahtar, EtkenMadde, Firma, KubTarihi, KtTarihi, KubUrl, KtUrl)
+       ON h.KaynakAnahtar = k.KaynakAnahtar
+       WHEN MATCHED THEN UPDATE SET Ad = k.Ad, AdAnahtar = k.AdAnahtar, EtkenMadde = k.EtkenMadde, Firma = k.Firma,
+            KubTarihi = k.KubTarihi, KtTarihi = k.KtTarihi, KubUrl = k.KubUrl, KtUrl = k.KtUrl, GuncellemeZamani = SYSDATETIME()
+       WHEN NOT MATCHED THEN INSERT (KaynakAnahtar, Ad, AdAnahtar, EtkenMadde, Firma, KubTarihi, KtTarihi, KubUrl, KtUrl)
+            VALUES (k.KaynakAnahtar, k.Ad, k.AdAnahtar, k.EtkenMadde, k.Firma, k.KubTarihi, k.KtTarihi, k.KubUrl, k.KtUrl);`,
+    )
+  }
+}
+
+export async function kubktIndeksLogla({ kayitSayisi, baslama, basarili, hata }) {
+  await sorgu(
+    `INSERT INTO dbo.KubKtIndeksLog (KayitSayisi, BaslamaZamani, Basarili, Hata)
+     VALUES (@n, @z, @b, @h);`,
+    {
+      n: [sql.Int, kayitSayisi],
+      z: [sql.DateTime2, baslama],
+      b: [sql.Bit, basarili ? 1 : 0],
+      h: [sql.NVarChar(400), hata],
     },
   )
 }

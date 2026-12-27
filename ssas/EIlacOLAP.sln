@@ -1,0 +1,13 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+Project("{F089135E-8BFE-4C43-9C14-A476BDB9CBCB}") = "EIlacOLAP", "EIlacOLAP\EIlacOLAP.dwproj", "{9F2B1D3C-5E88-4B22-8D4F-E11AC5515002}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Development|AnyCPU = Development|AnyCPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{9F2B1D3C-5E88-4B22-8D4F-E11AC5515002}.Development|AnyCPU.ActiveCfg = Development|AnyCPU
+		{9F2B1D3C-5E88-4B22-8D4F-E11AC5515002}.Development|AnyCPU.Build.0 = Development|AnyCPU
+	EndGlobalSection
+EndGlobal

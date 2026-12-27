@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="ilac"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/kisayol_ilac"
+        android:shortcutLongLabel="@string/kisayol_ilac_uzun">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.eilac.app"
+            android:targetClass="com.eilac.app.MainActivity">
+            <extra android:name="rota" android:value="/ilac" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="takvim"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/kisayol_takvim"
+        android:shortcutLongLabel="@string/kisayol_takvim">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.eilac.app"
+            android:targetClass="com.eilac.app.MainActivity">
+            <extra android:name="rota" android:value="/takvim" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="raporlar"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/kisayol_rapor"
+        android:shortcutLongLabel="@string/kisayol_rapor_uzun">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.eilac.app"
+            android:targetClass="com.eilac.app.MainActivity">
+            <extra android:name="rota" android:value="/raporlar" />
+        </intent>
+    </shortcut>
+</shortcuts>

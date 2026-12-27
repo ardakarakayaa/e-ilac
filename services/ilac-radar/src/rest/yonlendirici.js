@@ -72,7 +72,12 @@ function rotalar(radar) {
       desen: /^\/muadil$/,
       GET: async ({ sorgu }) => ({
         durum: 200,
-        govde: await radar.muadilOner({ barkod: sorgu.get('barkod') ?? undefined, il: sorgu.get('il') ?? undefined, ...konum(sorgu) }),
+        govde: await radar.muadilOner({
+          barkod: sorgu.get('barkod') ?? undefined,
+          il: sorgu.get('il') ?? undefined,
+          ilce: sorgu.get('ilce') ?? undefined,
+          ...konum(sorgu),
+        }),
       }),
     },
     {

@@ -1,0 +1,18 @@
+e-İlaç teslim
+Tarih: 27 Aralık 2026
+
+GitHub (herkese açık): https://github.com/ardakarakayaa/e-ilac
+Trello (herkese açık): https://trello.com/b/tsU56zwH
+Sunum: teslim/e-ilac-sunum.pptx
+Emülatör APK: teslim/e-ilac-emulator-debug.apk  (http://10.0.2.2:8090)
+Telefon APK: teslim/e-ilac-telefon-debug.apk   (http://192.168.1.202:8090)
+
+İlaç listesi: scripts/sgk_ilac.xlsx
+  npm run db:ilac-aktar
+
+VTYS (.env içinde MSSQL_SERVER):
+  npm run ssis:uret
+  npm run ssis:calistir
+  npm run ssas:kur
+  SSAS Visual Studio: ssas/EIlacOLAP.sln
+  SSIS proje: ssis/EIlacSSIS.dtproj

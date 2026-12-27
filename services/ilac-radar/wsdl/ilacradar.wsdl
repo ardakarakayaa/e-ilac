@@ -103,9 +103,9 @@
         </xsd:sequence>
       </xsd:complexType>
 
-      <!-- StokSorgula: ilce istege baglidir; verilirse ve hicbir eczanede stok yoksa karsilanamayan talep olarak kaydedilir.
-           Broker ildeki eczanelere sorar; stok > 0 adaylar mesafe (konum varsa), nobet ve guven ile siralanir,
-           listedeki ilk uygun eczane onerilenMi=true olur. Kullanici listeden baska eczane secebilir. -->
+      <!-- StokSorgula: ilce istege baglidir; verilirse yalniz o ilcenin eczanelerine bakilir ve hicbirinde stok yoksa
+           karsilanamayan talep olarak kaydedilir. Ilce yoksa broker ildeki eczanelere sorar. Stok > 0 adaylar
+           mesafe (konum varsa), nobet ve guven ile siralanir; listedeki ilk uygun eczane onerilenMi=true olur. -->
       <xsd:element name="StokSorgula">
         <xsd:complexType>
           <xsd:sequence>
@@ -168,12 +168,13 @@
         </xsd:restriction>
       </xsd:simpleType>
 
-      <!-- MuadilOner: ayni etken maddeli ilaclar ve bunlarin stogu olan eczaneler (verilen ildeki). -->
+      <!-- MuadilOner: ayni etken maddeli ilaclar ve bunlarin stogu olan eczaneler. ilce verilirse yalniz o ilce. -->
       <xsd:element name="MuadilOner">
         <xsd:complexType>
           <xsd:sequence>
             <xsd:element name="barkod" type="xsd:string"/>
             <xsd:element name="il" type="xsd:string"/>
+            <xsd:element name="ilce" type="xsd:string" minOccurs="0"/>
             <xsd:element name="enlem" type="xsd:decimal" minOccurs="0"/>
             <xsd:element name="boylam" type="xsd:decimal" minOccurs="0"/>
           </xsd:sequence>

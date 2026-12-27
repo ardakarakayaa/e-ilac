@@ -2,6 +2,8 @@
 
 `scripts/sgk_ilac.xlsx` (TİTCK SKRS e-reçete ilaç listesi) dosyasındaki aktif ve pasif ürünleri `EIlacDB.dbo.Ilac` kataloğuna aktarır. Barkod tekil anahtardır; script tekrar çalıştırıldığında mükerrer kayıt üretmez.
 
+Bu aktarım ilaç adı, barkod, ATC, firma ve reçete türünü yazar. `dbo.Prospektus` ve `dbo.ProspektusBelge` dolmaz. Kullanma Talimatı / KÜB tam metni xlsx içinde yoktur. KÜB/KT indeksi ayrıdır: `npm run db:kubkt-indeks`. İlaç ilk açılınca yalnız o ürünün KT PDF’si alınır ve `dbo.ProspektusBelge` yazılır. ADMIN yüklemesi yedek yoldur.
+
 | Dosya | Görev |
 |---|---|
 | `scripts/import_titck_ilac.py` | Excel okuma, normalizasyon, staging yükleme, upsert çağrısı |
@@ -55,7 +57,7 @@ Okunan sekmeler: `AKTİF ÜRÜNLER LİSTESİ`, `PASİF ÜRÜNLER LİSTESİ` (ba�
 ## Güvenlik ve repo hijyeni
 
 - Kimlik bilgisi koda yazılmaz; `.env` zaten git dışıdır.
-- `.gitignore` içinde `*.xlsx` vardır. Script ayrıca çalışırken Excel dosyasının yok sayıldığını `git check-ignore` ile doğrular, değilse kuralı ekler; dosya git'te takipliyse `git rm --cached` uyarısı verir.
+- `scripts/sgk_ilac.xlsx` teslim için repodadır. `.gitignore` diğer `*.xlsx` dosyalarını yok sayar; katalog dosyası `!scripts/sgk_ilac.xlsx` ile açıktır.
 
 ## Test notları
 

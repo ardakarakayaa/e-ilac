@@ -45,7 +45,23 @@ function ilceDogrula(ilce) {
   if (typeof ilce !== 'string' || ilce.trim() === '' || ilce.length > 60) {
     throw new RadarHatasi('GECERSIZ_ISTEK', 'ilce en fazla 60 karakter olmalidir.')
   }
-  return ilce
+  return ilce.trim()
+}
+
+function bolgeAnahtar(deger) {
+  return String(deger || '')
+    .trim()
+    .toLocaleLowerCase('tr-TR')
+    .replaceAll('ı', 'i')
+    .replaceAll('ş', 's')
+    .replaceAll('ğ', 'g')
+    .replaceAll('ü', 'u')
+    .replaceAll('ö', 'o')
+    .replaceAll('ç', 'c')
+}
+
+function ilceEsit(a, b) {
+  return bolgeAnahtar(a) === bolgeAnahtar(b)
 }
 
 function hastaIdDogrula(hastaId) {
@@ -142,12 +158,12 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     return ilac
   }
 
-  // Ildeki tum eczanelere ulasilmis, hicbirinde kullanilabilir stok yoksa ve ilce verilmisse karsilanamayan talep kaydedilir.
+  // Ilce verilmisse o ilcedeki, yoksa ildeki eczanelere bakilir. Hepsi erisilmis ve stok yoksa talep kaydedilir.
   // Islemin yapilacagi hastayi oturumdaki kullanicidan turetir.
   //  - kimlik yoksa KIMLIK_YOK (401)
   //  - istenenHastaId yoksa: kullanicinin kendi hastasi (hasta degilse GECERSIZ_ISTEK)
   //  - kendi hastasi ise izinli; baska hasta ise `izin` kurali (veritabani UDF'si) gerekir, yoksa YETKISIZ_ISLEM (403)
-  // izin: 'ekle' = dbo.fn_IlacEklemeYetkisi (ayirt, iptal), 'gor' = dbo.fn_HastaErisimVarMi (durum).
+  // izin: 'ekle' = dbo.fn_AyirtmaYetkisi (ayirt, iptal), 'gor' = dbo.fn_HastaErisimVarMi (durum).
   async function hastaCozumle(kimlik, istenenHastaId, izin) {
     if (!kimlik || !Number.isInteger(kimlik.kullaniciId) || kimlik.kullaniciId < 1) {
       throw new RadarHatasi('KIMLIK_YOK', 'Kimlik bilgisi yok; istek gateway uzerinden, oturum acilarak gelmelidir.')
@@ -185,7 +201,8 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     ilDogrula(il)
     const ilceDegeri = ilceDogrula(ilce)
     const konum = konumDogrula(enlem, boylam)
-    const liste = await depo.eczaneleriListele(il)
+    const ildekiler = await depo.eczaneleriListele(il)
+    const liste = ilceDegeri ? ildekiler.filter((e) => ilceEsit(e.ilce, ilceDegeri)) : ildekiler
     const stoklar = await depo.kullanilabilirStoklar([katalogBarkod], liste.map((e) => e.eczaneKodu), { il })
     // Stok kaynagina ulasilamayan eczane (anahtari yok) sonuctan atlanir.
     const eczaneler = oneriIsaretle(
@@ -194,7 +211,7 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
         .map((e) => eczaneKaydi(e, stoklar[katalogBarkod][e.eczaneKodu], konum))
         .sort(eczaneSirala),
     )
-    // Ildeki eczanelerden biri bile erisilemediyse talep kaydedilmez: erisilemeyen eczanenin stogu bilinmedigi icin
+    // Aranan bolgedeki eczanelerden biri bile erisilemediyse talep kaydedilmez: erisilemeyen eczanenin stogu bilinmedigi icin
     // "karsilanamadi" bilgisi kesin degildir.
     const erisilemeyenVar = eczaneler.length < liste.length
     if (ilceDegeri && !erisilemeyenVar && !eczaneler.some((e) => e.adet > 0)) {
@@ -214,12 +231,14 @@ export function radarOlustur(depo, { log = () => {} } = {}) {
     return { ilac: ilacOzeti(ilac), eczaneler }
   }
 
-  async function muadilOner({ barkod, il, enlem, boylam }) {
+  async function muadilOner({ barkod, il, ilce, enlem, boylam }) {
     const ilac = await ilacGetir(barkod)
     ilDogrula(il)
+    const ilceDegeri = ilceDogrula(ilce)
     const konum = konumDogrula(enlem, boylam)
     const muadilListesi = await depo.muadilleriBul(ilac.ilacId)
-    const liste = await depo.eczaneleriListele(il)
+    const ildekiler = await depo.eczaneleriListele(il)
+    const liste = ilceDegeri ? ildekiler.filter((e) => ilceEsit(e.ilce, ilceDegeri)) : ildekiler
     const stoklar = await depo.kullanilabilirStoklar(muadilListesi.map((m) => m.barkod), liste.map((e) => e.eczaneKodu), { il })
     const muadiller = muadilListesi.map((m) => ({
       barkod: m.barkod,

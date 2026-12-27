@@ -1,11 +1,13 @@
 <script setup>
-import { onUnmounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import Buton from './Buton.vue'
 import { gorselTani, kodOku } from '../api/tanima'
 
-const emit = defineEmits(['sonuc', 'hata'])
+const emit = defineEmits(['sonuc', 'hata', 'kapat'])
 
 const video = ref(null)
+const galeriGirdi = ref(null)
+const kameraGirdi = ref(null)
 const acik = ref(false)
 const durum = ref('')
 const mesgul = ref(false)
@@ -49,81 +51,147 @@ async function isle(istek, mesaj) {
   }
 }
 
+async function kodBul(kaynak) {
+  if (!dedektor) await dedektorKur()
+  if (!dedektor) return ''
+  try {
+    const bulunan = await dedektor.detect(kaynak)
+    return bulunan.find((b) => b.rawValue)?.rawValue || ''
+  } catch {
+    return ''
+  }
+}
+
 async function tara() {
   if (mesgul.value || !dedektor || !video.value || video.value.readyState < 2) return
-  try {
-    const bulunan = await dedektor.detect(video.value)
-    const kod = bulunan.find((b) => b.rawValue)?.rawValue
-    if (kod) {
-      navigator.vibrate?.(80)
-      await isle(() => kodOku(kod), 'Kod okundu, ilaç aranıyor…')
+  const kod = await kodBul(video.value)
+  if (kod) {
+    navigator.vibrate?.(80)
+    await isle(() => kodOku(kod), 'Kod okundu, ilaç aranıyor…')
+  }
+}
+
+async function dedektorKur() {
+  const istenen = ['data_matrix', 'ean_13', 'ean_8', 'upc_a', 'qr_code', 'code_128']
+  let Detector = window.BarcodeDetector
+  if (!Detector) {
+    try {
+      const modul = await import('barcode-detector/ponyfill')
+      modul.prepareZXingModule({
+        overrides: {
+          locateFile: (dosya, onek) => (String(dosya).endsWith('.wasm') ? '/zxing_reader.wasm' : `${onek || ''}${dosya}`),
+        },
+      })
+      Detector = modul.BarcodeDetector
+    } catch {
+      Detector = null
     }
-  } catch { /* sonraki kare */ }
+  }
+  if (!Detector) return false
+  const destek = await Detector.getSupportedFormats?.().catch(() => istenen) ?? istenen
+  const bicimler = istenen.filter((b) => destek.includes(b))
+  if (!bicimler.length) return false
+  dedektor = new Detector({ formats: bicimler })
+  return true
 }
 
 async function kameraAc() {
   durum.value = ''
   if (!navigator.mediaDevices?.getUserMedia) {
-    durum.value = 'Bu tarayıcı kameraya erişemiyor. Fotoğraf seç veya barkodu yaz.'
+    durum.value = 'Bu tarayıcı kameraya erişemiyor. Galeriden fotoğraf seç veya barkodu yaz.'
+    emit('hata', durum.value)
     return
   }
   try {
-    akis = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+    akis = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    })
   } catch {
-    durum.value = 'Kamera izni verilmedi.'
+    durum.value = 'Kamera izni verilmedi. Ayarlardan kamera iznini aç.'
+    emit('hata', durum.value)
     return
   }
   acik.value = true
-  await new Promise((c) => requestAnimationFrame(c))
+  await nextTick()
+  if (!video.value) return
   video.value.srcObject = akis
   await video.value.play()
-  if ('BarcodeDetector' in window) {
-    const istenen = ['data_matrix', 'ean_13', 'ean_8', 'upc_a', 'qr_code', 'code_128']
-    const destek = await BarcodeDetector.getSupportedFormats().catch(() => [])
-    const bicimler = istenen.filter((b) => destek.includes(b))
-    if (bicimler.length) {
-      dedektor = new BarcodeDetector({ formats: bicimler })
-      durum.value = 'Barkodu veya karekodu çerçeveye getir.'
-      tarama = setInterval(tara, 300)
-      return
-    }
+  if (await dedektorKur()) {
+    durum.value = 'Barkodu veya karekodu çerçeveye getir.'
+    tarama = setInterval(tara, 280)
+    return
   }
-  durum.value = 'Cihaz barkodu okuyamıyor. Fotoğraf çek ve tanı.'
+  durum.value = 'Canlı barkod okuma yok. Fotoğraf çekerek tanı.'
+}
+
+async function fotoIsle(kaynak, en, boy) {
+  const kod = await kodBul(kaynak)
+  if (kod) {
+    navigator.vibrate?.(80)
+    await isle(() => kodOku(kod), 'Kod okundu, ilaç aranıyor…')
+    return
+  }
+  await isle(() => gorselTani(kucult(kaynak, en, boy)), 'Fotoğraf inceleniyor…')
 }
 
 function fotoCek() {
   const v = video.value
-  if (!v?.videoWidth) return
-  isle(() => gorselTani(kucult(v, v.videoWidth, v.videoHeight)), 'Fotoğraf inceleniyor…')
+  if (!v?.videoWidth) {
+    durum.value = 'Kamera henüz hazır değil.'
+    return
+  }
+  fotoIsle(v, v.videoWidth, v.videoHeight)
 }
 
 function fotoSec(ev) {
   const dosya = ev.target.files?.[0]
   if (!dosya) return
   const resim = new Image()
-  resim.onload = () => {
-    isle(() => gorselTani(kucult(resim, resim.naturalWidth, resim.naturalHeight)), 'Fotoğraf inceleniyor…')
+  resim.onload = async () => {
+    await fotoIsle(resim, resim.naturalWidth, resim.naturalHeight)
     URL.revokeObjectURL(resim.src)
+  }
+  resim.onerror = () => {
+    durum.value = 'Fotoğraf okunamadı.'
+    emit('hata', durum.value)
   }
   resim.src = URL.createObjectURL(dosya)
   ev.target.value = ''
 }
+
+function kapat() {
+  durdur()
+  emit('kapat')
+}
+
+onMounted(kameraAc)
 </script>
 
 <template>
-  <div class="space-y-2">
-    <div v-if="acik" class="relative overflow-hidden rounded-xl bg-black">
-      <video ref="video" class="aspect-[3/4] max-h-72 w-full object-cover" playsinline muted />
+  <Teleport to="body">
+    <div class="fixed inset-0 z-50 flex flex-col bg-black text-white">
+      <div class="guvenli-ust flex items-center justify-between px-4 py-3">
+        <p class="font-medium">İlaç tara</p>
+        <button type="button" class="rounded-full px-3 py-1 text-sm text-white/80" @click="kapat">Kapat</button>
+      </div>
+      <div class="relative min-h-0 flex-1 bg-black">
+        <video ref="video" class="h-full w-full object-cover" playsinline muted autoplay />
+        <div class="pointer-events-none absolute inset-8 rounded-2xl border-2 border-white/70" />
+      </div>
+      <div class="guvenli-alt space-y-2 bg-black/90 px-4 py-3">
+        <p class="text-sm text-white/80">{{ durum || (acik ? 'Kamera açık' : 'Kamera açılıyor…') }}</p>
+        <div class="grid grid-cols-2 gap-2">
+          <Buton type="button" :disabled="!acik || mesgul" @click="fotoCek">Fotoğraf çek</Buton>
+          <Buton type="button" tur="ikincil" @click="kapat">Durdur</Buton>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <Buton type="button" tur="ikincil" :disabled="mesgul" @click="galeriGirdi?.click()">Galeriden seç</Buton>
+          <Buton type="button" tur="ikincil" :disabled="mesgul" @click="kameraGirdi?.click()">Kameradan çek</Buton>
+        </div>
+        <input ref="galeriGirdi" type="file" accept="image/*" class="hidden" @change="fotoSec" />
+        <input ref="kameraGirdi" type="file" accept="image/*" capture="environment" class="hidden" @change="fotoSec" />
+      </div>
     </div>
-    <div class="grid grid-cols-2 gap-2">
-      <Buton v-if="!acik" type="button" @click="kameraAc">Kamerayı aç</Buton>
-      <Buton v-else type="button" tur="ikincil" @click="durdur">Durdur</Buton>
-      <Buton type="button" tur="ikincil" :disabled="!acik" @click="fotoCek">Fotoğraf çek</Buton>
-    </div>
-    <label class="block text-sm text-ana">
-      Fotoğraf seç
-      <input type="file" accept="image/*" capture="environment" class="mt-1 block w-full text-xs" @change="fotoSec" />
-    </label>
-    <p v-if="durum" class="text-sm text-soluk">{{ durum }}</p>
-  </div>
+  </Teleport>
 </template>

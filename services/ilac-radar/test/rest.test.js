@@ -36,6 +36,24 @@ describe('REST', () => {
     assert.deepEqual(govde.eczaneler.map((e) => [e.eczaneKodu, e.adet, e.nobetciMi]), [['ECZ-34-001', 6, true]])
   })
 
+  it('GET /stok ilce verilince yalniz o ilcenin eczanelerini doner', async () => {
+    const { durum, govde } = await getir(`/stok?barkod=${PAROL}&il=Manisa&ilce=Yunusemre`)
+    assert.equal(durum, 200)
+    assert.deepEqual(govde.eczaneler.map((e) => e.eczaneKodu), ['ECZ-45-002'])
+    const cigli = await getir(`/stok?barkod=${PAROL}&il=Izmir&ilce=Cigli`)
+    assert.equal(cigli.govde.eczaneler.length, 0) // sahte katalogda Cigli yok; Karsiyaka gelmez
+    const izmir = await getir(`/stok?barkod=${PAROL}&il=Izmir`)
+    assert.equal(izmir.govde.eczaneler.some((e) => e.eczaneKodu === 'ECZ-35-001'), true)
+  })
+
+  it('GET /muadil ilce verilince yalniz o ilcedeki stoklu eczaneleri doner', async () => {
+    const { govde } = await getir(`/muadil?barkod=${PAROL}&il=Manisa&ilce=Yunusemre`)
+    const calpol = govde.muadiller.find((m) => m.barkod === CALPOL)
+    assert.ok(calpol)
+    assert.ok(calpol.eczaneler.length > 0)
+    assert.equal(calpol.eczaneler.every((e) => e.ilce === 'Yunusemre'), true)
+  })
+
   it('GET /stok gecersiz barkod icin 400 ve ortak hata govdesi doner', async () => {
     const { durum, govde } = await getir('/stok?barkod=12ab&il=Ankara', { headers: { 'X-Correlation-Id': 'abc' } })
     assert.equal(durum, 400)

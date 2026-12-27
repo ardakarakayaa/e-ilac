@@ -25,6 +25,16 @@ function envOku() {
 const env = envOku()
 const gatewayPort = Number(env.GATEWAY_PORT || 8080)
 
+{
+  const { spawnSync } = await import('node:child_process')
+  const kontrol = spawnSync(process.execPath, [path.join(kok, 'scripts', 'yigin-kontrol.mjs')], {
+    cwd: kok,
+    stdio: 'inherit',
+    env: process.env,
+  })
+  if (kontrol.status !== 0) process.exit(kontrol.status ?? 1)
+}
+
 const nodeServisler = [
   { ad: 'doz', klasor: 'services/doz', giris: 'src/index.js', port: Number(env.DOZ_GRPC_PORT || 50051) },
   { ad: 'prospektus', klasor: 'services/prospektus', giris: 'src/index.js', port: Number(env.PROSPEKTUS_PORT || 4002) },
@@ -60,7 +70,7 @@ function bagimlilikVar(klasor) {
 const eksik = nodeServisler.filter((s) => !bagimlilikVar(s.klasor)).map((s) => s.klasor)
 if (!bagimlilikVar('frontend')) eksik.push('frontend')
 if (eksik.length) {
-  console.error(`node_modules yok: ${eksik.join(', ')}. İlgili klasörde npm ci çalıştırın.`)
+  console.error(`node_modules yok: ${eksik.join(', ')}.`)
   process.exit(1)
 }
 

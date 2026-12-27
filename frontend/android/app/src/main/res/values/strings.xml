@@ -4,4 +4,10 @@
     <string name="title_activity_main">e-İlaç</string>
     <string name="package_name">com.eilac.app</string>
     <string name="custom_url_scheme">com.eilac.app</string>
+    <string name="kisayol_ilac">İlaç tara</string>
+    <string name="kisayol_ilac_uzun">Barkod veya ilaç tara</string>
+    <string name="kisayol_takvim">Takvim</string>
+    <string name="kisayol_rapor">Raporlar</string>
+    <string name="kisayol_rapor_uzun">Sağlık raporları</string>
 </resources>
+

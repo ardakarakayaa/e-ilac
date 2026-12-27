@@ -1,23 +1,23 @@
 <?xml version="1.0"?>
 <DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts"
   DTS:refId="Package"
-  DTS:CreationDate="12/26/2026 6:59:33 PM"
+  DTS:CreationDate="12/27/2026 2:09:37 PM"
   DTS:CreationName="Microsoft.Package"
   DTS:CreatorComputerName="DESKTOP-GFL23CG"
   DTS:CreatorName="e-ilac"
-  DTS:DTSID="{1F508954-C877-4D3C-BB8D-96AEA498175A}"
+  DTS:DTSID="{44C732EC-90AD-4878-93DC-9BA4CB3B385C}"
   DTS:ExecutableType="Microsoft.Package"
   DTS:LastModifiedProductVersion="16.0.1000.6"
   DTS:LocaleID="1055"
   DTS:ObjectName="02_DataFlow_DimIlac"
-  DTS:VersionGUID="{AE0DECAE-4286-4BC2-A342-143B2FD5B375}">
+  DTS:VersionGUID="{F72EE0C8-3EAF-4F0A-BB46-3EB4F7684B0B}">
   <DTS:Property
     DTS:Name="PackageFormatVersion">8</DTS:Property>
   <DTS:ConnectionManagers>
     <DTS:ConnectionManager
       DTS:refId="Package.ConnectionManagers[EIlacDB]"
       DTS:CreationName="OLEDB"
-      DTS:DTSID="{FBCC80C5-7E7B-4022-9A4F-87EF44462CC6}"
+      DTS:DTSID="{32F809FD-8036-44B5-9B92-6A58157755EF}"
       DTS:ObjectName="EIlacDB">
       <DTS:ObjectData>
         <DTS:ConnectionManager
@@ -32,7 +32,7 @@
     <DTS:Executable
       DTS:refId="Package\DimIlacMerge"
       DTS:CreationName="Microsoft.ExecuteSQLTask"
-      DTS:DTSID="{591FF3FB-4A0E-40C4-8FDE-5C2E1FD70D0A}"
+      DTS:DTSID="{33D4C7D7-41DE-4C81-A763-864D70BFCE63}"
       DTS:ExecutableType="Microsoft.ExecuteSQLTask"
       DTS:LocaleID="-1"
       DTS:ObjectName="DimIlacMerge"
@@ -40,14 +40,14 @@
       <DTS:Variables />
       <DTS:ObjectData>
         <SQLTask:SqlTaskData
-          SQLTask:Connection="{FBCC80C5-7E7B-4022-9A4F-87EF44462CC6}"
+          SQLTask:Connection="{32F809FD-8036-44B5-9B92-6A58157755EF}"
           SQLTask:SqlStatementSource="EXEC dw.sp_SsisSonrasiYukle;" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" />
       </DTS:ObjectData>
     </DTS:Executable>
     <DTS:Executable
       DTS:refId="Package\IlacBoyutuAkis"
       DTS:CreationName="Microsoft.Pipeline"
-      DTS:DTSID="{393F48B8-4257-45AA-8B67-EB2B7B91EA9A}"
+      DTS:DTSID="{7F1E5C8D-EA6E-4DC4-B658-E945D9215771}"
       DTS:ExecutableType="Microsoft.Pipeline"
       DTS:LocaleID="-1"
       DTS:ObjectName="IlacBoyutuAkis"
@@ -432,7 +432,7 @@
     <DTS:Executable
       DTS:refId="Package\StagingTemizle"
       DTS:CreationName="Microsoft.ExecuteSQLTask"
-      DTS:DTSID="{4A097B00-7353-4ED7-8407-40972B715B7E}"
+      DTS:DTSID="{E859F230-82F3-4F0E-BDD0-CD5B2EDCA88B}"
       DTS:ExecutableType="Microsoft.ExecuteSQLTask"
       DTS:LocaleID="-1"
       DTS:ObjectName="StagingTemizle"
@@ -440,27 +440,27 @@
       <DTS:Variables />
       <DTS:ObjectData>
         <SQLTask:SqlTaskData
-          SQLTask:Connection="{FBCC80C5-7E7B-4022-9A4F-87EF44462CC6}"
+          SQLTask:Connection="{32F809FD-8036-44B5-9B92-6A58157755EF}"
           SQLTask:SqlStatementSource="TRUNCATE TABLE stg.DimIlac;" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" />
       </DTS:ObjectData>
     </DTS:Executable>
   </DTS:Executables>
   <DTS:PrecedenceConstraints>
     <DTS:PrecedenceConstraint
-      DTS:refId="Package.PrecedenceConstraints[{A7DAB973-21DA-4A6E-899A-A19642A5021D\}]"
+      DTS:refId="Package.PrecedenceConstraints[{50DCAE1A-CF89-4432-9025-DEAA6815EA1E\}]"
       DTS:CreationName=""
-      DTS:DTSID="{A7DAB973-21DA-4A6E-899A-A19642A5021D}"
+      DTS:DTSID="{50DCAE1A-CF89-4432-9025-DEAA6815EA1E}"
       DTS:From="Package\StagingTemizle"
       DTS:LogicalAnd="True"
-      DTS:ObjectName="{A7DAB973-21DA-4A6E-899A-A19642A5021D}"
+      DTS:ObjectName="{50DCAE1A-CF89-4432-9025-DEAA6815EA1E}"
       DTS:To="Package\IlacBoyutuAkis" />
     <DTS:PrecedenceConstraint
-      DTS:refId="Package.PrecedenceConstraints[{F6BD8FBF-85AE-49DA-B4F9-66FF6B99F0DA\}]"
+      DTS:refId="Package.PrecedenceConstraints[{D11C35AE-9DC0-41B9-A92F-F593381FC36E\}]"
       DTS:CreationName=""
-      DTS:DTSID="{F6BD8FBF-85AE-49DA-B4F9-66FF6B99F0DA}"
+      DTS:DTSID="{D11C35AE-9DC0-41B9-A92F-F593381FC36E}"
       DTS:From="Package\IlacBoyutuAkis"
       DTS:LogicalAnd="True"
-      DTS:ObjectName="{F6BD8FBF-85AE-49DA-B4F9-66FF6B99F0DA}"
+      DTS:ObjectName="{D11C35AE-9DC0-41B9-A92F-F593381FC36E}"
       DTS:To="Package\DimIlacMerge" />
   </DTS:PrecedenceConstraints>
 </DTS:Executable>
