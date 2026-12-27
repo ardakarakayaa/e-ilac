@@ -13,12 +13,18 @@ $yildiz = Join-Path $gorselKlasor 'yildiz-sema.png'
 $grafikPng = Join-Path $gorselKlasor 'doz-grafik.png'
 $erPng = Join-Path $gorselKlasor 'er-sema.png'
 $kisitPng = Join-Path $gorselKlasor 'kisit-grafik.png'
-$anaSayfa = Join-Path $gorselKlasor 'ana-sayfa.png'
+$anaSayfa = Join-Path $gorselKlasor 'ana-sayfa-guncel.png'
+$ekranSayac = Join-Path $gorselKlasor 'ekran-sayac.png'
+$ekranTakvim = Join-Path $gorselKlasor 'ekran-takvim.png'
+$ekranTakip = Join-Path $gorselKlasor 'ekran-takip.png'
+$ekranIlac = Join-Path $gorselKlasor 'ekran-ilac.png'
+$ekranAldim = Join-Path $gorselKlasor 'ekran-aldim.png'
+$ekranTanima = Join-Path $gorselKlasor 'ekran-tanima.png'
 
 foreach ($betik in @('yildiz-sema.ps1', 'doz-grafik.ps1', 'er-sema.ps1', 'kisit-grafik.ps1')) {
   powershell -NoProfile -File (Join-Path $gorselKlasor $betik) | Out-Host
 }
-foreach ($gorsel in @($yildiz, $grafikPng, $erPng, $kisitPng, $anaSayfa)) {
+foreach ($gorsel in @($yildiz, $grafikPng, $erPng, $kisitPng, $anaSayfa, $ekranSayac, $ekranTakvim, $ekranTakip, $ekranIlac, $ekranAldim, $ekranTanima)) {
   if (-not (Test-Path $gorsel)) { throw "Görsel yok: $gorsel" }
 }
 
@@ -112,6 +118,20 @@ function Add-BodyBox($slide, [string]$metin, [double]$sol, [double]$ust, [double
   return $kutu
 }
 
+function Add-CodeBox($slide, [string]$metin, [double]$sol, [double]$ust, [double]$genislik, [double]$yukseklik, [int]$punto) {
+  $kutu = Add-BodyBox $slide $metin $sol $ust $genislik $yukseklik $punto
+  $kutu.TextFrame.TextRange.Font.Name = 'Consolas'
+  $kutu.Fill.Visible = -1
+  $kutu.Fill.ForeColor.RGB = 245 + (247 * 256) + (250 * 65536)
+  $kutu.Line.Visible = -1
+  $kutu.Line.ForeColor.RGB = 190 + (200 * 256) + (210 * 65536)
+  $kutu.TextFrame.MarginLeft = 8
+  $kutu.TextFrame.MarginRight = 8
+  $kutu.TextFrame.MarginTop = 6
+  $kutu.TextFrame.MarginBottom = 6
+  return $kutu
+}
+
 function Set-Cell($hucre, [string]$metin, [int]$punto, [bool]$kalin, [bool]$baslikSatiri) {
   $tr = $hucre.Shape.TextFrame.TextRange
   $tr.Text = $metin
@@ -172,7 +192,7 @@ Set-ShapeText $kapak.Shapes.Title 'e-İlaç'
 $alt = Get-ShapeByPlaceholder $kapak 4
 if (-not $alt) { $alt = $kapak.Shapes.Placeholders.Item(2) }
 Set-ShapeText $alt @"
-YZM 3101 - Veritabanı Yönetim Sistemleri
+Servis Odaklı Mimari ve YZM 3101 - Veritabanı Yönetim Sistemleri
 Arda Karakaya (2528002003), Burak Arıkan (2628002010)
 Didem Deniz Demiralp (242802044), Osman Avcı (242802032), Nilay Sıla Kuku (242802012)
 Danışman: Doç. Dr. Yusuf ÖZÇEVİK
@@ -184,23 +204,23 @@ $icindekiler = $sunum.Slides.AddSlide($sunum.Slides.Count + 1, (Get-Layout $sunu
 Set-ShapeText $icindekiler.Shapes.Title 'İçindekiler'
 $kolonlar = Get-ContentShapes $icindekiler
 $kolonlar[0].TextFrame.TextRange.Text = @(
-  'Proje tanımı',
+  'Proje tanımı ve ekranlar',
   'İki projenin birleşimi',
   'Ekip ve görev dağılımı',
+  '6 katmanlı SOA tasarımı',
+  'gRPC, SOAP ve REST',
+  'Hazır API kullanımı',
   'Varlıklar ve ilişkiler',
-  'Veri bütünlüğü',
-  'Sorgu performansı',
-  'Programlanabilir nesneler',
-  'Yetkilendirme ve maskeleme'
+  'Veri bütünlüğü ve performans'
 ) -join "`r"
 $kolonlar[1].TextFrame.TextRange.Text = @(
-  'Yıldız şema',
-  'ETL ve SSIS paketleri',
-  'Boyutlar ve ölçüler',
-  'MDX ile küp analizi',
-  'Küp sonuçları',
+  'Programlanabilir nesneler',
+  'Yetkilendirme ve maskeleme',
+  'Yıldız şema ve SSIS',
+  'SSAS küpü ve MDX',
   'Küpün web projesine bağlanması',
-  'İsterlerin karşılanması',
+  'SOA isterleri',
+  'VTYS isterleri',
   'Kaynakça'
 ) -join "`r"
 $kolonlar[0].TextFrame.TextRange.Font.Size = 18
@@ -212,12 +232,12 @@ e-İlaç; ilaç dozlarını, raporlu ilaçları, aşıları ve vital ölçümler
 
 Doz geciktiğinde sonraki dozlar MinDozAraligiDk ile kaydırılır; hasta ve yakınına bildirim yazılır.
 
-İşlemsel veri EIlacDB içinde 37 dbo tablosunda tutulur. ETL, stg ve dw şemalarını doldurur; SSAS küpü bu ambardan işlenir.
+Platform 6 katmanlı SOA ile kuruludur: Vue.js, API Gateway, Node.js servisleri, İlaçRadar SOAP, MS SQL Server ve SSAS.
 
-Teknolojiler: MS SQL Server 2022, SSIS, SSAS, Spring Boot, Node.js, Vue.js.
-"@ 66 118 560 300 18)
-[void]$tanim.Shapes.AddPicture($anaSayfa, $false, $true, 688, 108, 210, 360)
-[void](Add-Caption $tanim 'Figür 1. Uygulamanın ana sayfası (örnek veri, giriş yapılmadan)' 66 478 620)
+İşlemsel veri EIlacDB içinde 37 dbo tablosunda tutulur. ETL ambara yükler; SSAS küpü bu ambardan işlenir.
+"@ 66 118 560 300 17)
+[void]$tanim.Shapes.AddPicture($anaSayfa, $false, $true, 716, 100, 168, 336)
+[void](Add-Caption $tanim 'Figür 1. Güncel ana sayfa: günlük özet ve ilaç sayacı (Ayşe hesabı, örnek veri)' 66 478 620)
 
 $birlesim = Add-TitleOnly $sunum 'İki projenin birleşimi'
 $birlesimSatir = @(
@@ -247,12 +267,148 @@ Add-HyperlinkToText $linkKutu 'https://github.com/ardakarakayaa/e-ilac' 'https:/
 Add-HyperlinkToText $linkKutu 'https://trello.com/b/tsU56zwH' 'https://trello.com/b/tsU56zwH'
 [void](Add-Caption $ekip 'Tablo 2. Ekip üyeleri ve sorumluluklar' 50 478 500)
 
+$ekranlar = Add-TitleOnly $sunum 'Uygulama ekranları'
+$ekranlarListe = @(
+  @{ Yol = $ekranSayac; Etiket = 'İlaç sayacı' },
+  @{ Yol = $ekranTakvim; Etiket = 'Takvim ve Aldım' },
+  @{ Yol = $ekranTakip; Etiket = 'Vital ölçüm' },
+  @{ Yol = $ekranIlac; Etiket = 'Prospektüs ve stok' }
+)
+for ($i = 0; $i -lt $ekranlarListe.Count; $i++) {
+  $x = 36 + ($i * 230)
+  [void]$ekranlar.Shapes.AddPicture($ekranlarListe[$i].Yol, $false, $true, $x + 25, 104, 160, 320)
+  $etiketKutu = Add-BodyBox $ekranlar $ekranlarListe[$i].Etiket $x 426 210 22 13
+  $etiketKutu.TextFrame.TextRange.ParagraphFormat.Alignment = 2
+}
+[void](Add-Caption $ekranlar 'Figür 2. Vue.js arayüzünün güncel ekranları (hasta hesabı, örnek veri)' 40 478 700)
+
+Add-Section $sunum 'Servis odaklı mimari' '6 katman, 7 servis; REST, gRPC ve SOAP' | Out-Null
+
+$katman = Add-TitleOnly $sunum '6 katmanlı SOA tasarımı'
+$katmanSatir = @(
+  @('Katman', 'Karşılığı', 'Klasör'),
+  @('1  Sunum', 'Vue.js arayüzü ve Android uygulaması', 'frontend/'),
+  @('2  API Gateway', 'Spring Boot: JWT, yönlendirme, REST → gRPC', 'gateway/'),
+  @('3  İş servisleri', 'Doz, Takip, Yakın, Aşı, İlaç tanıma, Prospektüs', 'services/'),
+  @('4  Dış entegrasyon', 'İlaçRadar SOAP/WSDL', 'services/ilac-radar/'),
+  @('5  Veri', 'MS SQL Server, EIlacDB', 'database/'),
+  @('6  Analitik', 'dw ambarı, SSIS, SSAS küpü', 'ssis/, ssas/')
+)
+[void](Add-Table $katman $katmanSatir 40 112 880 280 13 @(2.2, 4.6, 2.4))
+[void](Add-BodyBox $katman 'İstek yukarıdan aşağı iner. Servislere yalnız kontrat üzerinden ulaşılır: doz.proto, ilacradar.wsdl, gateway-openapi.yaml.' 40 404 880 50 15)
+[void](Add-Caption $katman 'Tablo 3. Dersin 6 katmanlı SOA modelinin projedeki karşılığı' 40 478 700)
+
+$servis = Add-TitleOnly $sunum 'Servisler ve protokoller'
+$servisSatir = @(
+  @('Servis', 'Protokol', 'Port', 'Görev'),
+  @('Doz', 'gRPC', '50051', 'Hatırlatma, erteleme, geç doz kaydırma'),
+  @('İlaçRadar', 'SOAP + REST', '4003', 'Eczane stoğu, ayırtma, muadil, talep haritası'),
+  @('Prospektüs', 'REST', '4002', 'Prospektüs bilgisi ve soru-cevap'),
+  @('Takip', 'REST', '4004', 'Raporlu ilaç, vital, bildirim, KPI'),
+  @('Yakın', 'REST', '4005', 'Yakın yetkileri, onay modu, ilaç ekleme'),
+  @('Aşı', 'REST', '4006', 'Çocuk aşı takvimi ve hatırlatma'),
+  @('İlaç tanıma', 'REST', '4007', 'Barkod, karekod ve fotoğraftan tanıma')
+)
+[void](Add-Table $servis $servisSatir 36 104 888 280 12 @(1.8, 1.8, 1.2, 4.4))
+[void](Add-BodyBox $servis 'API Gateway JWT ile kimlik ve rol denetler; dakikada 120 istek sınırı ve korelasyon kimliği uygular. Çağrılar dbo.ServisCagriLog tablosuna yazılır.' 40 396 880 56 15)
+[void](Add-Caption $servis 'Tablo 4. Node.js ile yazılmış yedi servis' 40 478 520)
+
+$grpc = Add-TitleOnly $sunum 'gRPC: Doz servisi'
+[void](Add-BodyBox $grpc @"
+Vue.js "Aldım" düğmesi REST ile API Gateway'e gider.
+Gateway, DozController üzerinden 127.0.0.1:50051 adresindeki Doz servisine gRPC çağırır.
+Servis dbo.sp_DozAlimKaydet yordamını çalıştırır.
+
+Gateway çağrıyı 3 saniyede keser. Gateway Java, servis Node.js; ikisi de proto/doz.proto dosyasını kullanır.
+"@ 40 108 520 150 15)
+[void](Add-CodeBox $grpc @"
+service DozService {
+  rpc Ping (Bos) returns (Saglik);
+  rpc DozAlindi (DozAlindiIstek) returns (DozAlindiCevap);
+  rpc DozErtele (DozErteleIstek) returns (DozErteleCevap);
+  rpc BugunkuDozlar (HastaDozIstek) returns (DozListesi);
+  rpc DozGecmisi (HastaDozIstek) returns (DozListesi);
+  rpc UyarilariCalistir (Bos) returns (UyarilarCevap);
+}
+"@ 40 268 520 196 12)
+[void]$grpc.Shapes.AddPicture($ekranAldim, $false, $true, 590, 150, 330, 200)
+[void](Add-Caption $grpc 'Figür 3. Doz işaretleme: arayüz REST, iç servis gRPC (proto/doz.proto)' 40 478 760)
+
+$soap = Add-TitleOnly $sunum 'SOAP: İlaçRadar'
+[void](Add-CodeBox $soap @"
+<soap:Envelope>
+  <soap:Body>
+    <StokSorgula
+      xmlns="http://eilac.local/ilacradar">
+      <barkod>8699569090717</barkod>
+      <il>Ankara</il>
+    </StokSorgula>
+  </soap:Body>
+</soap:Envelope>
+"@ 40 112 500 250 13)
+[void](Add-BodyBox $soap @"
+WSDL’de 11 işlem vardır: 5 hasta, 6 eczacı.
+
+Örnekler: StokSorgula, MuadilOner, Ayirt, AyirtmaOnayla.
+
+Hata soap:Fault ile kod ve mesaj döner.
+
+SOAP ve REST uçları aynı iş kurallarını kullanır.
+
+Dağıtık kipte 9 eczane stoğunu kendi SOAP servisinden verir.
+"@ 560 112 360 300 15)
+[void](Add-Caption $soap 'Figür 4. StokSorgula isteği (WSDL: /api/ilacradar/wsdl)' 40 478 640)
+
+$senaryo = Add-TitleOnly $sunum 'Entegrasyon senaryosu: ilaç bitince'
+$senaryoSatir = @(
+  @('Adım', 'Ne olur', 'Nesne'),
+  @('1  Stok azalır', 'Kalan adet izlenir', 'IlacStokHareket'),
+  @('2  Stok sorulur', 'Eczaneler taranır', 'SOAP StokSorgula'),
+  @('3  Ayırtılır', 'En çok 60 dakika', 'IlacAyirtma.ReceteKalemId'),
+  @('4  Teslim edilir', 'Eczacı onaylar', 'sp_IlacStokHareketKaydet'),
+  @('5  Stok artar', 'Deftere ALIM yazılır', 'Hasta stoğu güncellenir')
+)
+[void](Add-Table $senaryo $senaryoSatir 40 108 880 230 13 @(2.2, 3.2, 3.6))
+[void](Add-BodyBox $senaryo 'Stok yoksa fn_MuadilIlaclar aynı etken maddeyi önerir. Stok gelince StokHaberVer kaydı ortak Bildirim kutusuna düşer. Karşılanmayan talep IlacTalep → FactIlacTalep → SSAS raporuna gider.' 40 352 880 90 15)
+[void](Add-Caption $senaryo 'Tablo 5. e-İlaç ile İlaçRadar ortak iş akışı' 40 478 620)
+
+$rest = Add-TitleOnly $sunum 'Node.js ve Vue.js ile yazılmış API'
+$restSatir = @(
+  @('Metot', 'Uç', 'Ne yapar'),
+  @('GET', '/api/takip/hasta/{id}/vitaller', 'Vital ölçüm geçmişi'),
+  @('GET', '/api/raporlar/kpi', 'Veri ambarından KPI'),
+  @('GET', '/api/yakin/hasta/{id}/yakinlar', 'Yakınlar ve yetkileri'),
+  @('GET', '/api/asi/takvim', 'Ulusal aşı takvimi'),
+  @('GET', '/api/ilac-tanima/barkod/{barkod}', 'Barkoddan ilaç bulma'),
+  @('POST', '/api/prospektus/sohbet', 'İlaç hakkında soru'),
+  @('POST', '/api/ilacradar/ayirt', 'Eczanede ayırtma')
+)
+[void](Add-Table $rest $restSatir 28 108 620 280 11 @(1.1, 3.6, 2.5))
+[void]$rest.Shapes.AddPicture($ekranTanima, $false, $true, 710, 108, 170, 340)
+[void](Add-BodyBox $rest 'Sunucu Node.js; Prospektüs Express, diğerleri http modülü. İstemci Vue 3; istekler JWT ile gateway üzerinden gider.' 28 400 620 60 14)
+[void](Add-Caption $rest 'Tablo 6. Arayüzün kullandığı REST uçlarından örnekler' 28 478 620)
+
+$hazir = Add-TitleOnly $sunum 'Hazır API: OpenFDA'
+$hazirSatir = @(
+  @('Hazır servis', 'Kullanım yeri', 'Kullanan'),
+  @('OpenFDA', 'Yerel prospektüs yoksa etiket bilgisi', 'Prospektüs, ilaç tanıma, gateway'),
+  @('BigDataCloud', 'Konumdan il ve ilçe bulma', 'Vue.js'),
+  @('OpenStreetMap', 'Stok ve talep haritasının altlığı', 'Vue.js')
+)
+[void](Add-Table $hazir $hazirSatir 40 112 880 170 13 @(2.2, 4.0, 3.0))
+[void](Add-BodyBox $hazir @"
+Vue.js ilaç sorusu → API Gateway kimlik denetimi → Prospektüs :4002 → OpenFDA api.fda.gov.
+
+Doğrudan uç: GET /api/dis/openfda/drug/label.json. Gateway, kullanıcının kimlik bilgisini dışarı iletmez.
+"@ 40 304 880 110 16)
+[void](Add-Caption $hazir 'Tablo 7. Kullanılan hazır servisler ve OpenFDA çağrısının yolu' 40 478 700)
+
 Add-Section $sunum 'Veri tabanı tasarımı' 'MS SQL Server 2022, EIlacDB' | Out-Null
 
 $er = Add-TitleOnly $sunum 'Varlıklar ve ilişki modeli'
 [void]$er.Shapes.AddPicture($erPng, $false, $true, 40, 108, 880, 293)
 [void](Add-BodyBox $er 'EIlacDB içinde 37 dbo tablosu vardır. Tasarım 3NF hedeflidir: doz saatleri ReceteKalemSaat, etken maddeler EtkenMadde tablosunda durur. Tam diyagram SSMS içinde ER_Diyagrami olarak saklanır.' 50 408 860 64 15)
-[void](Add-Caption $er 'Figür 2. Sadeleştirilmiş varlık ilişki modeli (oklar bir tarafından çok tarafına gider)' 50 478 820)
+[void](Add-Caption $er 'Figür 5. Sadeleştirilmiş varlık ilişki modeli (oklar bir tarafından çok tarafına gider)' 50 478 820)
 
 $kisit = Add-TitleOnly $sunum 'Veri bütünlüğü'
 [void](Add-BodyBox $kisit @"
@@ -265,7 +421,7 @@ FOREIGN KEY: reçete silinince kalemleri de silinir (ON DELETE CASCADE).
 Trigger: stok hareket defteri sonradan değiştirilemez (trg_IlacStokHareket_Degistirilemez).
 "@ 40 112 430 340 15)
 [void]$kisit.Shapes.AddPicture($kisitPng, $false, $true, 480, 112, 450, 257)
-[void](Add-Caption $kisit 'Figür 3. EIlacDB içindeki 264 kısıtın türlere dağılımı (PK 47, FK 66, UNIQUE 23, CHECK 62, DEFAULT 66)' 40 478 880)
+[void](Add-Caption $kisit 'Figür 6. EIlacDB içindeki 264 kısıtın türlere dağılımı (PK 47, FK 66, UNIQUE 23, CHECK 62, DEFAULT 66)' 40 478 880)
 
 $indeks = Add-TitleOnly $sunum 'Sorgu performansı'
 $indeksSatir = @(
@@ -279,7 +435,7 @@ $indeksSatir = @(
 )
 [void](Add-Table $indeks $indeksSatir 40 108 880 268 12 @(3.1, 2.3, 3.6))
 [void](Add-BodyBox $indeks 'Projede 37 kümelenmemiş indeks vardır. READ_COMMITTED_SNAPSHOT açıktır: okuyanlar yazanları beklemez.' 40 384 880 50 15)
-[void](Add-Caption $indeks 'Tablo 3. Örnek indeksler ve kullanım amaçları' 40 478 600)
+[void](Add-Caption $indeks 'Tablo 8. Örnek indeksler ve kullanım amaçları' 40 478 600)
 
 $nesne = Add-TitleOnly $sunum 'Programlanabilir nesneler'
 $nesneSatir = @(
@@ -301,7 +457,7 @@ $nesneSatir = @(
 Beş adım tek transaction içindedir.
 "@ 410 112 510 300 15)
 [void](Add-BodyBox $nesne 'Örnek view: vw_BugunkuDozlar, vw_HastaUyumOzeti, dw.vw_KpiPanosu. Örnek fonksiyon: fn_OnayYetkisiVarMi, fn_TedaviUyumOrani.' 40 310 340 120 14)
-[void](Add-Caption $nesne 'Tablo 4. Programlanabilir nesne sayıları' 40 478 500)
+[void](Add-Caption $nesne 'Tablo 9. Programlanabilir nesne sayıları' 40 478 500)
 
 $yetki = Add-TitleOnly $sunum 'Yetkilendirme ve maskeleme'
 $yetkiSatir = @(
@@ -313,13 +469,13 @@ $yetkiSatir = @(
 )
 [void](Add-Table $yetki $yetkiSatir 36 108 888 210 12 @(1.8, 3.4, 3.8))
 [void](Add-BodyBox $yetki 'Dinamik veri maskeleme 6 kolonda uygulanır: TcKimlikNo, Telefon, Eposta, SifreHash, KronikNot, DiplomaNo. Örnek: 123******01. Kanıt: database/07_guvenlik.sql.' 40 334 880 70 15)
-[void](Add-Caption $yetki 'Tablo 5. Rol bazlı yetkiler' 40 478 400)
+[void](Add-Caption $yetki 'Tablo 10. Rol bazlı yetkiler' 40 478 400)
 
 Add-Section $sunum 'Veri ambarı ve ETL' 'dw şeması, stg şeması ve SSIS paketleri' | Out-Null
 
 $sema = Add-TitleOnly $sunum 'Yıldız şema'
 [void]$sema.Shapes.AddPicture($yildiz, $false, $true, 36, 112, 888, 350)
-[void](Add-Caption $sema 'Figür 4. dw yıldız şeması: 5 boyut ve 4 olgu. DimIlac 18.296 satırdır.' 40 478 820)
+[void](Add-Caption $sema 'Figür 7. dw yıldız şeması: 5 boyut ve 4 olgu. DimIlac 18.296 satırdır.' 40 478 820)
 
 $matris = Add-TitleOnly $sunum 'Olgu ve boyut eşlemesi'
 $matrisSatir = @(
@@ -336,7 +492,7 @@ Bütünleşik ve zamana bağlı: tüm olgular ortak DimTarih boyutunu kullanır.
 Kimliksiz: DimHasta ad veya T.C. no tutmaz; yaş grubu ve cinsiyet tutar.
 Canlı satırlar: DimTarih 366, DimHasta 13, DimIlac 18.296, DimBolge 39, DimVital 6.
 "@ 40 328 880 120 15)
-[void](Add-Caption $matris 'Tablo 6. Olgu tabloları ve bağlı oldukları boyutlar' 40 478 620)
+[void](Add-Caption $matris 'Tablo 11. Olgu tabloları ve bağlı oldukları boyutlar' 40 478 620)
 
 $ssis = Add-TitleOnly $sunum 'ETL akışı ve SSIS paketleri'
 [void](Add-BodyBox $ssis 'Extract: dbo tabloları   →   Staging: stg   →   Transform + Load: MERGE   →   Ambar: dw. T-SQL yolu dw.sp_EtlCalistir; SSIS sonrası dw.sp_SsisSonrasiYukle. Her çalışma dw.EtlCalismaLog tablosuna yazılır.' 40 104 880 52 14)
@@ -349,7 +505,7 @@ $ssisSatir = @(
   @('05_Master_Sequence', 'Execute Package', 'PaketKlasor ile alt paketler')
 )
 [void](Add-Table $ssis $ssisSatir 40 164 880 250 12 @(3.2, 2.4, 3.4))
-[void](Add-Caption $ssis 'Tablo 7. Beş farklı türde SSIS paketi' 40 478 500)
+[void](Add-Caption $ssis 'Tablo 12. Beş farklı türde SSIS paketi' 40 478 500)
 
 Add-Section $sunum 'OLAP küpü ve ön yüz' 'SSAS Multidimensional, EIlacOLAP / EIlac, MOLAP' | Out-Null
 
@@ -368,7 +524,7 @@ Hesaplanan ölçüler: UyumOrani, GecikmeOrtalamasi, KritikOlcumOrani, Karsilanm
 
 FactAsiTakip ambarda durur; küpte 3 ölçü grubu ve 9 toplam ölçü vardır. Visual Studio: ssas/EIlacOLAP.sln.
 "@ 40 278 880 160 15)
-[void](Add-Caption $olcu 'Tablo 8. EIlac küpündeki 3 ölçü grubu ve 9 ölçü' 40 478 560)
+[void](Add-Caption $olcu 'Tablo 13. EIlac küpündeki 3 ölçü grubu ve 9 ölçü' 40 478 560)
 
 $mdx = Add-TitleOnly $sunum 'MDX ile küp analizi'
 [void](Add-BodyBox $mdx @"
@@ -392,7 +548,7 @@ Canlı küp yanıtı:
 • Manisa taleplerinin tümü karşılanmamış
 • Kritik ölçüm en çok kan şekerinde (2)
 "@ 580 196 340 210 14)
-[void](Add-Caption $mdx 'Figür 5. İllere göre karşılanmayan ilaç talebi sorgusu ve canlı sonuç' 40 478 760)
+[void](Add-Caption $mdx 'Figür 8. İllere göre karşılanmayan ilaç talebi sorgusu ve canlı sonuç' 40 478 760)
 
 $grafikSlayt = $sunum.Slides.AddSlide($sunum.Slides.Count + 1, (Get-Layout $sunum 'Başlıklı Resim'))
 Set-ShapeText $grafikSlayt.Shapes.Title 'Küp sonuçları'
@@ -406,7 +562,7 @@ if ($gPic) {
   $gPic.Delete()
 }
 [void]$grafikSlayt.Shapes.AddPicture($grafikPng, $false, $true, $gLeft, $gTop, $gW, $gH)
-[void](Add-Caption $grafikSlayt 'Figür 6. SSAS küpünden 2026 doz dağılımı' 66 478 320)
+[void](Add-Caption $grafikSlayt 'Figür 9. SSAS küpünden 2026 doz dağılımı' 66 478 320)
 
 $web = Add-TitleOnly $sunum 'Küpün web projesine bağlanması'
 $akisSatir = @(
@@ -419,9 +575,21 @@ $akisSatir = @(
 )
 [void](Add-Table $web $akisSatir 40 112 880 220 13 @(1.0, 2.4, 5.6))
 [void](Add-BodyBox $web 'Uç: GET /api/raporlar/olap. Kartta yıl, vital ve bölge kırılımı gösterilir. Küp kapalıysa ekran hata verir; sahte ölçü üretilmez. Uygulama hesabı eilac_app olduğu için takip servisi küpü Adomd ile de okuyabilir.' 40 348 880 90 15)
-[void](Add-Caption $web 'Tablo 9. Küp verisinin ekrana ulaşma yolu' 40 478 560)
+[void](Add-Caption $web 'Tablo 14. Küp verisinin ekrana ulaşma yolu' 40 478 560)
 
-$ister = Add-TitleOnly $sunum 'İsterlerin karşılanması'
+$soaIster = Add-TitleOnly $sunum 'SOA isterlerinin karşılanması'
+$soaIsterSatir = @(
+  @('İster', 'Projedeki karşılığı'),
+  @('6 katmanlı SOA tasarımı', 'Sunum, gateway, iş servisleri, dış entegrasyon, veri, analitik'),
+  @('SOAP ile iletişim', 'İlaçRadar: WSDL, 11 işlem, POST /api/ilacradar/soap'),
+  @('gRPC ile iletişim', 'Gateway → Doz servisi, proto/doz.proto, 6 metot'),
+  @('Node.js/Vue.js ile yazılmış API', '7 Node.js servisi ve Vue 3 arayüzü'),
+  @('En az bir hazır API', 'OpenFDA; ayrıca BigDataCloud ve OpenStreetMap')
+)
+[void](Add-Table $soaIster $soaIsterSatir 40 120 880 280 13 @(3.4, 5.6))
+[void](Add-Caption $soaIster 'Tablo 15. Servis Odaklı Mimari isterleri' 40 478 520)
+
+$ister = Add-TitleOnly $sunum 'VTYS isterlerinin karşılanması'
 $isterSatir = @(
   @('İster (RDBMS - MsSQL)', 'Projedeki karşılığı'),
   @('En az 6 varlık', '37 dbo tablosu'),
@@ -435,8 +603,9 @@ $isterSatir = @(
   @('Küp analizi', 'MDX sorgusu ve canlı küp sonuçları'),
   @('Küpün ön yüze bağlanması', 'Raporlar ekranı, SSAS küpü kartı')
 )
-[void](Add-Table $ister $isterSatir 40 138 880 330 11 @(3.6, 5.4))
-[void](Add-Caption $ister 'Tablo 10. Ders isterleri ve karşılıkları' 40 478 500)
+$isterTablo = Add-Table $ister $isterSatir 40 108 880 330 11 @(3.6, 5.4)
+for ($r = 1; $r -le $isterTablo.Table.Rows.Count; $r++) { $isterTablo.Table.Rows.Item($r).Height = 28 }
+[void](Add-Caption $ister 'Tablo 16. Veritabanı Yönetim Sistemleri isterleri' 40 478 560)
 
 $kaynak = Add-TitleContent $sunum 'Kaynakça' @(
   '[1]  Proje GitHub deposu: https://github.com/ardakarakayaa/e-ilac',
@@ -444,12 +613,14 @@ $kaynak = Add-TitleContent $sunum 'Kaynakça' @(
   '[3]  Yaşar Gözüdeli, Yazılımcılar için SQL Server 2014 ve Veritabanı Programlama, Seçkin, 2014.',
   '[4]  Alejandro Vaisman ve Esteban Zimányi, Data Warehouse Systems, Springer, 2014.',
   '[5]  Microsoft, SQL Server Integration Services ve Analysis Services belgeleri.',
-  '[6]  TİTCK ilaç listeleri: https://www.titck.gov.tr'
+  '[6]  TİTCK ilaç listeleri: https://www.titck.gov.tr',
+  '[7]  OpenFDA Drug Label API: https://open.fda.gov/apis/drug/label/'
 ) 16
 $kaynakGovde = Get-ShapeByPlaceholder $kaynak 7
 Add-HyperlinkToText $kaynakGovde 'https://github.com/ardakarakayaa/e-ilac' 'https://github.com/ardakarakayaa/e-ilac'
 Add-HyperlinkToText $kaynakGovde 'https://trello.com/b/tsU56zwH' 'https://trello.com/b/tsU56zwH'
 Add-HyperlinkToText $kaynakGovde 'https://www.titck.gov.tr' 'https://www.titck.gov.tr'
+Add-HyperlinkToText $kaynakGovde 'https://open.fda.gov/apis/drug/label/' 'https://open.fda.gov/apis/drug/label/'
 
 $adet = $sunum.Slides.Count
 $sunum.Save()
